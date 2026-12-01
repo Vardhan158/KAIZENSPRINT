@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { CheckSquare, Search, Filter, Eye, Calendar, Sparkles } from 'lucide-react';
-import TaskDetailDrawer from '../../modals/TaskDetailDrawer';
+import { CheckSquare, Search } from 'lucide-react';
 import toast from '../../utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
@@ -26,9 +25,11 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
   const [projectFilter, setProjectFilter] = useState('All');
   const [priorityFilter, setPriorityFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
-  const [selectedTaskId, setSelectedTaskId] = useState(null);
-
-  const myTasks = tasks.filter(t => t.assigneeId && (t.assigneeId._id === currentUser.id || t.assigneeId === currentUser.id));
+  const userId = currentUser?.id || currentUser?._id;
+  const myTasks = tasks.filter(t => {
+    const assigneeId = t.assigneeId?._id || t.assigneeId;
+    return assigneeId && userId && String(assigneeId) === String(userId);
+  });
 
   const filteredTasks = myTasks.filter(t => {
     const matchesSearch = !searchTerm.trim() ||
@@ -44,15 +45,14 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
     return matchesSearch && matchesProject && matchesPriority && matchesStatus;
   });
 
-  const handleStatusChange = async (taskId, newStatus) => {
+  const handleComplete = async (taskId) => {
     try {
-      const res = await fetch(`${API_BASE}/tasks/${taskId}`, {
+      const res = await fetch(`${API_BASE}/tasks/${taskId}/complete`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ status: newStatus })
+        headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
-        toast.success(`Task status updated to ${newStatus.replace('_', ' ')}.`);
+        toast.success('Task marked as completed.');
         fetchAllData();
       } else {
         const data = await res.json();
@@ -69,7 +69,7 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
       <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-[#0F172A] tracking-tight">My Assigned Tasks ({myTasks.length})</h2>
-          <p className="text-xs text-[#475569] mt-1 font-normal">Manage your workload queue, update task statuses, and submit deliverables for approval.</p>
+          <p className="text-xs text-[#475569] mt-1 font-normal">View your assigned workload and mark completed tasks.</p>
         </div>
       </div>
 
@@ -153,8 +153,7 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
                   return (
                     <tr
                       key={t._id}
-                      onClick={() => setSelectedTaskId(t._id)}
-                      className="hover:bg-blue-50/40 transition-colors cursor-pointer align-middle"
+                      className="hover:bg-blue-50/40 transition-colors align-middle"
                     >
                       <td className="px-4 py-3 font-bold text-[#2563EB] whitespace-nowrap">
                         {t.taskId || 'TASK'}
@@ -179,29 +178,15 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${statusStyle[stat] || statusStyle.todo}`}>
-                          {stat.replace('_', ' ')}
+                          {stat === 'done' ? 'Completed' : stat.replace('_', ' ')}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end space-x-2">
-                          <select
-                            value={stat}
-                            onChange={e => handleStatusChange(t._id, e.target.value)}
-                            className="bg-white text-xs text-[#0F172A] font-medium rounded-lg px-2.5 py-1.5 border border-slate-300 focus:outline-none focus:border-[#2563EB] cursor-pointer"
-                          >
-                            <option value="todo">To Do</option>
-                            <option value="in_progress">In Progress</option>
-                            <option value="review">Submit for Review</option>
-                            <option value="done">Done</option>
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedTaskId(t._id)}
-                            className="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
-                            title="View Complete Details"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
+                          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
+                            <input type="checkbox" checked={stat === 'done'} disabled={stat === 'done'} onChange={() => handleComplete(t._id)} className="h-4 w-4 accent-[#2563EB]" />
+                            {stat === 'done' ? 'Completed' : 'Mark complete'}
+                          </label>
                         </div>
                       </td>
                     </tr>
@@ -213,15 +198,6 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
         )}
       </div>
 
-      {/* Task Detail Drawer */}
-      {selectedTaskId && (
-        <TaskDetailDrawer
-          taskId={selectedTaskId}
-          token={token}
-          onClose={() => setSelectedTaskId(null)}
-          fetchAllData={fetchAllData}
-        />
-      )}
     </div>
   );
 }

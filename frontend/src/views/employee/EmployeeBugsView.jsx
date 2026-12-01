@@ -19,6 +19,8 @@ export default function EmployeeBugsView({ currentUser, bugs = [], projects = []
   const [selected, setSelected] = useState(null);
   const [resolutionNotes, setResolutionNotes] = useState('');
   const [evidence, setEvidence] = useState(null);
+  const [evidencePreview, setEvidencePreview] = useState('');
+  const [evidenceError, setEvidenceError] = useState('');
   const [saving, setSaving] = useState(false);
   const [report, setReport] = useState({ title: '', projectId: '', severity: 'Major', environment: 'Testing', description: '', stepsToReproduce: '', expectedResult: '', actualResult: '' });
 
@@ -52,12 +54,13 @@ export default function EmployeeBugsView({ currentUser, bugs = [], projects = []
   const openBug = bug => { setSelected(bug); setResolutionNotes(bug.resolutionNotes || ''); setEvidence(null); };
   const updateBug = async workflowStatus => {
     if (!selected) return;
+    if (workflowStatus === 'Retesting' && !resolutionNotes.trim()) return toast.warning('Resolution notes are required before submitting for verification.');
     setSaving(true);
     try {
       const body = new FormData(); body.append('workflowStatus', workflowStatus); body.append('resolutionNotes', resolutionNotes); if (evidence) body.append('evidence', evidence);
       const response = await fetch(`${API_BASE}/bugs/${selected._id}/work`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}` }, body });
       const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Unable to update bug.');
-      setSelected(data); setEvidence(null); fetchAllData?.(); toast.success('Bug update submitted for Admin verification.');
+      setSelected(data); setEvidence(null); setEvidencePreview(''); fetchAllData?.(); toast.success('Bug update submitted for Admin verification.');
     } catch (err) { toast.error(err.message); } finally { setSaving(false); }
   };
 
@@ -65,7 +68,7 @@ export default function EmployeeBugsView({ currentUser, bugs = [], projects = []
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"><Metric icon={<ShieldAlert className="h-5 w-5" />} label="Assigned Bugs" value={counts.assigned} tone="text-indigo-600" /><Metric icon={<Clock3 className="h-5 w-5" />} label="In Progress" value={counts.progress} tone="text-purple-600" /><Metric icon={<Eye className="h-5 w-5" />} label="Retesting" value={counts.retesting} tone="text-amber-600" /><Metric icon={<CheckCircle2 className="h-5 w-5" />} label="Closed Bugs" value={counts.closed} tone="text-emerald-600" /></div>
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="flex flex-wrap items-center gap-2 border-b border-slate-200 p-4"><Tab active={tab === 'assigned'} onClick={() => setTab('assigned')}>Assigned Bugs</Tab><Tab active={tab === 'reported'} onClick={() => setTab('reported')}>My Reported Bugs</Tab><Tab active={tab === 'resolved'} onClick={() => setTab('resolved')}>Resolved Bugs</Tab></div><div className="flex flex-col gap-3 border-b border-slate-200 p-4 md:flex-row"><div className="relative flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search bug ID, title or description..." className={`${field} pl-9`} /></div><select value={severity} onChange={e => setSeverity(e.target.value)} className={field + ' md:w-44'}><option value="All">All Severities</option>{severities.map(v => <option key={v}>{v}</option>)}</select><select value={status} onChange={e => setStatus(e.target.value)} className={field + ' md:w-44'}><option value="All">All Statuses</option>{statuses.map(v => <option key={v}>{v}</option>)}</select></div>{visible.length === 0 ? <Empty tab={tab} /> : <div className="grid grid-cols-1 gap-4 p-5 xl:grid-cols-2">{visible.map(bug => <BugCard key={bug._id} bug={bug} assigned={assigned.some(a => a._id === bug._id)} onOpen={() => openBug(bug)} />)}</div>}</section>
     {reportOpen && <ReportModal report={report} setReport={setReport} projects={projects} saving={saving} onClose={() => setReportOpen(false)} onSubmit={submitReport} />}
-    {selected && <ResolveModal bug={selected} notes={resolutionNotes} setNotes={setResolutionNotes} evidence={evidence} setEvidence={setEvidence} saving={saving} onClose={() => setSelected(null)} onUpdate={updateBug} />}
+    {selected && <ResolveModal bug={selected} notes={resolutionNotes} setNotes={setResolutionNotes} evidence={evidence} setEvidence={setEvidence} evidencePreview={evidencePreview} setEvidencePreview={setEvidencePreview} evidenceError={evidenceError} setEvidenceError={setEvidenceError} saving={saving} onClose={() => setSelected(null)} onUpdate={updateBug} />}
   </div>;
 }
 

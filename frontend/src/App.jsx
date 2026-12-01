@@ -164,7 +164,14 @@ export default function App() {
     if (!token) return undefined;
     const socket = io(SOCKET_URL, { auth: { token } });
     socket.on('work_log_logged', fetchAllData);
-    return () => { socket.off('work_log_logged', fetchAllData); socket.disconnect(); };
+    socket.on('task_created', fetchAllData);
+    socket.on('task_updated', fetchAllData);
+    return () => {
+      socket.off('work_log_logged', fetchAllData);
+      socket.off('task_created', fetchAllData);
+      socket.off('task_updated', fetchAllData);
+      socket.disconnect();
+    };
   }, [token]);
 
   const handleLogout = () => {
@@ -253,13 +260,13 @@ export default function App() {
                       </>
                     )}
 
-                    <button
+                    {!isEmployee && <button
                       type="button"
                       onClick={() => setShowTaskModal(true)}
                       className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-4 py-1.5 text-xs font-semibold shadow-sm cursor-pointer"
                     >
                       <span>Create Task</span>
-                    </button>
+                    </button>}
                   </div>
                 </header>
 

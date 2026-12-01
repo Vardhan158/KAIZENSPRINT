@@ -20,7 +20,10 @@ async function getNextTaskId(projectId) {
 
 const getTasks = async (req, res) => {
   try {
-    const tasks = await Task.find()
+    const taskScope = String(req.user?.role).toLowerCase() === 'employee'
+      ? { assigneeId: req.user.id }
+      : {};
+    const tasks = await Task.find(taskScope)
       .populate('assigneeId', 'name email avatar designation')
       .populate('reporterId', 'name email avatar')
       .populate('reviewerId', 'name email avatar designation')
@@ -132,6 +135,34 @@ const updateTask = async (req, res) => {
       req.io.emit('task_updated', updated);
     }
 
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+const markTaskCompleted = async (req, res) => {
+  try {
+    const task = await Task.findOne({ _id: req.params.id, assigneeId: req.user.id });
+    if (!task) return res.status(404).json({ error: 'Assigned task not found' });
+
+    if (task.status !== 'done') {
+      task.status = 'done';
+      task.auditHistory = task.auditHistory || [];
+      task.auditHistory.push({
+        action: 'STATUS_CHANGED',
+        performedBy: req.user.id,
+        details: `Marked task ${task.taskId} as completed`,
+        timestamp: new Date()
+      });
+      await task.save();
+    }
+
+    const updated = await Task.findById(task._id)
+      .populate('assigneeId', 'name email avatar designation')
+      .populate('projectId')
+      .populate('sprintId');
+    if (req.io) req.io.emit('task_updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -331,7 +362,10 @@ const deleteAttachment = async (req, res) => {
 
 const getTaskById = async (req, res) => {
   try {
-    const task = await Task.findById(req.params.id)
+    const taskScope = String(req.user?.role).toLowerCase() === 'employee'
+      ? { _id: req.params.id, assigneeId: req.user.id }
+      : { _id: req.params.id };
+    const task = await Task.findOne(taskScope)
       .populate('assigneeId', 'name email avatar designation')
       .populate('reporterId', 'name email avatar')
       .populate('reviewerId', 'name email avatar designation')
@@ -354,6 +388,7 @@ module.exports = {
   getTaskById,
   createTask,
   updateTask,
+  markTaskCompleted,
   deleteTask,
   handleApprovalAction,
   addComment,

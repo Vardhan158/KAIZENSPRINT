@@ -19,19 +19,17 @@ export default function EmployeeDashboardView({ currentUser, tasks = [], project
 
   const activeSprint = sprints.find(s => String(s.status || '').toLowerCase() === 'active');
 
-  const handleTaskStatusChange = async (taskId, newStatus) => {
+  const handleComplete = async (taskId) => {
     try {
-      const res = await fetch(`${API_BASE}/tasks/${taskId}`, {
+      const res = await fetch(`${API_BASE}/tasks/${taskId}/complete`, {
         method: 'PATCH',
         headers: {
-          'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ status: newStatus })
       });
       if (res.ok) {
         fetchAllData();
-        toast.success('Task status updated successfully!');
+        toast.success('Task marked as completed!');
       } else {
         toast.error('Failed to update task status.');
       }
@@ -117,16 +115,10 @@ export default function EmployeeDashboardView({ currentUser, tasks = [], project
                 </div>
 
                 <div className="flex items-center space-x-2 shrink-0">
-                  <select
-                    value={task.status}
-                    onChange={(e) => handleTaskStatusChange(task._id, e.target.value)}
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-[#0F172A] font-medium focus:outline-none focus:border-[#2563EB]"
-                  >
-                    <option value="todo">To Do</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="review">Submit for Review</option>
-                    <option value="done">Done</option>
-                  </select>
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
+                    <input type="checkbox" checked={task.status === 'done'} disabled={task.status === 'done'} onChange={() => handleComplete(task._id)} className="h-4 w-4 accent-[#2563EB]" />
+                    {task.status === 'done' ? 'Completed' : 'Mark complete'}
+                  </label>
                 </div>
               </div>
             ))

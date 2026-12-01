@@ -4,7 +4,16 @@
     <option name="autoReloadType" value="NONE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="bdb2c6d5-4d8e-4db7-971c-7f057d89f551" name="Changes" comment="" />
+    <list default="true" id="bdb2c6d5-4d8e-4db7-971c-7f057d89f551" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/controllers/taskController.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/controllers/taskController.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/routes/taskRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/taskRoutes.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/App.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/App.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeBoardView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeBoardView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeBugsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeBugsView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeDashboardView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeDashboardView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeTasksView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeTasksView.jsx" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
