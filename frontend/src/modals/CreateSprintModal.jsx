@@ -20,7 +20,8 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
       fetch(`${API_BASE}/projects`, { headers }).then(r => r.json()).catch(() => [])
     ]).then(([uData, pData]) => {
       if (cancelled) return;
-      if (Array.isArray(uData) && uData.length > 0) setFetchedUsers(uData);
+      const userList = Array.isArray(uData) ? uData : (uData?.users || []);
+      if (userList.length > 0) setFetchedUsers(userList);
       if (Array.isArray(pData) && pData.length > 0) setFetchedProjects(pData);
     });
     return () => { cancelled = true; };

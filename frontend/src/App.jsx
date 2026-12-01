@@ -139,7 +139,10 @@ export default function App() {
       const wRes = resList[6];
       const dRes = currentUser?.role === 'admin' ? resList[7] : null;
 
-      if (uRes.ok) setUsers(await uRes.json());
+      if (uRes.ok) {
+        const userPayload = await uRes.json();
+        setUsers(Array.isArray(userPayload) ? userPayload : (userPayload.users || []));
+      }
       if (pRes.ok) setProjects(await pRes.json());
       if (sRes.ok) setSprints(await sRes.json());
       if (tRes.ok) setTasks(await tRes.json());

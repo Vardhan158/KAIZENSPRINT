@@ -22,7 +22,8 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
       fetch(`${API_BASE}/sprints`, { headers }).then(r => r.json()).catch(() => [])
     ]).then(([uData, pData, sData]) => {
       if (cancelled) return;
-      if (Array.isArray(uData) && uData.length > 0) setFetchedUsers(uData);
+      const userList = Array.isArray(uData) ? uData : (uData?.users || []);
+      if (userList.length > 0) setFetchedUsers(userList);
       if (Array.isArray(pData) && pData.length > 0) setFetchedProjects(pData);
       if (Array.isArray(sData) && sData.length > 0) setFetchedSprints(sData);
     });
