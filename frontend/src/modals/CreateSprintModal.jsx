@@ -1,20 +1,38 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Calendar, Plus } from 'lucide-react';
 import CustomSelectDropdown from '../components/CustomSelectDropdown';
 import toast from '../utils/toast';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-4 focus:ring-blue-100';
 
 export default function CreateSprintModal({ projects = [], users = [], token, onClose, onCreated }) {
+  const [fetchedUsers, setFetchedUsers] = useState(Array.isArray(users) ? users : []);
+  const [fetchedProjects, setFetchedProjects] = useState(Array.isArray(projects) ? projects : []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!token) return;
+    const headers = { Authorization: `Bearer ${token}` };
+    Promise.all([
+      fetch(`${API_BASE}/users`, { headers }).then(r => r.json()).catch(() => []),
+      fetch(`${API_BASE}/projects`, { headers }).then(r => r.json()).catch(() => [])
+    ]).then(([uData, pData]) => {
+      if (cancelled) return;
+      if (Array.isArray(uData) && uData.length > 0) setFetchedUsers(uData);
+      if (Array.isArray(pData) && pData.length > 0) setFetchedProjects(pData);
+    });
+    return () => { cancelled = true; };
+  }, [token]);
+
   const [name, setName] = useState('');
-  const [projectId, setProjectId] = useState(projects[0]?._id || '');
+  const [projectId, setProjectId] = useState(fetchedProjects[0]?._id || '');
   const [goal, setGoal] = useState('');
   const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
   const [endDate, setEndDate] = useState(new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]);
   const [durationWeeks, setDurationWeeks] = useState(2);
-  const [members, setMembers] = useState(users.filter(u => u.role === 'employee').map(u => u._id));
+  const [members, setMembers] = useState(fetchedUsers.filter(u => u.role === 'employee' || u.role === 'EMPLOYEE').map(u => u._id));
   const [workingDays, setWorkingDays] = useState(10);
   const [hoursPerDay, setHoursPerDay] = useState(6);
   const [plannedStoryPoints, setPlannedStoryPoints] = useState(34);
@@ -24,7 +42,7 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
 
   const calculatedCapacity = members.length * workingDays * hoursPerDay;
 
-  const projectOptions = projects.map(p => ({
+  const projectOptions = fetchedProjects.map(p => ({
     id: p._id,
     title: p.name,
     subtitle: `Project Key: ${p.key}`
@@ -43,7 +61,7 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
     setError('');
 
     if (!name.trim() || !goal.trim()) {
-      const msg = 'Complete all required fields (Sprint Name, Sprint Goal).';
+      const msg = 'Sprint name and goal are required.';
       setError(msg);
       toast.warning(msg);
       return;
@@ -62,7 +80,8 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
           endDate,
           durationWeeks: Number(durationWeeks),
           members,
-          capacityHours: calculatedCapacity,
+          workingDays: Number(workingDays),
+          hoursPerDay: Number(hoursPerDay),
           plannedStoryPoints: Number(plannedStoryPoints),
           description: description.trim()
         })
@@ -71,10 +90,10 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
 
       if (res.ok) {
         toast.success('Sprint planned successfully!');
-        await onCreated();
+        if (onCreated) await onCreated();
         onClose();
       } else {
-        const msg = data.error || 'Failed to create sprint.';
+        const msg = data.error || 'Failed to plan sprint.';
         setError(msg);
         toast.error(msg);
       }
@@ -96,170 +115,152 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
             <Calendar className="h-5 w-5" />
           </span>
           <div>
-            <h3 className="text-xl font-bold text-[#0F172A]">Plan New Agile Sprint</h3>
-            <p className="text-xs text-[#475569]">Sprint ID generated automatically. Capacity calculated from team availability.</p>
+            <h3 className="text-xl font-bold text-[#0F172A]">Plan New Sprint</h3>
+            <p className="text-xs text-[#475569]">Configure sprint timeline, capacity, goals, and team members.</p>
           </div>
         </div>
 
         {/* Scrollable Form Body */}
-        <div className="flex-1 overflow-y-auto p-6 md:p-8 space-y-4">
+        <div className="flex-1 overflow-y-auto p-6 md:p-8 space-y-4 text-xs">
           {error && (
             <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-medium text-rose-700">
               {error}
             </div>
           )}
 
-          <form id="create-sprint-form" onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label>
-                  <span className={labelClass}>Sprint Name *</span>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={e => setName(e.target.value)}
-                    className={inputClass}
-                    placeholder="e.g. Sprint 2: Patient Portal API"
-                  />
-                </label>
-              </div>
-              <div>
-                <label className="block">
-                  <span className={labelClass}>Target Project *</span>
-                  <CustomSelectDropdown
-                    options={projectOptions}
-                    value={projectId}
-                    onChange={setProjectId}
-                    placeholder="Select project..."
-                  />
-                </label>
-              </div>
+          <form onSubmit={handleSubmit} id="create-sprint-form" className="space-y-4">
+            <div>
+              <label className={labelClass}>Sprint Name *</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={e => setName(e.target.value)}
+                className={inputClass}
+                placeholder="e.g. Sprint 1 - Core Backend"
+              />
             </div>
 
-            <div>
-              <label>
-                <span className={labelClass}>Sprint Goal *</span>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className={labelClass}>Project *</label>
+                <CustomSelectDropdown
+                  options={projectOptions}
+                  value={projectId}
+                  onChange={setProjectId}
+                  placeholder="Select project..."
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Sprint Goal *</label>
                 <input
                   type="text"
                   required
                   value={goal}
                   onChange={e => setGoal(e.target.value)}
                   className={inputClass}
-                  placeholder="Deliver secure OAuth login & patient registration flow."
+                  placeholder="e.g. Deliver OAuth authentication"
                 />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label>
-                  <span className={labelClass}>Start Date *</span>
-                  <input
-                    type="date"
-                    required
-                    value={startDate}
-                    onChange={e => setStartDate(e.target.value)}
-                    className={inputClass}
-                  />
-                </label>
-              </div>
-              <div>
-                <label>
-                  <span className={labelClass}>End Date *</span>
-                  <input
-                    type="date"
-                    required
-                    value={endDate}
-                    onChange={e => setEndDate(e.target.value)}
-                    className={inputClass}
-                  />
-                </label>
-              </div>
-              <div>
-                <label>
-                  <span className={labelClass}>Duration</span>
-                  <select
-                    value={durationWeeks}
-                    onChange={e => setDurationWeeks(e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value={1}>1 Week</option>
-                    <option value={2}>2 Weeks</option>
-                    <option value={3}>3 Weeks</option>
-                    <option value={4}>4 Weeks</option>
-                  </select>
-                </label>
               </div>
             </div>
 
-            {/* Improved Capacity Calculation Card */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 shadow-xs">
+            <div className="grid grid-cols-2 gap-4">
               <div>
-                <label>
-                  <span className={labelClass}>Working Days</span>
-                  <input
-                    type="number"
-                    value={workingDays}
-                    onChange={e => setWorkingDays(e.target.value)}
-                    className={inputClass}
-                  />
-                </label>
+                <label className={labelClass}>Start Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={startDate}
+                  onChange={e => setStartDate(e.target.value)}
+                  className={inputClass}
+                />
               </div>
               <div>
-                <label>
-                  <span className={labelClass}>Hours / Day / Member</span>
-                  <input
-                    type="number"
-                    value={hoursPerDay}
-                    onChange={e => setHoursPerDay(e.target.value)}
-                    className={inputClass}
-                  />
-                </label>
-              </div>
-              <div>
-                <span className={labelClass}>Calculated Capacity</span>
-                <div className="text-xl font-extrabold text-[#2563EB] pt-2">{calculatedCapacity} Hours</div>
+                <label className={labelClass}>End Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={endDate}
+                  onChange={e => setEndDate(e.target.value)}
+                  className={inputClass}
+                />
               </div>
             </div>
 
-            <div>
-              <label>
-                <span className={labelClass}>Planned Story Points</span>
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <label className={labelClass}>Working Days</label>
                 <input
                   type="number"
+                  min="1"
+                  max="30"
+                  value={workingDays}
+                  onChange={e => setWorkingDays(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Hours / Day</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="12"
+                  value={hoursPerDay}
+                  onChange={e => setHoursPerDay(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Planned Story Pts</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="200"
                   value={plannedStoryPoints}
                   onChange={e => setPlannedStoryPoints(e.target.value)}
                   className={inputClass}
                 />
-              </label>
+              </div>
             </div>
 
             <div>
-              <span className={labelClass}>Sprint Members (Select Employees)</span>
-              <div className="rounded-xl border border-slate-300 bg-slate-50/50 p-3 max-h-36 overflow-y-auto grid grid-cols-2 gap-2">
-                {users.filter(u => u.role === 'employee').map(u => (
-                  <label key={u._id} className="flex items-center space-x-2 text-xs font-medium text-[#0F172A] cursor-pointer hover:text-[#2563EB]">
+              <label className={labelClass}>Team Members ({members.length} Selected • Calculated Capacity: {calculatedCapacity} hrs)</label>
+              <div className="max-h-36 overflow-y-auto border border-slate-300 rounded-xl p-2 space-y-1 bg-slate-50">
+                {fetchedUsers.filter(u => u.role === 'employee' || u.role === 'EMPLOYEE').map(u => (
+                  <label key={u._id} className="flex items-center space-x-3 p-2 rounded-lg hover:bg-white transition cursor-pointer">
                     <input
                       type="checkbox"
                       checked={members.includes(u._id)}
                       onChange={() => handleMemberToggle(u._id)}
-                      className="rounded border-slate-300 text-[#2563EB] focus:ring-0"
+                      className="rounded border-slate-300 text-[#2563EB] focus:ring-blue-100"
                     />
-                    <span className="truncate">{u.name}</span>
+                    <span className="font-semibold text-[#0F172A]">{u.name}</span>
+                    <span className="text-slate-400">({u.designation || 'Engineer'})</span>
                   </label>
                 ))}
               </div>
+            </div>
+
+            <div>
+              <label className={labelClass}>Description</label>
+              <textarea
+                rows={2}
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                className={inputClass}
+                placeholder="Optional sprint details..."
+              />
             </div>
           </form>
         </div>
 
         {/* Fixed Footer */}
-        <div className="p-6 md:p-8 pt-4 border-t border-slate-200 shrink-0 bg-white flex items-center justify-end gap-3">
+        <div className="p-6 md:p-8 pt-4 border-t border-slate-200 shrink-0 flex items-center justify-end gap-3 bg-white">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-[#475569] hover:bg-slate-50 transition cursor-pointer"
+            className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold text-[#475569] hover:bg-slate-50 cursor-pointer"
           >
             Cancel
           </button>
@@ -267,10 +268,9 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
             type="submit"
             form="create-sprint-form"
             disabled={submitting}
-            className="flex items-center gap-2 rounded-xl bg-[#2563EB] px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 transition cursor-pointer shadow-sm"
+            className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-6 py-2.5 text-xs font-semibold shadow-sm cursor-pointer disabled:opacity-60"
           >
-            <Plus className="h-4 w-4" />
-            <span>{submitting ? 'Planning Sprint…' : 'Create Sprint'}</span>
+            {submitting ? 'Planning...' : 'Plan Sprint'}
           </button>
         </div>
       </div>
