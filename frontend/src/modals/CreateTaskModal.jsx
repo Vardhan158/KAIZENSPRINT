@@ -1,23 +1,40 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { CheckSquare, Plus } from 'lucide-react';
 import CustomSelectDropdown from '../components/CustomSelectDropdown';
 import toast from '../utils/toast';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-4 focus:ring-blue-100';
 
 export default function CreateTaskModal({ projects = [], sprints = [], users = [], token, onClose, onCreated }) {
-  const safeProjects = Array.isArray(projects) ? projects : [];
-  const safeSprints = Array.isArray(sprints) ? sprints : [];
-  const safeUsers = Array.isArray(users) ? users : [];
+  const [fetchedUsers, setFetchedUsers] = useState(Array.isArray(users) ? users : []);
+  const [fetchedProjects, setFetchedProjects] = useState(Array.isArray(projects) ? projects : []);
+  const [fetchedSprints, setFetchedSprints] = useState(Array.isArray(sprints) ? sprints : []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!token) return;
+    const headers = { Authorization: `Bearer ${token}` };
+    Promise.all([
+      fetch(`${API_BASE}/users`, { headers }).then(r => r.json()).catch(() => []),
+      fetch(`${API_BASE}/projects`, { headers }).then(r => r.json()).catch(() => []),
+      fetch(`${API_BASE}/sprints`, { headers }).then(r => r.json()).catch(() => [])
+    ]).then(([uData, pData, sData]) => {
+      if (cancelled) return;
+      if (Array.isArray(uData) && uData.length > 0) setFetchedUsers(uData);
+      if (Array.isArray(pData) && pData.length > 0) setFetchedProjects(pData);
+      if (Array.isArray(sData) && sData.length > 0) setFetchedSprints(sData);
+    });
+    return () => { cancelled = true; };
+  }, [token]);
 
   const [title, setTitle] = useState('');
   const [type, setType] = useState('task');
-  const [projectId, setProjectId] = useState(safeProjects[0]?._id || '');
-  const [sprintId, setSprintId] = useState(safeSprints[0]?._id || '');
-  const [assigneeId, setAssigneeId] = useState(safeUsers[0]?._id || '');
-  const [reviewerId, setReviewerId] = useState(safeUsers[0]?._id || '');
+  const [projectId, setProjectId] = useState(fetchedProjects[0]?._id || '');
+  const [sprintId, setSprintId] = useState(fetchedSprints[0]?._id || '');
+  const [assigneeId, setAssigneeId] = useState(fetchedUsers[0]?._id || '');
+  const [reviewerId, setReviewerId] = useState(fetchedUsers[0]?._id || '');
   const [epicName, setEpicName] = useState('Core Feature Epic');
   const [description, setDescription] = useState('');
   const [acceptanceCriteria, setAcceptanceCriteria] = useState('');
@@ -32,13 +49,13 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const projectOptions = safeProjects.map(p => ({
+  const projectOptions = fetchedProjects.map(p => ({
     id: p._id,
     title: p.name,
     subtitle: `Project Key: ${p.key}`
   }));
 
-  const assigneeOptions = safeUsers.map(u => ({
+  const assigneeOptions = fetchedUsers.map(u => ({
     id: u._id,
     title: u.name,
     subtitle: u.designation || 'Software Engineer'
@@ -64,9 +81,9 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
           title: title.trim(),
           type,
           projectId,
-          sprintId,
-          assigneeId,
-          reviewerId,
+          sprintId: sprintId || null,
+          assigneeId: assigneeId || null,
+          reviewerId: reviewerId || null,
           epicName,
           description: description.trim(),
           acceptanceCriteria: acceptanceCriteria.trim(),
@@ -84,7 +101,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
 
       if (res.ok) {
         toast.success('Task created successfully!');
-        await onCreated();
+        if (onCreated) await onCreated();
         onClose();
       } else {
         const msg = data.error || 'Failed to create task.';
