@@ -298,7 +298,7 @@ export default function App() {
                                 <Route path="/projects/:id/sprints" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="sprints" />} />
                                 <Route path="/projects/:projectId/sprints/:sprintId" element={<SprintDetailView token={token} currentUser={currentUser} fetchAllData={fetchAllData} users={users} />} />
                                 <Route path="/projects/:id/board" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="board" />} />
-                                <Route path="/tasks" element={<TaskBacklogView tasks={tasks} users={users} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />
+                                <Route path="/tasks" element={<TaskBacklogView tasks={tasks} users={users} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/tasks/:id" element={<TaskDetailView tasks={tasks} users={users} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/workload" element={<EmployeesWorkloadView users={users} workloadData={workloadData} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/workload/:employeeId" element={<EmployeeWorkloadDetailView token={token} />} />
