@@ -1,20 +1,37 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { CheckSquare } from 'lucide-react';
 import CustomSelectDropdown from '../components/CustomSelectDropdown';
 import toast from '../utils/toast';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-4 focus:ring-blue-100';
 
 export default function EditTaskModal({ task, projects = [], sprints = [], users = [], token, onClose, onUpdated }) {
-  const safeProjects = Array.isArray(projects) ? projects : [];
-  const safeSprints = Array.isArray(sprints) ? sprints : [];
-  const safeUsers = Array.isArray(users) ? users : [];
+  const [fetchedUsers, setFetchedUsers] = useState(Array.isArray(users) ? users : []);
+  const [fetchedProjects, setFetchedProjects] = useState(Array.isArray(projects) ? projects : []);
+  const [fetchedSprints, setFetchedSprints] = useState(Array.isArray(sprints) ? sprints : []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!token) return;
+    const headers = { Authorization: `Bearer ${token}` };
+    Promise.all([
+      fetch(`${API_BASE}/users`, { headers }).then(r => r.json()).catch(() => []),
+      fetch(`${API_BASE}/projects`, { headers }).then(r => r.json()).catch(() => []),
+      fetch(`${API_BASE}/sprints`, { headers }).then(r => r.json()).catch(() => [])
+    ]).then(([uData, pData, sData]) => {
+      if (cancelled) return;
+      if (Array.isArray(uData) && uData.length > 0) setFetchedUsers(uData);
+      if (Array.isArray(pData) && pData.length > 0) setFetchedProjects(pData);
+      if (Array.isArray(sData) && sData.length > 0) setFetchedSprints(sData);
+    });
+    return () => { cancelled = true; };
+  }, [token]);
 
   const [title, setTitle] = useState(task?.title || '');
   const [type, setType] = useState(task?.type || 'task');
-  const [projectId, setProjectId] = useState(task?.projectId?._id || task?.projectId || safeProjects[0]?._id || '');
+  const [projectId, setProjectId] = useState(task?.projectId?._id || task?.projectId || fetchedProjects[0]?._id || '');
   const [sprintId, setSprintId] = useState(task?.sprintId?._id || task?.sprintId || '');
   const [assigneeId, setAssigneeId] = useState(task?.assigneeId?._id || task?.assigneeId || '');
   const [description, setDescription] = useState(task?.description || '');
@@ -26,13 +43,13 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const projectOptions = safeProjects.map(p => ({
+  const projectOptions = fetchedProjects.map(p => ({
     id: p._id,
     title: p.name,
     subtitle: `Project Key: ${p.key}`
   }));
 
-  const assigneeOptions = safeUsers.map(u => ({
+  const assigneeOptions = fetchedUsers.map(u => ({
     id: u._id,
     title: u.name,
     subtitle: u.designation || 'Software Engineer'
