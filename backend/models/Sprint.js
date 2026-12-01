@@ -50,4 +50,7 @@ sprintSchema.pre('save', function (next) {
   next();
 });
 
+sprintSchema.index({ projectId: 1, status: 1, startDate: 1 });
+sprintSchema.index({ status: 1, createdAt: -1 });
+
 module.exports = mongoose.models.Sprint || mongoose.model('Sprint', sprintSchema, 'sprints');

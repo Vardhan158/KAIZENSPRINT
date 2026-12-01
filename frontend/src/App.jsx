@@ -8,6 +8,7 @@ import ActivateAccountView from './views/auth/ActivateAccountView';
 import ForgotPasswordView from './views/auth/ForgotPasswordView';
 import ResetPasswordView from './views/auth/ResetPasswordView';
 import NotificationDropdown from './components/NotificationDropdown';
+import LoadingState from './components/LoadingState';
 
 const DashboardView = lazy(() => import('./views/DashboardView'));
 const EmployeesWorkloadView = lazy(() => import('./views/EmployeesWorkloadView'));
@@ -40,11 +41,11 @@ const TaskDetailView = lazy(() => import('./views/details/TaskDetailView'));
 const SprintDetailView = lazy(() => import('./views/details/SprintDetailView'));
 const EmployeeWorkloadDetailView = lazy(() => import('./views/details/EmployeeWorkloadDetailView'));
 
-import CreateTaskModal from './modals/CreateTaskModal';
-import CreateUserModal from './modals/CreateUserModal';
-import CreateBugModal from './modals/CreateBugModal';
-import CreateSprintModal from './modals/CreateSprintModal';
-import TaskDetailModal from './modals/TaskDetailModal';
+const CreateTaskModal = lazy(() => import('./modals/CreateTaskModal'));
+const CreateUserModal = lazy(() => import('./modals/CreateUserModal'));
+const CreateBugModal = lazy(() => import('./modals/CreateBugModal'));
+const CreateSprintModal = lazy(() => import('./modals/CreateSprintModal'));
+const TaskDetailModal = lazy(() => import('./modals/TaskDetailModal'));
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'https://kaizensprint.onrender.com';
@@ -70,6 +71,9 @@ export default function App() {
   const [progressLogs, setProgressLogs] = useState([]);
   const [workloadData, setWorkloadData] = useState([]);
   const [dashboardData, setDashboardData] = useState(null);
+  const [initialDataLoading, setInitialDataLoading] = useState(Boolean(token));
+
+  const bootstrapCacheKey = `planner-bootstrap-${currentUser?.id || currentUser?._id || 'workspace'}`;
 
   // Modals state
   const [showTaskModal, setShowTaskModal] = useState(false);
@@ -113,6 +117,23 @@ export default function App() {
 
   const fetchAllData = async () => {
     if (!token) return;
+    const hasData = users.length || projects.length || tasks.length;
+    if (!hasData) {
+      try {
+        const cached = JSON.parse(sessionStorage.getItem(bootstrapCacheKey) || 'null');
+        if (cached) {
+          setUsers(cached.users || []);
+          setProjects(cached.projects || []);
+          setSprints(cached.sprints || []);
+          setTasks(cached.tasks || []);
+          setBugs(cached.bugs || []);
+          setProgressLogs(cached.progressLogs || []);
+          setWorkloadData(cached.workloadData || []);
+          setDashboardData(cached.dashboardData || null);
+          setInitialDataLoading(false);
+        }
+      } catch { /* Ignore stale or unavailable browser cache. */ }
+    }
     try {
       const headers = { Authorization: `Bearer ${token}` };
       const fetchPromises = [
@@ -121,37 +142,45 @@ export default function App() {
         fetch(`${API_BASE}/sprints`, { headers }),
         fetch(`${API_BASE}/tasks`, { headers }),
         fetch(`${API_BASE}/bugs`, { headers }),
-        fetch(`${API_BASE}/progress`, { headers }),
-        fetch(`${API_BASE}/analytics/workload`, { headers })
+        fetch(`${API_BASE}/progress`, { headers })
       ];
 
       if (currentUser?.role === 'admin') {
         fetchPromises.push(fetch(`${API_BASE}/v1/dashboard/admin`, { headers }).catch(() => null));
       }
 
-      const resList = await Promise.all(fetchPromises);
-      const uRes = resList[0];
-      const pRes = resList[1];
-      const sRes = resList[2];
-      const tRes = resList[3];
-      const bRes = resList[4];
-      const prRes = resList[5];
-      const wRes = resList[6];
-      const dRes = currentUser?.role === 'admin' ? resList[7] : null;
-
-      if (uRes.ok) {
-        const userPayload = await uRes.json();
-        setUsers(Array.isArray(userPayload) ? userPayload : (userPayload.users || []));
-      }
-      if (pRes.ok) setProjects(await pRes.json());
-      if (sRes.ok) setSprints(await sRes.json());
-      if (tRes.ok) setTasks(await tRes.json());
-      if (bRes.ok) setBugs(await bRes.json());
-      if (prRes.ok) setProgressLogs(await prRes.json());
-      if (wRes.ok) setWorkloadData(await wRes.json());
-      if (dRes && dRes.ok) setDashboardData(await dRes.json());
+      const payloads = await Promise.all(fetchPromises.map(async request => {
+        const response = await request;
+        return response?.ok ? response.json() : null;
+      }));
+      const [userPayload, projectData, sprintData, taskData, bugData, progressData, dashboard] = payloads;
+      const nextData = {
+        users: Array.isArray(userPayload) ? userPayload : (userPayload?.users || []),
+        projects: projectData || [],
+        sprints: sprintData || [],
+        tasks: taskData || [],
+        bugs: bugData || [],
+        progressLogs: progressData || [],
+        workloadData: [],
+        dashboardData: dashboard || null
+      };
+      setUsers(nextData.users);
+      setProjects(nextData.projects);
+      setSprints(nextData.sprints);
+      setTasks(nextData.tasks);
+      setBugs(nextData.bugs);
+      setProgressLogs(nextData.progressLogs);
+      setWorkloadData(nextData.workloadData);
+      if (dashboard) setDashboardData(dashboard);
+      try { sessionStorage.setItem(bootstrapCacheKey, JSON.stringify(nextData)); } catch { /* Cache is optional. */ }
+      fetch(`${API_BASE}/analytics/workload`, { headers })
+        .then(response => response.ok ? response.json() : [])
+        .then(workload => setWorkloadData(Array.isArray(workload) ? workload : []))
+        .catch(() => {});
     } catch (err) {
       console.error('Failed to fetch application data', err);
+    } finally {
+      setInitialDataLoading(false);
     }
   };
 
@@ -273,8 +302,8 @@ export default function App() {
                 </header>
 
                 <div className="flex-1 overflow-y-auto p-8 max-w-7xl w-full mx-auto space-y-8 font-sans">
-                  <Suspense fallback={<div className="py-20 text-center text-xs text-[#475569] font-medium">Loading view...</div>}>
-                    <Routes>
+                  <Suspense fallback={<LoadingState label="Loading view…" fullPage />}>
+                    {initialDataLoading ? <LoadingState label="Loading workspace data…" fullPage /> : <Routes>
                       <Route
                         path="/"
                         element={
@@ -333,15 +362,17 @@ export default function App() {
                       <Route path="/employee/profile" element={<EmployeeProfileView currentUser={currentUser} token={token} fetchAllData={fetchAllData} />} />
 
                       <Route path="*" element={isEmployee ? <Navigate to="/employee/dashboard" replace /> : <Navigate to="/admin/dashboard" replace />} />
-                    </Routes>
+                    </Routes>}
                   </Suspense>
                 </div>
               </main>
 
-              {showTaskModal && <CreateTaskModal projects={projects} sprints={sprints} users={users} token={token} onClose={() => setShowTaskModal(false)} onCreated={fetchAllData} />}
-              {showUserModal && <CreateUserModal token={token} onClose={() => setShowUserModal(false)} onCreated={() => { fetchAllData(); setEmployeeDirectoryVersion(version => version + 1); }} />}
-              {showBugModal && <CreateBugModal projects={projects} tasks={tasks} users={users} token={token} onClose={() => setShowBugModal(false)} onCreated={fetchAllData} />}
-              {showSprintModal && <CreateSprintModal projects={projects} users={users} token={token} onClose={() => setShowSprintModal(false)} onCreated={fetchAllData} />}
+              <Suspense fallback={null}>
+                {showTaskModal && <CreateTaskModal projects={projects} sprints={sprints} users={users} token={token} onClose={() => setShowTaskModal(false)} onCreated={fetchAllData} />}
+                {showUserModal && <CreateUserModal token={token} onClose={() => setShowUserModal(false)} onCreated={() => { fetchAllData(); setEmployeeDirectoryVersion(version => version + 1); }} />}
+                {showBugModal && <CreateBugModal projects={projects} tasks={tasks} users={users} token={token} onClose={() => setShowBugModal(false)} onCreated={fetchAllData} />}
+                {showSprintModal && <CreateSprintModal projects={projects} users={users} token={token} onClose={() => setShowSprintModal(false)} onCreated={fetchAllData} />}
+              </Suspense>
             </div>
           }
         />

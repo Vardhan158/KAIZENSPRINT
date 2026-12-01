@@ -27,28 +27,12 @@ const getTasks = async (req, res) => {
       .populate('assigneeId', 'name email avatar designation')
       .populate('reporterId', 'name email avatar')
       .populate('reviewerId', 'name email avatar designation')
-      .populate('projectId')
-      .populate('sprintId')
-      .populate('parentTaskId')
-      .populate('comments.author', 'name email avatar')
-      .populate('workLogs.author', 'name email avatar')
-      .populate('auditHistory.performedBy', 'name email avatar')
-      .sort({ orderIndex: 1, createdAt: -1 });
-
-    for (const t of tasks) {
-      if (t.projectId && t.projectId.key) {
-        const correctPrefix = String(t.projectId.key).toUpperCase().trim();
-        if (!t.taskId || !t.taskId.startsWith(`${correctPrefix}-`)) {
-          const numPart = t.taskId && t.taskId.includes('-') ? t.taskId.split('-')[1] : '101';
-          const newTaskId = `${correctPrefix}-${numPart || '101'}`;
-          const exists = await Task.exists({ taskId: newTaskId });
-          if (!exists) {
-            t.taskId = newTaskId;
-            await Task.updateOne({ _id: t._id }, { taskId: newTaskId });
-          }
-        }
-      }
-    }
+      .populate('projectId', '_id name key status')
+      .populate('sprintId', '_id name status startDate endDate')
+      .populate('parentTaskId', '_id taskId title status')
+      .select('-comments -workLogs -auditHistory -attachments')
+      .sort({ orderIndex: 1, createdAt: -1 })
+      .lean();
 
     res.json(tasks);
   } catch (err) {

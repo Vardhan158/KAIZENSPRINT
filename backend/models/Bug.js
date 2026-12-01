@@ -24,4 +24,8 @@ const bugSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
+bugSchema.index({ projectId: 1, workflowStatus: 1, createdAt: -1 });
+bugSchema.index({ assignedTo: 1, workflowStatus: 1 });
+bugSchema.index({ reportedBy: 1, createdAt: -1 });
+
 module.exports = mongoose.models.Bug || mongoose.model('Bug', bugSchema);

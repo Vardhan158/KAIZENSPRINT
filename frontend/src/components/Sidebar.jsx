@@ -41,7 +41,7 @@ export default function Sidebar({ currentUser, handleLogout }) {
 
       {/* User Profile Info */}
       <div className={`p-4 border-b border-slate-100 flex items-center ${collapsed ? 'justify-center' : 'space-x-3'} bg-slate-50/50 shrink-0`}>
-        <img src={currentUser.avatar} alt={currentUser.name} className="w-9 h-9 rounded-full object-cover ring-2 ring-indigo-500/30 shrink-0" />
+        <img loading="lazy" src={currentUser.avatar} alt={currentUser.name} className="w-9 h-9 rounded-full object-cover ring-2 ring-indigo-500/30 shrink-0" />
         {!collapsed && (
           <div className="overflow-hidden">
             <p className="text-xs font-bold truncate text-slate-800">{currentUser.name}</p>

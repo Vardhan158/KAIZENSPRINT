@@ -5,7 +5,8 @@ const getProjects = async (req, res) => {
   try {
     const projects = await Project.find()
       .populate('lead', 'name email avatar designation')
-      .populate('members', 'name email avatar designation');
+      .populate('members', 'name email avatar designation')
+      .lean();
     res.json(projects);
   } catch (err) {
     res.status(500).json({ error: err.message });

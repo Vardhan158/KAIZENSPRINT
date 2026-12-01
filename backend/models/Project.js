@@ -15,4 +15,8 @@ const projectSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
+projectSchema.index({ status: 1, createdAt: -1 });
+projectSchema.index({ lead: 1 });
+projectSchema.index({ members: 1 });
+
 module.exports = mongoose.models.Project || mongoose.model('Project', projectSchema);

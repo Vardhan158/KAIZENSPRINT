@@ -64,4 +64,10 @@ const taskSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
+// The list, employee, sprint board, and calendar views all filter by these fields.
+taskSchema.index({ assigneeId: 1, status: 1, createdAt: -1 });
+taskSchema.index({ projectId: 1, orderIndex: 1, createdAt: -1 });
+taskSchema.index({ sprintId: 1, orderIndex: 1, createdAt: -1 });
+taskSchema.index({ status: 1, dueDate: 1 });
+
 module.exports = mongoose.models.Task || mongoose.model('Task', taskSchema);

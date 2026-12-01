@@ -3,8 +3,10 @@ const Task = require('../models/Task');
 
 const getWorkloadAnalytics = async (req, res) => {
   try {
-    const users = await User.find({ role: 'employee' }).select('-password');
-    const tasks = await Task.find({ status: { $ne: 'done' } });
+    const [users, tasks] = await Promise.all([
+      User.find({ role: { $in: ['employee', 'EMPLOYEE'] } }).select('_id name email avatar designation workloadCapacity').lean(),
+      Task.find({ status: { $ne: 'done' } }).select('assigneeId storyPoints estimatedHours').lean()
+    ]);
 
     const workloadReport = users.map(user => {
       const assignedTasks = tasks.filter(t => t.assigneeId && t.assigneeId.toString() === user._id.toString());

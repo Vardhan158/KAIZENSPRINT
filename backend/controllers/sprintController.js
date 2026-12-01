@@ -21,23 +21,9 @@ async function generateSprintId() {
 const getSprints = async (req, res) => {
   try {
     const sprints = await Sprint.find()
-      .populate('projectId')
-      .populate('members', 'name email avatar designation');
-
-    const year = new Date().getFullYear();
-    let seq = 1;
-    for (const s of sprints) {
-      if (!s.sprintId || !s.sprintId.startsWith(`SPRINT-${year}-`)) {
-        let newId = `SPRINT-${year}-${String(seq).padStart(3, '0')}`;
-        while (await Sprint.exists({ sprintId: newId })) {
-          seq++;
-          newId = `SPRINT-${year}-${String(seq).padStart(3, '0')}`;
-        }
-        s.sprintId = newId;
-        await Sprint.updateOne({ _id: s._id }, { sprintId: newId });
-      }
-      seq++;
-    }
+      .populate('projectId', '_id name key status')
+      .populate('members', 'name email avatar designation')
+      .lean();
 
     res.json(sprints);
   } catch (err) {

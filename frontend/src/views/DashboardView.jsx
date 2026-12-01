@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import MetricCard from '../components/MetricCard';
+import LoadingState from '../components/LoadingState';
 
 const statusStyles = {
   Overloaded: 'bg-rose-50 text-rose-700 border-rose-200',
@@ -27,18 +28,14 @@ function EmployeeAvatar({ name, src }) {
       {initials}
     </div>
   ) : (
-    <img src={src} alt={`${name} avatar`} onError={() => setImageFailed(true)} className="w-10 h-10 rounded-full object-cover bg-slate-200 shrink-0" />
+    <img loading="lazy" src={src} alt={`${name} avatar`} onError={() => setImageFailed(true)} className="w-10 h-10 rounded-full object-cover bg-slate-200 shrink-0" />
   );
 }
 
 export default function DashboardView({ data }) {
   if (!data) {
     return (
-      <div className="glass-card p-10 rounded-2xl text-center">
-        <Activity className="w-7 h-7 text-[#2563EB] animate-pulse mx-auto mb-3" />
-        <p className="text-sm font-semibold text-[#0F172A]">Loading dashboard data</p>
-        <p className="text-xs text-[#475569] mt-1">Retrieving current workspace metrics.</p>
-      </div>
+      <div className="glass-card rounded-2xl"><LoadingState label="Loading dashboard data…" /></div>
     );
   }
 

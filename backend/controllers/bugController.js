@@ -11,9 +11,10 @@ const getBugs = async (req, res) => {
     const bugs = await Bug.find(visibility)
       .populate('assignedTo', 'name email avatar designation')
       .populate('reportedBy', 'name email avatar')
-      .populate('projectId')
+      .populate('projectId', '_id name key status')
       .populate('taskId', 'title taskId')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
     res.json(bugs);
   } catch (err) {
     res.status(500).json({ error: err.message });

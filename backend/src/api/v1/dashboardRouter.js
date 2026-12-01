@@ -19,11 +19,11 @@ router.get('/admin', authenticateToken, async (req, res) => {
       return res.status(403).json({ error: 'Admin access required' });
     }
     const [tasks, users, bugs, projects, sprints, recentAuditLogs, settings, approvedLeaves] = await Promise.all([
-      Task.find().lean(),
+      Task.find().select('status assigneeId sprintId estimatedHours storyPoints dueDate createdAt').lean(),
       User.find({ role: { $in: ['employee', 'EMPLOYEE'] } }).select('-password -passwordHash').lean(),
-      Bug.find().lean(),
-      Project.find().lean(),
-      Sprint.find().sort({ createdAt: -1 }).lean(),
+      Bug.find().select('workflowStatus createdAt').lean(),
+      Project.find().select('name key status createdAt').lean(),
+      Sprint.find().select('name status startDate endDate projectId createdAt').sort({ createdAt: -1 }).lean(),
       AuditLog.find().sort({ createdAt: -1 }).limit(8).lean(),
       Setting.findOne().lean(),
       Leave.find({ status: 'approved' }).lean()
