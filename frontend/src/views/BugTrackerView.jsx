@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Bug, Plus, Search } from 'lucide-react';
 import toast from '../utils/toast';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const workflowSteps = ['Reported', 'Triaged', 'Assigned', 'In Progress', 'Retesting', 'Closed', 'Reopened'];
 
 const severityStyle = {
@@ -27,7 +27,10 @@ export default function BugTrackerView({ bugs = [], users = [], currentUser, tok
   const [filterStatus, setFilterStatus] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
 
-  const filteredBugs = bugs.filter(b => {
+  const safeBugs = Array.isArray(bugs) ? bugs : [];
+  const safeUsers = Array.isArray(users) ? users : [];
+
+  const filteredBugs = safeBugs.filter(b => {
     const matchesSev = filterSeverity === 'All' || b.severity === filterSeverity;
     const matchesStat = filterStatus === 'All' || b.workflowStatus === filterStatus;
     const matchesSearch = !searchTerm.trim() ||
@@ -44,147 +47,160 @@ export default function BugTrackerView({ bugs = [], users = [], currentUser, tok
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ workflowStatus: newStatus })
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to update bug status.');
-
-      toast.success(`Bug workflow updated to ${newStatus}.`);
-      fetchAllData();
-    } catch (err) {
-      toast.error(err.message || 'Failed to update bug status.');
+      if (res.ok) {
+        toast.success(`Bug status updated to ${newStatus}.`);
+        if (fetchAllData) fetchAllData();
+      } else {
+        const data = await res.json();
+        toast.error(data.error || 'Failed to update bug status.');
+      }
+    } catch {
+      toast.error('Failed to update bug status.');
     }
   };
 
-  const isAdmin = String(currentUser?.role || '').toLowerCase() === 'admin';
+  const assignDeveloper = async (bugId, developerId) => {
+    try {
+      const res = await fetch(`${API_BASE}/bugs/${bugId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ assignedTo: developerId })
+      });
+      if (res.ok) {
+        toast.success('Developer assigned successfully.');
+        if (fetchAllData) fetchAllData();
+      } else {
+        const data = await res.json();
+        toast.error(data.error || 'Failed to assign developer.');
+      }
+    } catch {
+      toast.error('Failed to assign developer.');
+    }
+  };
 
   return (
-    <section className="space-y-6 font-sans">
+    <div className="space-y-6 font-sans">
       {/* Header Banner */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-[#0F172A]">Bug & Defect Management</h2>
-          <p className="mt-1 text-xs text-[#475569] font-normal">Track defects through the 7-step workflow: Reported ➔ Triaged ➔ Assigned ➔ In Progress ➔ Retesting ➔ Closed / Reopened.</p>
+          <h2 className="text-2xl font-extrabold text-[#0F172A] tracking-tight">Bug Triage & Defect Management</h2>
+          <p className="text-xs text-[#475569] mt-1 font-normal">Track defects, assign developers, and manage bug lifecycles across projects.</p>
         </div>
-        {(onReportBug || isAdmin) && (
+        {onReportBug && (
           <button
             type="button"
-            onClick={onReportBug || (() => {})}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 focus:outline-none focus:ring-4 focus:ring-rose-100 cursor-pointer"
+            onClick={onReportBug}
+            className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-4 py-2.5 text-xs font-semibold shadow-sm transition cursor-pointer flex items-center space-x-1.5"
           >
-            <Plus className="h-4 w-4" /> Report Bug
+            <Plus className="w-4 h-4" />
+            <span>Report Defect</span>
           </button>
         )}
       </div>
 
-      {/* Main Container */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        {/* Controls Bar */}
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-5 md:flex-row items-center justify-between">
-          <div className="relative flex-1 w-full">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-              placeholder="Search by Bug ID, title or description..."
-              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-sm text-[#0F172A] font-normal placeholder:text-slate-400 focus:border-[#2563EB] focus:outline-none focus:ring-4 focus:ring-blue-100"
-            />
-          </div>
-
-          <div className="flex items-center space-x-3 w-full md:w-auto">
-            <select
-              value={filterSeverity}
-              onChange={e => setFilterSeverity(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs text-[#0F172A] font-medium focus:outline-none focus:border-[#2563EB]"
-            >
-              <option value="All">All Severities</option>
-              <option value="Minor">Minor</option>
-              <option value="Major">Major</option>
-              <option value="Critical">Critical</option>
-              <option value="Blocker">Blocker</option>
-            </select>
-
-            <select
-              value={filterStatus}
-              onChange={e => setFilterStatus(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs text-[#0F172A] font-medium focus:outline-none focus:border-[#2563EB]"
-            >
-              <option value="All">All Statuses</option>
-              {workflowSteps.map(step => <option key={step} value={step}>{step}</option>)}
-            </select>
-          </div>
+      {/* Filters Bar */}
+      <div className="rounded-2xl p-4 border border-slate-200 bg-white shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="relative flex-1 w-full">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+          <input
+            type="text"
+            placeholder="Search bugs by ID, title or description..."
+            value={searchTerm}
+            onChange={e => setSearchTerm(e.target.value)}
+            className="w-full pl-10 pr-4 py-2.5 text-xs border border-slate-300 rounded-xl focus:border-[#2563EB] focus:outline-none bg-white text-[#0F172A]"
+          />
         </div>
 
-        {/* Empty State */}
-        {bugs.length === 0 ? (
-          <div className="px-6 py-16 text-center">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
-              <Bug className="h-6 w-6" />
-            </span>
-            <h3 className="mt-4 text-lg font-bold text-[#0F172A]">No bugs reported yet</h3>
-            <p className="mx-auto mt-2 max-w-md text-sm text-[#475569] font-normal">
-              Report the first defect to start tracking quality assurance and bug triage workflow.
-            </p>
-          </div>
-        ) : filteredBugs.length === 0 ? (
-          <div className="px-6 py-16 text-center">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-600">
-              <Bug className="h-6 w-6" />
-            </span>
-            <h3 className="mt-4 text-lg font-bold text-[#0F172A]">No matching bugs</h3>
-            <p className="mx-auto mt-2 max-w-md text-sm text-[#475569] font-normal">
-              Adjust the search or severity/status filter to find another bug report.
-            </p>
+        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto text-xs">
+          <select
+            value={filterSeverity}
+            onChange={e => setFilterSeverity(e.target.value)}
+            className="border border-slate-300 rounded-xl px-3 py-2 bg-white text-[#0F172A] focus:border-[#2563EB] focus:outline-none font-medium"
+          >
+            <option value="All">All Severities</option>
+            <option value="Minor">Minor</option>
+            <option value="Major">Major</option>
+            <option value="Critical">Critical</option>
+            <option value="Blocker">Blocker</option>
+          </select>
+
+          <select
+            value={filterStatus}
+            onChange={e => setFilterStatus(e.target.value)}
+            className="border border-slate-300 rounded-xl px-3 py-2 bg-white text-[#0F172A] focus:border-[#2563EB] focus:outline-none font-medium"
+          >
+            <option value="All">All Workflow Statuses</option>
+            {workflowSteps.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </div>
+      </div>
+
+      {/* Bug Table */}
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        {filteredBugs.length === 0 ? (
+          <div className="p-16 text-center text-xs text-[#475569] font-normal">
+            No bug tickets match your search or filter criteria.
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left">
-              <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-[#475569] border-b border-slate-200">
+            <table className="w-full min-w-[950px] text-left text-xs align-middle">
+              <thead className="bg-slate-50 uppercase font-bold text-[#475569] border-b border-slate-200">
                 <tr>
-                  <th className="px-6 py-3.5">Bug ID</th>
-                  <th className="px-6 py-3.5">Defect Title</th>
-                  <th className="px-6 py-3.5">Severity</th>
-                  <th className="px-6 py-3.5">Workflow Status</th>
-                  <th className="px-6 py-3.5">Assigned Developer</th>
-                  <th className="px-6 py-3.5 text-right">Actions</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Bug ID</th>
+                  <th className="px-4 py-3">Title &amp; Description</th>
+                  <th className="px-4 py-3">Project</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Severity</th>
+                  <th className="px-4 py-3">Assigned Developer</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Status</th>
+                  <th className="px-4 py-3 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredBugs.map(bug => {
-                  const sev = bug.severity || 'Major';
-                  const stat = bug.workflowStatus || 'Reported';
+                {filteredBugs.map(b => {
+                  const sev = b.severity || 'Major';
+                  const stat = b.workflowStatus || 'Reported';
+                  const projName = b.projectId?.name || 'Kaizen Project';
                   return (
-                    <tr key={bug._id} className="hover:bg-blue-50/40 transition-colors">
-                      <td className="px-6 py-4 text-xs font-bold text-rose-600">
-                        {bug.bugId || 'BUG-101'}
+                    <tr key={b._id} className="hover:bg-blue-50/40 transition-colors align-middle">
+                      <td className="px-4 py-3 font-mono font-bold text-rose-600 whitespace-nowrap">
+                        {b.bugId || 'BUG-101'}
                       </td>
-                      <td className="px-6 py-4">
-                        <span className="text-sm font-semibold text-[#0F172A] block">{bug.title}</span>
-                        {bug.description && (
-                          <span className="text-xs text-[#475569] font-normal truncate max-w-sm block mt-0.5">{bug.description}</span>
-                        )}
+                      <td className="px-4 py-3">
+                        <span className="font-bold text-[#0F172A] text-sm block">{b.title}</span>
+                        <span className="text-xs text-[#475569] font-normal truncate max-w-xs block mt-0.5">{b.description}</span>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${severityStyle[sev] || severityStyle.Major}`}>
+                      <td className="px-4 py-3 font-medium text-[#0F172A] whitespace-nowrap">
+                        {projName}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${severityStyle[sev] || severityStyle.Major}`}>
                           {sev}
                         </span>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold uppercase ${statusStyle[stat] || statusStyle.Reported}`}>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <select
+                          value={b.assignedTo?._id || b.assignedTo || ''}
+                          onChange={e => assignDeveloper(b._id, e.target.value)}
+                          className="bg-white text-xs text-[#0F172A] font-medium rounded-lg px-2.5 py-1.5 border border-slate-300 focus:outline-none focus:border-[#2563EB] cursor-pointer"
+                        >
+                          <option value="">Unassigned</option>
+                          {safeUsers.filter(u => u.role === 'employee' || u.role === 'EMPLOYEE' || u.role === 'admin').map(u => (
+                            <option key={u._id} value={u._id}>{u.name}</option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${statusStyle[stat] || statusStyle.Reported}`}>
                           {stat}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-xs font-medium text-[#0F172A]">
-                        {bug.assignedTo?.name || 'Unassigned'}
-                      </td>
-                      <td className="px-6 py-4 text-right">
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
                         <select
                           value={stat}
-                          onChange={e => updateBugWorkflow(bug._id, e.target.value)}
+                          onChange={e => updateBugWorkflow(b._id, e.target.value)}
                           className="bg-white text-xs text-[#0F172A] font-medium rounded-lg px-2.5 py-1.5 border border-slate-300 focus:outline-none focus:border-[#2563EB] cursor-pointer"
                         >
-                          {workflowSteps.map(step => (
-                            <option key={step} value={step}>{step}</option>
-                          ))}
+                          {workflowSteps.map(s => <option key={s} value={s}>{s}</option>)}
                         </select>
                       </td>
                     </tr>
@@ -195,6 +211,6 @@ export default function BugTrackerView({ bugs = [], users = [], currentUser, tok
           </div>
         )}
       </div>
-    </section>
+    </div>
   );
 }
