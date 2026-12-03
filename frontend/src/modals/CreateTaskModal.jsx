@@ -38,7 +38,6 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   const [reviewerId, setReviewerId] = useState(fetchedUsers[0]?._id || '');
   const [epicName, setEpicName] = useState('Core Feature Epic');
   const [description, setDescription] = useState('');
-  const [acceptanceCriteria, setAcceptanceCriteria] = useState('');
   const [priority, setPriority] = useState('high');
   const [storyPoints, setStoryPoints] = useState(3);
   const [estimatedHours, setEstimatedHours] = useState(16);
@@ -66,8 +65,8 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
     e.preventDefault();
     setError('');
 
-    if (!title.trim() || !acceptanceCriteria.trim()) {
-      const msg = 'Complete all required fields (Task Title, Acceptance Criteria).';
+    if (!title.trim()) {
+      const msg = 'Task Title is required.';
       setError(msg);
       toast.warning(msg);
       return;
@@ -87,7 +86,6 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
           reviewerId: reviewerId || null,
           epicName,
           description: description.trim(),
-          acceptanceCriteria: acceptanceCriteria.trim(),
           priority,
           storyPoints: Number(storyPoints),
           estimatedHours: Number(estimatedHours),
@@ -128,7 +126,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
           </span>
           <div>
             <h3 className="text-xl font-bold text-[#0F172A]">Create Task</h3>
-            <p className="text-xs text-[#475569]">Task ID generated automatically (e.g. KGS-101). Acceptance criteria required.</p>
+            <p className="text-xs text-[#475569]">Task ID generated automatically (e.g. KGS-101).</p>
           </div>
         </div>
 
@@ -216,18 +214,6 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
                 onChange={e => setDescription(e.target.value)}
                 className={inputClass}
                 placeholder="Detailed task description..."
-              />
-            </div>
-
-            <div>
-              <label className={labelClass}>Acceptance Criteria *</label>
-              <textarea
-                rows={3}
-                required
-                value={acceptanceCriteria}
-                onChange={e => setAcceptanceCriteria(e.target.value)}
-                className={inputClass}
-                placeholder="List acceptance criteria..."
               />
             </div>
 
