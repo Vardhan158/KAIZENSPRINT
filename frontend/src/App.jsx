@@ -232,6 +232,11 @@ export default function App() {
     return 'KaizenSprint Agile Engine';
   };
 
+  useEffect(() => {
+    const title = getHeaderTitle();
+    document.title = `${title} — KaizenSprint`;
+  }, [location.pathname]);
+
   const isEmployee = currentUser?.role === 'employee' || currentUser?.role === 'EMPLOYEE';
 
   return (
