@@ -9,11 +9,14 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
   const safeSprints = Array.isArray(sprints) ? sprints : [];
   const safeTasks = Array.isArray(tasks) ? tasks : [];
 
-  const [selectedSprintId, setSelectedSprintId] = useState(safeSprints[0]?._id || '');
+  const activeSprintDefault = safeSprints.find(s => String(s.status || '').toLowerCase() === 'active') || safeSprints[0];
+  const [selectedSprintId, setSelectedSprintId] = useState(activeSprintDefault?._id || 'all');
   const [selectedTask, setSelectedTask] = useState(null);
 
-  const currentSprint = safeSprints.find(s => String(s._id) === String(selectedSprintId)) || safeSprints[0];
+  const currentSprint = selectedSprintId === 'all' ? null : (safeSprints.find(s => String(s._id) === String(selectedSprintId)) || safeSprints[0]);
+
   const sprintTasks = safeTasks.filter(t => {
+    if (selectedSprintId === 'all') return true;
     if (!t.sprintId) return false;
     const sId = t.sprintId._id || t.sprintId;
     return String(sId) === String(currentSprint?._id);
@@ -87,21 +90,20 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
 
   return (
     <div className="space-y-6 font-sans">
-      {/* Sprint Selector if multiple sprints */}
-      {safeSprints.length > 1 && (
-        <div className="flex items-center space-x-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm text-xs">
-          <span className="font-semibold text-[#475569]">Select Sprint:</span>
-          <select
-            value={selectedSprintId || currentSprint?._id || ''}
-            onChange={e => setSelectedSprintId(e.target.value)}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-[#0F172A] font-medium focus:outline-none focus:border-[#2563EB]"
-          >
-            {safeSprints.map(s => (
-              <option key={s._id} value={s._id}>{s.name} ({s.status})</option>
-            ))}
-          </select>
-        </div>
-      )}
+      {/* Sprint Selector */}
+      <div className="flex items-center space-x-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm text-xs">
+        <span className="font-semibold text-[#475569]">Select Sprint / Backlog:</span>
+        <select
+          value={selectedSprintId}
+          onChange={e => setSelectedSprintId(e.target.value)}
+          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-[#0F172A] font-medium focus:outline-none focus:border-[#2563EB]"
+        >
+          <option value="all">All Project Tasks (Backlog)</option>
+          {safeSprints.map(s => (
+            <option key={s._id} value={s._id}>{s.name} ({s.status})</option>
+          ))}
+        </select>
+      </div>
 
       {/* Sprint Header & Capacity Banner */}
       {currentSprint && (
