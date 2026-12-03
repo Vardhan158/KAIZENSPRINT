@@ -29,7 +29,6 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
 
   const [name, setName] = useState('');
   const [projectId, setProjectId] = useState(fetchedProjects[0]?._id || '');
-  const [goal, setGoal] = useState('');
   const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
   const [endDate, setEndDate] = useState(new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]);
   const [durationWeeks, setDurationWeeks] = useState(2);
@@ -61,8 +60,8 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
     e.preventDefault();
     setError('');
 
-    if (!name.trim() || !goal.trim()) {
-      const msg = 'Sprint name and goal are required.';
+    if (!name.trim()) {
+      const msg = 'Sprint name is required.';
       setError(msg);
       toast.warning(msg);
       return;
@@ -76,7 +75,7 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
         body: JSON.stringify({
           name: name.trim(),
           projectId,
-          goal: goal.trim(),
+          goal: description.trim() || 'Sprint Backlog',
           startDate,
           endDate,
           durationWeeks: Number(durationWeeks),
@@ -117,7 +116,7 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
           </span>
           <div>
             <h3 className="text-xl font-bold text-[#0F172A]">Plan New Sprint</h3>
-            <p className="text-xs text-[#475569]">Configure sprint timeline, capacity, goals, and team members.</p>
+            <p className="text-xs text-[#475569]">Configure sprint timeline, capacity, and team members.</p>
           </div>
         </div>
 
@@ -142,28 +141,14 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className={labelClass}>Project *</label>
-                <CustomSelectDropdown
-                  options={projectOptions}
-                  value={projectId}
-                  onChange={setProjectId}
-                  placeholder="Select project..."
-                />
-              </div>
-
-              <div>
-                <label className={labelClass}>Sprint Goal *</label>
-                <input
-                  type="text"
-                  required
-                  value={goal}
-                  onChange={e => setGoal(e.target.value)}
-                  className={inputClass}
-                  placeholder="e.g. Deliver OAuth authentication"
-                />
-              </div>
+            <div>
+              <label className={labelClass}>Project *</label>
+              <CustomSelectDropdown
+                options={projectOptions}
+                value={projectId}
+                onChange={setProjectId}
+                placeholder="Select project..."
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
