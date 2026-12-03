@@ -3,14 +3,21 @@ import { Play, CheckCircle2 } from 'lucide-react';
 import TaskDetailModal from '../modals/TaskDetailModal';
 import toast from '../utils/toast';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 
 export default function KanbanBoardView({ tasks = [], sprints = [], currentUser, token, fetchAllData }) {
-  const [selectedSprintId, setSelectedSprintId] = useState(sprints[0]?._id || '');
+  const safeSprints = Array.isArray(sprints) ? sprints : [];
+  const safeTasks = Array.isArray(tasks) ? tasks : [];
+
+  const [selectedSprintId, setSelectedSprintId] = useState(safeSprints[0]?._id || '');
   const [selectedTask, setSelectedTask] = useState(null);
 
-  const currentSprint = sprints.find(s => s._id === selectedSprintId) || sprints[0];
-  const sprintTasks = tasks.filter(t => t.sprintId && (t.sprintId._id === currentSprint?._id || t.sprintId === currentSprint?._id));
+  const currentSprint = safeSprints.find(s => String(s._id) === String(selectedSprintId)) || safeSprints[0];
+  const sprintTasks = safeTasks.filter(t => {
+    if (!t.sprintId) return false;
+    const sId = t.sprintId._id || t.sprintId;
+    return String(sId) === String(currentSprint?._id);
+  });
 
   const columns = [
     { id: 'todo', title: 'To Do', color: 'border-blue-200 bg-blue-50/20' },
@@ -42,7 +49,7 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
       });
       if (res.ok) {
         toast.success(`Task moved to ${newStatus.replace('_', ' ')}`);
-        fetchAllData();
+        if (fetchAllData) fetchAllData();
       } else {
         const data = await res.json();
         toast.error(data.error || 'Failed to update status');
@@ -67,7 +74,7 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
         body: JSON.stringify({ status: newStatus })
       });
       if (res.ok) {
-        fetchAllData();
+        if (fetchAllData) fetchAllData();
         toast.success(`Sprint status updated to ${newStatus}!`);
       } else {
         const data = await res.json();
@@ -80,6 +87,22 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
 
   return (
     <div className="space-y-6 font-sans">
+      {/* Sprint Selector if multiple sprints */}
+      {safeSprints.length > 1 && (
+        <div className="flex items-center space-x-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm text-xs">
+          <span className="font-semibold text-[#475569]">Select Sprint:</span>
+          <select
+            value={selectedSprintId || currentSprint?._id || ''}
+            onChange={e => setSelectedSprintId(e.target.value)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-[#0F172A] font-medium focus:outline-none focus:border-[#2563EB]"
+          >
+            {safeSprints.map(s => (
+              <option key={s._id} value={s._id}>{s.name} ({s.status})</option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {/* Sprint Header & Capacity Banner */}
       {currentSprint && (
         <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm flex flex-col md:flex-row items-center justify-between gap-6">
