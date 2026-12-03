@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Plus, Search, FolderPlus, Eye, Trash2, CheckCircle2, Clock, Layers, FolderKanban } from 'lucide-react';
+import { Plus, Search, FolderPlus, Eye, Pencil, Trash2, CheckCircle2, Clock, Layers, FolderKanban } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import CreateProjectModal from '../modals/CreateProjectModal';
+import EditProjectModal from '../modals/EditProjectModal';
 import ConfirmModal from '../modals/ConfirmModal';
 import toast from '../utils/toast';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 
 const statusStyle = {
   Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -19,20 +20,24 @@ export default function ProjectsView({ projects = [], users = [], currentUser, t
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
+  const [editingProject, setEditingProject] = useState(null);
   const [deletingProject, setDeletingProject] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const safeProjects = Array.isArray(projects) ? projects : [];
+  const safeUsers = Array.isArray(users) ? users : [];
+
   // Compute KPI metrics dynamically from actual MongoDB project records
-  const totalProjects = projects.length;
-  const activeProjects = projects.filter(p => String(p.status || '').toLowerCase() === 'active').length;
-  const completedProjects = projects.filter(p => String(p.status || '').toLowerCase() === 'completed').length;
-  const onHoldProjects = projects.filter(p => {
+  const totalProjects = safeProjects.length;
+  const activeProjects = safeProjects.filter(p => String(p.status || '').toLowerCase() === 'active').length;
+  const completedProjects = safeProjects.filter(p => String(p.status || '').toLowerCase() === 'completed').length;
+  const onHoldProjects = safeProjects.filter(p => {
     const st = String(p.status || '').toLowerCase();
     return st === 'on hold' || st === 'on_hold' || st === 'planning';
   }).length;
 
   // Filter projects by search and status
-  const filteredProjects = projects.filter(p => {
+  const filteredProjects = safeProjects.filter(p => {
     const matchesSearch =
       String(p.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       String(p.key || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -146,7 +151,7 @@ export default function ProjectsView({ projects = [], users = [], currentUser, t
         </div>
 
         {/* Empty State */}
-        {projects.length === 0 && (
+        {safeProjects.length === 0 && (
           <div className="px-6 py-16 text-center">
             <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-[#2563EB]">
               <FolderPlus className="h-6 w-6" />
@@ -168,7 +173,7 @@ export default function ProjectsView({ projects = [], users = [], currentUser, t
         )}
 
         {/* Search / Filter Empty State */}
-        {projects.length > 0 && filteredProjects.length === 0 && (
+        {safeProjects.length > 0 && filteredProjects.length === 0 && (
           <div className="px-6 py-16 text-center">
             <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-[#2563EB]">
               <FolderKanban className="h-6 w-6" />
@@ -243,14 +248,24 @@ export default function ProjectsView({ projects = [], users = [], currentUser, t
                             <Eye className="h-4 w-4" />
                           </button>
                           {currentUser?.role === 'admin' && (
-                            <button
-                              type="button"
-                              title="Delete project"
-                              onClick={() => setDeletingProject(project)}
-                              className="rounded-lg p-2 text-rose-600 hover:bg-rose-50 cursor-pointer"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                title="Edit project"
+                                onClick={() => setEditingProject(project)}
+                                className="rounded-lg p-2 text-indigo-600 hover:bg-indigo-50 cursor-pointer"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                title="Delete project"
+                                onClick={() => setDeletingProject(project)}
+                                className="rounded-lg p-2 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -266,10 +281,20 @@ export default function ProjectsView({ projects = [], users = [], currentUser, t
       {/* Modals */}
       {showCreateProjectModal && (
         <CreateProjectModal
-          users={users}
+          users={safeUsers}
           token={token}
           onClose={() => setShowCreateProjectModal(false)}
           onCreated={fetchAllData}
+        />
+      )}
+
+      {editingProject && (
+        <EditProjectModal
+          project={editingProject}
+          users={safeUsers}
+          token={token}
+          onClose={() => setEditingProject(null)}
+          onUpdated={fetchAllData}
         />
       )}
 
