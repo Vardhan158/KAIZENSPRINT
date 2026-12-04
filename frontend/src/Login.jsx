@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Sparkles, AlertCircle, ArrowRight, Lock, Mail, Eye, EyeOff, CheckCircle2, Kanban, Circle, ShieldCheck } from 'lucide-react';
 import toast from './utils/toast';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint-1.onrender.com/api';
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '744543574666-oqivljk6b1ds7g587a60r6d3bsonqlur.apps.googleusercontent.com';
 
 export default function Login({ setToken, setCurrentUser }) {
@@ -75,7 +75,7 @@ export default function Login({ setToken, setCurrentUser }) {
               const userInfo = await userInfoRes.json();
 
               if (!userInfo || !userInfo.email) {
-                throw new Error('Unable to retrieve email from Google account.');
+                throw new Error('Please sign in using the email address registered by your administrator.');
               }
 
               const res = await fetch(`${API_BASE}/v1/auth/google`, {
@@ -102,12 +102,21 @@ export default function Login({ setToken, setCurrentUser }) {
                   navigate('/admin/dashboard');
                 }
               } else {
-                const errText = data.error || 'Google sign-in failed.';
+                // Clear any stale authentication state on error/403, remain on login page
+                setToken(null);
+                setCurrentUser(null);
+                localStorage.removeItem('jira_token');
+                localStorage.removeItem('jira_user');
+                const errText = 'Please sign in using the email address registered by your administrator.';
                 setErrorMessage(errText);
                 toast.error(errText);
               }
             } catch (err) {
-              const netErr = err.message || 'Network error during Google authentication flow.';
+              setToken(null);
+              setCurrentUser(null);
+              localStorage.removeItem('jira_token');
+              localStorage.removeItem('jira_user');
+              const netErr = 'Please sign in using the email address registered by your administrator.';
               setErrorMessage(netErr);
               toast.error(netErr);
             } finally {
@@ -118,8 +127,8 @@ export default function Login({ setToken, setCurrentUser }) {
       });
       client.requestAccessToken();
     } catch (err) {
-      setErrorMessage('Failed to launch Google Sign-In popup.');
-      toast.error('Failed to launch Google Sign-In popup.');
+      setErrorMessage('Please sign in using the email address registered by your administrator.');
+      toast.error('Please sign in using the email address registered by your administrator.');
     }
   };
 
