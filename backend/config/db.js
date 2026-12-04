@@ -4,10 +4,14 @@ const getDbUri = () => {
   let baseUri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/kaizen_sprint';
   const env = process.env.NODE_ENV || 'development';
 
-  if (env === 'test' && !baseUri.includes('kaizen_sprint_test')) {
-    baseUri = baseUri.replace('/kaizen_sprint', '/kaizen_sprint_test');
-  } else if (env === 'production' && !baseUri.includes('kaizen_sprint_prod')) {
-    baseUri = baseUri.replace('/kaizen_sprint', '/kaizen_sprint_prod');
+  if (env === 'test') {
+    if (baseUri.includes('mongodb+srv://')) {
+      if (!baseUri.endsWith('_test') && !baseUri.includes('_test?')) {
+        baseUri = baseUri.replace(/(\/[^/?]+)(\?|$)/, '$1_test$2');
+      }
+    } else if (!baseUri.includes('kaizen_sprint_test')) {
+      baseUri = baseUri.replace('/kaizen_sprint', '/kaizen_sprint_test');
+    }
   }
   return baseUri;
 };

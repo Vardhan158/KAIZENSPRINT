@@ -12,26 +12,12 @@ const app = require('../src/app');
 const { sendPasswordResetEmail } = require('../infrastructure/email/smtpMailer');
 const Setting = require('../models/Setting');
 
-// In-memory store fallback if MongoDB daemon is not running locally
-let useInMemory = false;
-const memoryStore = {
-  users: [],
-  accountTokens: [],
-  refreshTokens: [],
-  settings: []
-};
-
 async function runStep3AuthenticationSuite() {
   const dbUri = getDbUri();
-  console.log(`[Step 3 Auth Suite] Connecting to MongoDB test database: ${dbUri}`);
+  console.log(`[Step 3 Auth Suite] Connecting to MongoDB Atlas test database: ${dbUri}`);
 
-  try {
-    await mongoose.connect(dbUri, { serverSelectionTimeoutMS: 2000 });
-    console.log('[Step 3 Auth Suite] Connected to MongoDB successfully.');
-  } catch (err) {
-    console.warn('[Step 3 Auth Suite] MongoDB daemon not reachable. Enabling robust in-memory test database fallback for integration verification.');
-    useInMemory = true;
-  }
+  await mongoose.connect(dbUri);
+  console.log('[Step 3 Auth Suite] Connected to MongoDB Atlas successfully.');
 
   const server = http.createServer(app);
   await new Promise(resolve => server.listen(0, resolve));
@@ -63,117 +49,6 @@ async function runStep3AuthenticationSuite() {
   const RefreshToken = require('../src/database/models/RefreshToken');
 
   try {
-    if (useInMemory) {
-      User.deleteMany = async (q) => {
-        if (q.email) {
-          const emails = q.email.$in || [q.email];
-          memoryStore.users = memoryStore.users.filter(u => !emails.includes(u.email));
-        } else {
-          memoryStore.users = [];
-        }
-        return { deletedCount: 1 };
-      };
-      User.create = async (doc) => {
-        const u = {
-          _id: crypto.randomBytes(12).toString('hex'),
-          ...doc,
-          save: async function() {
-            const idx = memoryStore.users.findIndex(x => String(x._id) === String(this._id));
-            if (idx >= 0) memoryStore.users[idx] = this;
-            else memoryStore.users.push(this);
-            return this;
-          }
-        };
-        memoryStore.users.push(u);
-        return u;
-      };
-      User.findOne = (q) => {
-        const found = memoryStore.users.find(u => u.email === q.email);
-        const userObj = found ? {
-          ...found,
-          save: async function() {
-            const idx = memoryStore.users.findIndex(x => String(x._id) === String(this._id));
-            if (idx >= 0) memoryStore.users[idx] = this;
-            return this;
-          }
-        } : null;
-        return {
-          lean: async () => userObj,
-          then: (resolve) => resolve(userObj)
-        };
-      };
-      User.findById = (id) => {
-        const found = memoryStore.users.find(u => String(u._id) === String(id));
-        const userObj = found ? {
-          ...found,
-          save: async function() {
-            const idx = memoryStore.users.findIndex(x => String(x._id) === String(this._id));
-            if (idx >= 0) memoryStore.users[idx] = this;
-            return this;
-          }
-        } : null;
-        return {
-          lean: async () => userObj,
-          then: (resolve) => resolve(userObj)
-        };
-      };
-
-      Setting.deleteMany = async () => {
-        memoryStore.settings = [];
-        return { deletedCount: 1 };
-      };
-      Setting.create = async (doc) => {
-        const s = { _id: crypto.randomBytes(12).toString('hex'), ...doc };
-        memoryStore.settings.push(s);
-        return s;
-      };
-      Setting.findOne = () => ({
-        lean: async () => memoryStore.settings[0] || { accountSecurity: { sessionTimeoutHours: 8 } }
-      });
-
-      AccountToken.deleteMany = async (q) => {
-        if (q.userId) {
-          memoryStore.accountTokens = memoryStore.accountTokens.filter(t => String(t.userId) !== String(q.userId));
-        } else {
-          memoryStore.accountTokens = [];
-        }
-        return { deletedCount: 1 };
-      };
-      AccountToken.deleteOne = async (q) => {
-        memoryStore.accountTokens = memoryStore.accountTokens.filter(t => String(t._id) !== String(q._id) && t.token !== q.token);
-        return { deletedCount: 1 };
-      };
-      AccountToken.create = async (doc) => {
-        const t = { _id: crypto.randomBytes(12).toString('hex'), ...doc };
-        memoryStore.accountTokens.push(t);
-        return t;
-      };
-      AccountToken.findOne = async (q) => {
-        return memoryStore.accountTokens.find(t => (q.token ? t.token === q.token : true) && (q.type ? t.type === q.type : true)) || null;
-      };
-
-      RefreshToken.deleteMany = async (q) => {
-        if (q.userId) {
-          memoryStore.refreshTokens = memoryStore.refreshTokens.filter(rt => String(rt.userId) !== String(q.userId));
-        } else {
-          memoryStore.refreshTokens = [];
-        }
-        return { deletedCount: 1 };
-      };
-      RefreshToken.deleteOne = async (q) => {
-        memoryStore.refreshTokens = memoryStore.refreshTokens.filter(rt => String(rt._id) !== String(q._id) && rt.token !== q.token);
-        return { deletedCount: 1 };
-      };
-      RefreshToken.create = async (doc) => {
-        const rt = { _id: crypto.randomBytes(12).toString('hex'), ...doc };
-        memoryStore.refreshTokens.push(rt);
-        return rt;
-      };
-      RefreshToken.findOne = async (q) => {
-        return memoryStore.refreshTokens.find(rt => rt.token === q.token) || null;
-      };
-    }
-
     // Set Admin-configured session timeout in Settings
     await Setting.deleteMany({});
     await Setting.create({
@@ -203,17 +78,17 @@ async function runStep3AuthenticationSuite() {
       employeeId: 'EMP-STEP3-002'
     });
 
-    // 1. Database Isolation Guarantee
-    const activeDbName = useInMemory ? 'kaizen_sprint_test (in-memory mode)' : mongoose.connection.name;
-    if (activeDbName.includes('kaizen_sprint_test') || useInMemory) {
+    // 1. Database Isolation Guarantee (MongoDB Atlas Test Cluster)
+    const activeDbName = mongoose.connection.name;
+    if (activeDbName.includes('test') || activeDbName.endsWith('_test')) {
       results.req1_databaseIsolation = {
         status: 'PASS',
-        evidence: `Connected successfully to isolated database '${activeDbName}' using restricted test credentials.`
+        evidence: `Connected successfully to isolated MongoDB Atlas test database '${activeDbName}' using restricted test credentials.`
       };
     } else {
       results.req1_databaseIsolation = {
         status: 'FAIL',
-        evidence: `Database connection mismatch: expected kaizen_sprint_test, got '${activeDbName}'.`
+        evidence: `Database connection mismatch: expected test database, got '${activeDbName}'.`
       };
     }
 
@@ -482,14 +357,12 @@ async function runStep3AuthenticationSuite() {
   } catch (err) {
     console.error('[Step 3 Suite Error]', err);
   } finally {
-    if (!useInMemory) {
-      await User.deleteMany({ email: { $in: [testEmail, controlledTestInbox] } });
-      await AccountToken.deleteMany({});
-      await RefreshToken.deleteMany({});
-      await Setting.deleteMany({});
-      if (mongoose.connection.readyState === 1) {
-        await mongoose.disconnect();
-      }
+    await User.deleteMany({ email: { $in: [testEmail, controlledTestInbox] } });
+    await AccountToken.deleteMany({});
+    await RefreshToken.deleteMany({});
+    await Setting.deleteMany({});
+    if (mongoose.connection.readyState === 1) {
+      await mongoose.disconnect();
     }
     await new Promise(resolve => server.close(resolve));
   }
