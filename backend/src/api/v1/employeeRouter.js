@@ -56,7 +56,12 @@ router.post('/', authenticateToken, requireAdmin, upload.single('profilePhoto'),
 // GET /employees/:id
 router.get('/:id', authenticateToken, async (req, res) => {
   try {
-    const emp = await User.findById(req.params.id).select('-password -passwordHash');
+    const mongoose = require('mongoose');
+    const paramId = req.params.id;
+    const query = mongoose.isValidObjectId(paramId)
+      ? { $or: [{ _id: paramId }, { employeeId: paramId }] }
+      : { employeeId: paramId };
+    const emp = await User.findOne(query).select('-password -passwordHash');
     if (!emp) return res.status(404).json({ error: 'Employee not found' });
     res.json(emp);
   } catch (err) {
