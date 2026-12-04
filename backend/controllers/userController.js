@@ -3,6 +3,7 @@ const Setting = require('../models/Setting');
 const bcrypt = require('bcryptjs');
 const { logAudit } = require('../utils/notifier');
 const { uploadToCloudinary } = require('../infrastructure/storage/cloudinaryService');
+const SocketService = require('../src/sockets/socketService');
 
 const getUsers = async (req, res) => {
   try {
@@ -102,7 +103,6 @@ const createUser = async (req, res) => {
     const hours = Number(workingHoursPerDay) || 8;
     const rawPassword = String(password || '').trim();
 
-    // MANDATORY VALIDATIONS
     if (!req.file && !req.body.avatar) {
       return res.status(400).json({ error: 'Profile photo is mandatory. Please upload a valid image file.' });
     }
@@ -128,7 +128,6 @@ const createUser = async (req, res) => {
     if (normalizedMobile && !mobilePattern.test(normalizedMobile)) return res.status(400).json({ error: 'Enter a valid mobile number with 8 to 15 digits.' });
     if (!Number.isFinite(hours) || hours < 1 || hours > 24) return res.status(400).json({ error: 'Working hours must be between 1 and 24.' });
 
-    // Rule: Reject duplicate email
     const existing = await User.findOne({ email: normalizedEmail });
     if (existing) {
       return res.status(400).json({ error: 'Email address is already registered in the system.' });
@@ -223,13 +222,15 @@ const updateEmployeeStatus = async (req, res) => {
   try {
     const { id } = req.params;
     const { isInactive } = req.body;
+    const accountStatus = isInactive ? 'Inactive' : 'Active';
     const updated = await User.findByIdAndUpdate(
       id,
-      { accountStatus: isInactive ? 'Inactive' : 'Active' },
+      { accountStatus, $inc: { tokenVersion: 1 } },
       { new: true }
     ).select('-password -passwordHash');
 
     if (!updated) return res.status(404).json({ error: 'User not found' });
+    SocketService.disconnectUser(id);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -280,7 +281,10 @@ const changePassword = async (req, res) => {
 
     user.password = await bcrypt.hash(newPassword, 10);
     user.passwordHash = user.password;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
+
+    SocketService.disconnectUser(user._id);
 
     await logAudit(
       req.user.id,

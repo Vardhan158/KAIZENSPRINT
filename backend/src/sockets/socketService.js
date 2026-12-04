@@ -7,6 +7,7 @@ const Logger = require('../../utils/logger');
 
 class SocketService {
   static io = null;
+  static userSockets = new Map(); // userId -> Set of active socket instances
 
   static init(serverIo) {
     SocketService.io = serverIo;
@@ -58,6 +59,11 @@ class SocketService {
 
       if (socket.user) {
         socket.join(`user_${socket.user.id}`);
+        if (!SocketService.userSockets.has(socket.user.id)) {
+          SocketService.userSockets.set(socket.user.id, new Set());
+        }
+        SocketService.userSockets.get(socket.user.id).add(socket);
+
         if (socket.user.role === 'admin') {
           socket.join('role_admin');
         }
@@ -111,9 +117,29 @@ class SocketService {
       });
 
       socket.on('disconnect', () => {
+        if (socket.user && socket.user.id) {
+          const set = SocketService.userSockets.get(socket.user.id);
+          if (set) {
+            set.delete(socket);
+            if (set.size === 0) SocketService.userSockets.delete(socket.user.id);
+          }
+        }
         Logger.info(`Secure socket disconnected: ${socket.id}`);
       });
     });
+  }
+
+  // Instantly disconnect all active socket connections for a revoked user session or permission change
+  static disconnectUser(userId) {
+    const set = SocketService.userSockets.get(String(userId));
+    if (set) {
+      for (const socket of set) {
+        try {
+          socket.disconnect(true);
+        } catch (e) {}
+      }
+      SocketService.userSockets.delete(String(userId));
+    }
   }
 
   // Targeted Emitters (No unrestricted global broadcasts)
