@@ -79,6 +79,25 @@ const getEmployeeFormOptions = async (req, res) => {
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const validatePasswordComplexity = (password) => {
+  if (!password || password.length < 8) {
+    return 'Password must be at least 8 characters long.';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'Password must contain at least one uppercase letter.';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'Password must contain at least one lowercase letter.';
+  }
+  if (!/[0-9]/.test(password)) {
+    return 'Password must contain at least one number.';
+  }
+  if (!/[^A-Za-z0-9]/.test(password)) {
+    return 'Password must contain at least one special character.';
+  }
+  return null;
+};
+
 const createEmployeeId = async (userId) => {
   const base = `EMP-${new Date().getFullYear()}-${String(userId).slice(-6).toUpperCase()}`;
   let employeeId = base;
@@ -109,8 +128,9 @@ const createUser = async (req, res) => {
       return res.status(400).json({ error: 'Enter a valid email address.' });
     }
 
-    if (rawPassword.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+    const complexityError = validatePasswordComplexity(rawPassword);
+    if (complexityError) {
+      return res.status(400).json({ error: complexityError });
     }
 
     // Prevent duplicate accounts
@@ -165,7 +185,11 @@ const updateUser = async (req, res) => {
     if (updates.email) {
       updates.email = String(updates.email).trim().toLowerCase();
     }
-    if (updates.password && String(updates.password).trim().length >= 6) {
+    if (updates.password) {
+      const complexityError = validatePasswordComplexity(updates.password);
+      if (complexityError) {
+        return res.status(400).json({ error: complexityError });
+      }
       updates.password = await bcrypt.hash(updates.password, 10);
       updates.passwordHash = updates.password;
     } else {
@@ -238,18 +262,9 @@ const changePassword = async (req, res) => {
       return res.status(400).json({ error: 'Current password is incorrect' });
     }
 
-    const settings = await Setting.findOne().lean();
-    const sec = settings?.accountSecurity || { minPasswordLength: 8, requireSpecialChar: true, requireNumber: true };
-    const rawNewPassword = String(newPassword || '').trim();
-
-    if (rawNewPassword.length < (sec.minPasswordLength || 8)) {
-      return res.status(400).json({ error: `New password must be at least ${sec.minPasswordLength || 8} characters long.` });
-    }
-    if (sec.requireSpecialChar && !/[!@#$%^&*(),.?":{}|<>]/.test(rawNewPassword)) {
-      return res.status(400).json({ error: 'New password must contain at least one special character.' });
-    }
-    if (sec.requireNumber && !/\d/.test(rawNewPassword)) {
-      return res.status(400).json({ error: 'New password must contain at least one number.' });
+    const complexityError = validatePasswordComplexity(newPassword);
+    if (complexityError) {
+      return res.status(400).json({ error: complexityError });
     }
 
     user.password = await bcrypt.hash(newPassword, 10);

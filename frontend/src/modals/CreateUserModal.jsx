@@ -28,8 +28,20 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
     if (!form.name.trim() || !form.email.trim() || !form.password.trim()) {
       return 'All fields (Username, Email, Password) are required.';
     }
-    if (form.password.length < 6) {
-      return 'Password must be at least 6 characters long.';
+    if (form.password.length < 8) {
+      return 'Password must be at least 8 characters long.';
+    }
+    if (!/[A-Z]/.test(form.password)) {
+      return 'Password must contain at least one uppercase letter.';
+    }
+    if (!/[a-z]/.test(form.password)) {
+      return 'Password must contain at least one lowercase letter.';
+    }
+    if (!/[0-9]/.test(form.password)) {
+      return 'Password must contain at least one number.';
+    }
+    if (!/[^A-Za-z0-9]/.test(form.password)) {
+      return 'Password must contain at least one special character.';
     }
     return '';
   };
@@ -133,6 +145,7 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
+            <p className="mt-1.5 text-[11px] text-slate-500 font-medium">Must be 8+ chars with uppercase, lowercase, number & special char.</p>
           </label>
 
           <div className="flex justify-end gap-3 border-t border-slate-200 pt-6">
