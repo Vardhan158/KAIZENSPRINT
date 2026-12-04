@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
-import { Eye, Pencil, Search, UserMinus, UserPlus, Users, UserCheck, UserX } from 'lucide-react';
+import { Eye, Pencil, Search, UserMinus, UserPlus, Users, UserCheck, UserX, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import EditUserModal from '../modals/EditUserModal';
 import ConfirmModal from '../modals/ConfirmModal';
@@ -21,6 +21,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
   const [summary, setSummary] = useState(emptySummary);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('All');
+  const [roleFilter, setRoleFilter] = useState('All');
   const [state, setState] = useState('loading');
   const [error, setError] = useState('');
   const [editingEmployee, setEditingEmployee] = useState(null);
@@ -29,11 +30,11 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
   const [sortField, setSortField] = useState('name');
   const [sortOrder, setSortOrder] = useState('asc');
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, status]);
+  }, [search, status, roleFilter, pageSize]);
 
   const handleSort = (field) => {
     if (sortField === field) {
@@ -44,7 +45,13 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
     }
   };
 
-  const sortedEmployees = [...employees].sort((a, b) => {
+  const filteredEmployees = employees.filter(emp => {
+    if (roleFilter === 'All') return true;
+    const empRole = String(emp.role || 'employee').toLowerCase();
+    return empRole === roleFilter.toLowerCase();
+  });
+
+  const sortedEmployees = [...filteredEmployees].sort((a, b) => {
     let aVal = '';
     let bVal = '';
     if (sortField === 'employeeId') {
@@ -79,7 +86,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
 
   const loadDirectory = useCallback(async (signal) => {
     setError('');
-    const cacheKey = `search:${search.trim()}|status:${status}`;
+    const cacheKey = `search:${search.trim()}|status:${status}|role:${roleFilter}`;
     const cached = cacheRef.current.get(cacheKey);
 
     if (cached) {
@@ -99,6 +106,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
       const params = new URLSearchParams();
       if (search.trim()) params.set('search', search.trim());
       if (status !== 'All') params.set('status', status);
+      if (roleFilter !== 'All') params.set('role', roleFilter);
       const response = await fetch(`${API_BASE}/v1/employees/directory?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
         signal
@@ -176,37 +184,15 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
           <h2 className="text-2xl font-extrabold tracking-tight text-[#0F172A]">Employee Directory</h2>
           <p className="mt-1 text-sm text-[#475569]">Manage employee accounts, roles and access permissions.</p>
         </div>
-        <button type="button" onClick={onAddEmployee} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-blue-100 cursor-pointer">
+        <button type="button" onClick={onAddEmployee} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-indigo-700 active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-blue-100 cursor-pointer">
           <UserPlus className="h-4 w-4" /> Add Employee
         </button>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {metrics.map(({ label, value, icon: Icon, iconClass, filterValue }) => {
-          const isActive = status === filterValue;
-          return (
-            <article
-              key={label}
-              onClick={() => setStatus(filterValue)}
-              role="button"
-              tabIndex={0}
-              className={`rounded-2xl border bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md cursor-pointer group relative overflow-hidden ${
-                isActive ? 'border-[#2563EB] ring-2 ring-blue-100 bg-blue-50/20' : 'border-slate-200 hover:border-blue-300'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#475569] group-hover:text-[#0F172A]">{label}</p>
-                  <p className="mt-2 text-3xl font-extrabold text-[#0F172A]">{state === 'loading' ? '—' : value}</p>
-                </div>
-                <span className={`rounded-xl p-3 transition-transform duration-300 group-hover:scale-105 ${iconClass}`}><Icon className="h-5 w-5" /></span>
-              </div>
-              {isActive && (
-                <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#2563EB]" />
-              )}
-            </article>
-          );
-        })}
+        {metrics.map(metric => (
+          <MetricCardItem key={metric.label} {...metric} status={status} setStatus={setStatus} state={state} />
+        ))}
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -214,12 +200,36 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
           <label className="relative flex-1">
             <span className="sr-only">Search employees</span>
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by Employee ID, Username or Email..." className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#2563EB] focus:outline-none focus:ring-4 focus:ring-blue-100" />
+            <input
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              placeholder="Search by Employee ID, Username or Email..."
+              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-10 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#2563EB] focus:outline-none focus:ring-4 focus:ring-blue-100"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                title="Clear search"
+                aria-label="Clear search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </label>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
+            <label className="flex-1 md:flex-none">
+              <span className="sr-only">Filter by role</span>
+              <select value={roleFilter} onChange={event => setRoleFilter(event.target.value)} className="w-full min-w-36 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-[#0F172A] focus:border-indigo-600 focus:outline-none focus:ring-4 focus:ring-indigo-100">
+                <option value="All">All Roles</option>
+                <option value="Admin">Admin</option>
+                <option value="Employee">Employee</option>
+              </select>
+            </label>
             <label className="flex-1 md:flex-none">
               <span className="sr-only">Filter by status</span>
-              <select value={status} onChange={event => setStatus(event.target.value)} className="w-full min-w-48 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-[#0F172A] focus:border-indigo-600 focus:outline-none focus:ring-4 focus:ring-indigo-100">
+              <select value={status} onChange={event => setStatus(event.target.value)} className="w-full min-w-40 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-[#0F172A] focus:border-indigo-600 focus:outline-none focus:ring-4 focus:ring-indigo-100">
                 <option value="All">All Statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option>
               </select>
             </label>
@@ -232,63 +242,119 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
           </div>
         </div>
 
-        {state === 'loading' && <div className="p-12 text-center text-sm text-[#475569]">Loading employees from directory…</div>}
+        {/* Responsive Search Feedback Banner */}
+        {(search || status !== 'All' || roleFilter !== 'All') && (
+          <div className="px-6 py-2.5 bg-blue-50/60 border-b border-blue-100 flex items-center justify-between text-xs text-blue-900">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-semibold">Active filters:</span>
+              {search && <span className="bg-white px-2 py-0.5 rounded-md border border-blue-200 font-mono">search: &ldquo;{search}&rdquo;</span>}
+              {roleFilter !== 'All' && <span className="bg-white px-2 py-0.5 rounded-md border border-blue-200">role: {roleFilter}</span>}
+              {status !== 'All' && <span className="bg-white px-2 py-0.5 rounded-md border border-blue-200">status: {status}</span>}
+              <span className="text-slate-500 font-medium">({sortedEmployees.length} results found)</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => { setSearch(''); setStatus('All'); setRoleFilter('All'); }}
+              className="font-bold text-[#2563EB] hover:underline cursor-pointer"
+            >
+              Reset filters
+            </button>
+          </div>
+        )}
+
+        {state === 'loading' && (
+          <div className="p-6 space-y-4 animate-pulse">
+            <div className="h-10 bg-slate-100 rounded-xl w-full" />
+            {[...Array(5)].map((_, i) => (
+              <div key={i} className="flex items-center justify-between py-4 border-b border-slate-100">
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 rounded-full bg-slate-200" />
+                  <div className="space-y-2">
+                    <div className="h-4 bg-slate-200 rounded w-36" />
+                    <div className="h-3 bg-slate-100 rounded w-24" />
+                  </div>
+                </div>
+                <div className="h-4 bg-slate-200 rounded w-28" />
+                <div className="h-6 bg-slate-200 rounded-full w-20" />
+                <div className="h-8 bg-slate-200 rounded-xl w-24" />
+              </div>
+            ))}
+          </div>
+        )}
         {state === 'error' && <div className="p-12 text-center"><p className="text-sm font-semibold text-rose-700">{error}</p><button type="button" onClick={() => loadDirectory()} className="mt-4 text-sm font-semibold text-[#2563EB]">Try again</button></div>}
         {state === 'ready' && employees.length === 0 && (
           <div className="px-6 py-16 text-center">
             <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600"><Users className="h-6 w-6" /></span>
-            <h3 className="mt-4 text-lg font-bold text-[#0F172A]">{search || status !== 'All' ? 'No matching employees' : 'No employees yet'}</h3>
-            <p className="mx-auto mt-2 max-w-md text-sm text-[#475569]">{search || status !== 'All' ? 'Adjust the search or status filter to find another employee.' : 'Add the first employee to start building your organization directory.'}</p>
-            {!search && status === 'All' && <button type="button" onClick={onAddEmployee} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"><UserPlus className="h-4 w-4" /> Add Employee</button>}
+            <h3 className="mt-4 text-lg font-bold text-[#0F172A]">{search || status !== 'All' || roleFilter !== 'All' ? 'No matching employees' : 'No employees yet'}</h3>
+            <p className="mx-auto mt-2 max-w-md text-sm text-[#475569]">{search || status !== 'All' || roleFilter !== 'All' ? 'Adjust the search, role or status filter to find another employee.' : 'Add the first employee to start building your organization directory.'}</p>
+            {!search && status === 'All' && roleFilter === 'All' && <button type="button" onClick={onAddEmployee} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"><UserPlus className="h-4 w-4" /> Add Employee</button>}
           </div>
         )}
-        {state === 'ready' && employees.length > 0 && (
+        {state === 'ready' && employees.length > 0 && sortedEmployees.length === 0 && (
+          <div className="px-6 py-16 text-center space-y-3">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600"><Users className="h-6 w-6" /></span>
+            <h3 className="text-lg font-bold text-[#0F172A]">No matching employees found</h3>
+            <p className="mx-auto max-w-md text-sm text-[#475569]">No employee records match your current search, role, or status filters. Try clearing your filters.</p>
+            <button
+              type="button"
+              onClick={() => { setSearch(''); setStatus('All'); setRoleFilter('All'); }}
+              className="mt-2 inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              Reset filters
+            </button>
+          </div>
+        )}
+        {state === 'ready' && sortedEmployees.length > 0 && (
           <>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[800px] text-left">
-                <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-[#475569]">
+                <thead className="bg-slate-50/80 text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
                   <tr>
-                    <th className="px-5 py-3 cursor-pointer hover:bg-slate-100 transition-colors select-none" onClick={() => handleSort('employeeId')}>
-                      <div className="flex items-center gap-1.5">
+                    <th className="px-6 py-3.5 cursor-pointer hover:bg-slate-100/80 transition-colors select-none" onClick={() => handleSort('employeeId')}>
+                      <div className="flex items-center gap-2">
                         <span>Employee ID</span>
-                        {sortField === 'employeeId' && <span className="text-[#2563EB]">{sortOrder === 'asc' ? '▲' : '▼'}</span>}
+                        {sortField === 'employeeId' && <span className="text-[#2563EB] font-bold">{sortOrder === 'asc' ? '▲' : '▼'}</span>}
                       </div>
                     </th>
-                    <th className="px-5 py-3 cursor-pointer hover:bg-slate-100 transition-colors select-none" onClick={() => handleSort('name')}>
-                      <div className="flex items-center gap-1.5">
-                        <span>Username</span>
-                        {sortField === 'name' && <span className="text-[#2563EB]">{sortOrder === 'asc' ? '▲' : '▼'}</span>}
+                    <th className="px-6 py-3.5 cursor-pointer hover:bg-slate-100/80 transition-colors select-none" onClick={() => handleSort('name')}>
+                      <div className="flex items-center gap-2">
+                        <span>Employee / User</span>
+                        {sortField === 'name' && <span className="text-[#2563EB] font-bold">{sortOrder === 'asc' ? '▲' : '▼'}</span>}
                       </div>
                     </th>
-                    <th className="px-5 py-3 cursor-pointer hover:bg-slate-100 transition-colors select-none" onClick={() => handleSort('email')}>
-                      <div className="flex items-center gap-1.5">
-                        <span>Email</span>
-                        {sortField === 'email' && <span className="text-[#2563EB]">{sortOrder === 'asc' ? '▲' : '▼'}</span>}
+                    <th className="px-6 py-3.5 cursor-pointer hover:bg-slate-100/80 transition-colors select-none" onClick={() => handleSort('email')}>
+                      <div className="flex items-center gap-2">
+                        <span>Email Address</span>
+                        {sortField === 'email' && <span className="text-[#2563EB] font-bold">{sortOrder === 'asc' ? '▲' : '▼'}</span>}
                       </div>
                     </th>
-                    <th className="px-5 py-3 cursor-pointer hover:bg-slate-100 transition-colors select-none" onClick={() => handleSort('role')}>
-                      <div className="flex items-center gap-1.5">
+                    <th className="px-6 py-3.5 cursor-pointer hover:bg-slate-100/80 transition-colors select-none" onClick={() => handleSort('role')}>
+                      <div className="flex items-center gap-2">
                         <span>Role</span>
-                        {sortField === 'role' && <span className="text-[#2563EB]">{sortOrder === 'asc' ? '▲' : '▼'}</span>}
+                        {sortField === 'role' && <span className="text-[#2563EB] font-bold">{sortOrder === 'asc' ? '▲' : '▼'}</span>}
                       </div>
                     </th>
-                    <th className="px-5 py-3 cursor-pointer hover:bg-slate-100 transition-colors select-none" onClick={() => handleSort('accountStatus')}>
-                      <div className="flex items-center gap-1.5">
+                    <th className="px-6 py-3.5 cursor-pointer hover:bg-slate-100/80 transition-colors select-none" onClick={() => handleSort('accountStatus')}>
+                      <div className="flex items-center gap-2">
                         <span>Status</span>
-                        {sortField === 'accountStatus' && <span className="text-[#2563EB]">{sortOrder === 'asc' ? '▲' : '▼'}</span>}
+                        {sortField === 'accountStatus' && <span className="text-[#2563EB] font-bold">{sortOrder === 'asc' ? '▲' : '▼'}</span>}
                       </div>
                     </th>
-                    <th className="px-5 py-3 text-right">Actions</th>
+                    <th className="px-6 py-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {paginatedEmployees.map(employee => {
                     const employeeStatus = employee.accountStatus === 'Inactive' ? 'Inactive' : 'Active';
                     const roleLabel = String(employee.role || 'employee').toLowerCase() === 'admin' ? 'Admin' : 'Employee';
-                    return <tr key={employee._id} tabIndex={0} className="hover:bg-blue-50/50 focus-within:bg-blue-50/60 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-inset">
-                      <td className="px-5 py-4 text-sm font-semibold text-[#2563EB]">{employee.employeeId || 'Not assigned'}</td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
+                    return <tr key={employee._id} tabIndex={0} className="group hover:bg-blue-50/60 focus-within:bg-blue-50/70 transition-all duration-200 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-inset">
+                      <td className="px-6 py-4">
+                        <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-blue-50 text-[#2563EB] border border-blue-200/60 group-hover:bg-blue-100/60 transition-colors">
+                          {employee.employeeId || 'Not assigned'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3.5">
                           {employee.avatar ? (
                             <img
                               src={employee.avatar}
@@ -297,24 +363,31 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
                                 e.target.onerror = null;
                                 e.target.src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
                               }}
-                              className="h-9 w-9 rounded-full object-cover ring-2 ring-indigo-500/20"
+                              className="h-10 w-10 rounded-full object-cover ring-2 ring-indigo-500/20 group-hover:ring-indigo-500/40 transition-all shadow-xs"
                             />
                           ) : (
-                            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">{initials(employee.name)}</span>
+                            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 text-xs font-extrabold text-indigo-700 ring-2 ring-indigo-500/20 group-hover:ring-indigo-500/40 transition-all shadow-xs">{initials(employee.name)}</span>
                           )}
-                          <span className="text-sm font-semibold text-[#0F172A]">{employee.name || 'Unnamed employee'}</span>
+                          <div>
+                            <div className="text-sm font-bold text-[#0F172A] group-hover:text-[#2563EB] transition-colors">{employee.name || 'Unnamed employee'}</div>
+                            <div className="text-[11px] text-slate-400 font-medium">{employee.designation || 'Software Engineer'}</div>
+                          </div>
                         </div>
                       </td>
-                      <td className="px-5 py-4 text-sm text-[#475569]">{employee.email}</td>
-                      <td className="px-5 py-4 text-sm font-semibold text-indigo-600">{roleLabel}</td>
-                      <td className="px-5 py-4">
-                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${statusStyle[employeeStatus]}`}>{employeeStatus}</span>
+                      <td className="px-6 py-4 text-xs font-medium text-slate-600">{employee.email}</td>
+                      <td className="px-6 py-4">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                          {roleLabel}
+                        </span>
                       </td>
-                      <td className="px-5 py-4">
-                        <div className="flex justify-end gap-1">
-                          <button type="button" title="View employee profile & details" onClick={() => navigate(`/admin/employees/${employee._id}`)} className="rounded-lg p-2 text-[#2563EB] hover:bg-blue-50 cursor-pointer"><Eye className="h-4 w-4" /></button>
-                          <button type="button" title="Edit employee account settings" onClick={() => setEditingEmployee(employee)} className="rounded-lg p-2 text-indigo-600 hover:bg-indigo-50 cursor-pointer"><Pencil className="h-4 w-4" /></button>
-                          <button type="button" title={employeeStatus === 'Inactive' ? 'Account is already inactive' : 'Deactivate employee account'} disabled={employeeStatus === 'Inactive'} onClick={() => setDeactivatingEmployee(employee)} className="rounded-lg p-2 text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-30 cursor-pointer"><UserMinus className="h-4 w-4" /></button>
+                      <td className="px-6 py-4">
+                        <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold shadow-2xs ${statusStyle[employeeStatus]}`}>{employeeStatus}</span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex justify-end gap-1.5 opacity-90 group-hover:opacity-100 transition-opacity">
+                          <button type="button" title="View employee profile & details" aria-label="View employee profile & details" onClick={() => navigate(`/admin/employees/${employee._id}`)} className="rounded-xl p-2 text-[#2563EB] hover:bg-blue-100/80 transition-all active:scale-95 cursor-pointer"><Eye className="h-4 w-4" /></button>
+                          <button type="button" title="Edit employee account settings" aria-label="Edit employee account settings" onClick={() => setEditingEmployee(employee)} className="rounded-xl p-2 text-indigo-600 hover:bg-indigo-100/80 transition-all active:scale-95 cursor-pointer"><Pencil className="h-4 w-4" /></button>
+                          <button type="button" title={employeeStatus === 'Inactive' ? 'Account is already inactive' : 'Deactivate employee account'} aria-label={employeeStatus === 'Inactive' ? 'Account is already inactive' : 'Deactivate employee account'} disabled={employeeStatus === 'Inactive'} onClick={() => setDeactivatingEmployee(employee)} className="rounded-xl p-2 text-rose-600 hover:bg-rose-100/80 disabled:cursor-not-allowed disabled:opacity-30 transition-all active:scale-95 cursor-pointer"><UserMinus className="h-4 w-4" /></button>
                         </div>
                       </td>
                     </tr>;
@@ -325,15 +398,31 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
 
             {/* Pagination Controls */}
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#475569]">
-              <div>
-                Showing <span className="font-bold text-[#0F172A]">{(currentPage - 1) * pageSize + 1}</span> to <span className="font-bold text-[#0F172A]">{Math.min(currentPage * pageSize, sortedEmployees.length)}</span> of <span className="font-bold text-[#0F172A]">{sortedEmployees.length}</span> employees
+              <div className="flex items-center gap-3 flex-wrap">
+                <span>
+                  Showing <span className="font-bold text-[#0F172A]">{(currentPage - 1) * pageSize + 1}</span> to <span className="font-bold text-[#0F172A]">{Math.min(currentPage * pageSize, sortedEmployees.length)}</span> of <span className="font-bold text-[#0F172A]">{sortedEmployees.length}</span> employees
+                </span>
+                <div className="flex items-center gap-1.5 pl-3 border-l border-slate-200">
+                  <label htmlFor="rows-per-page" className="font-medium">Rows per page:</label>
+                  <select
+                    id="rows-per-page"
+                    value={pageSize}
+                    onChange={(e) => setPageSize(Number(e.target.value))}
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                  >
+                    <option value={5}>5</option>
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={currentPage === 1}
                   onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
                   Previous
                 </button>
@@ -342,7 +431,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
                   type="button"
                   disabled={currentPage >= totalPages}
                   onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
                   Next
                 </button>
@@ -377,5 +466,56 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
         />
       )}
     </section>
+  );
+}
+
+function useSmoothCount(targetValue) {
+  const [displayValue, setDisplayValue] = useState(targetValue);
+  useEffect(() => {
+    let start = displayValue;
+    if (start === targetValue) return;
+    const duration = 300;
+    const startTime = performance.now();
+    const updateCount = (currentTime) => {
+      const elapsed = currentTime - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const current = Math.round(start + (targetValue - start) * progress);
+      setDisplayValue(current);
+      if (progress < 1) {
+        requestAnimationFrame(updateCount);
+      }
+    };
+    requestAnimationFrame(updateCount);
+  }, [targetValue]);
+  return displayValue;
+}
+
+function MetricCardItem({ label, value, icon: Icon, iconClass, filterValue, status, setStatus, state }) {
+  const smoothValue = useSmoothCount(value);
+  const isActive = status === filterValue;
+  return (
+    <article
+      onClick={() => setStatus(filterValue)}
+      role="button"
+      tabIndex={0}
+      className={`rounded-2xl border bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-400 cursor-pointer group relative overflow-hidden ${
+        isActive ? 'border-[#2563EB] ring-2 ring-blue-100 bg-blue-50/20 shadow-md' : 'border-slate-200 hover:border-blue-300'
+      }`}
+    >
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-[#475569] group-hover:text-[#0F172A] transition-colors">{label}</p>
+          <p className="mt-2 text-3xl font-extrabold text-[#0F172A] transition-all duration-300">
+            {state === 'loading' ? '—' : smoothValue}
+          </p>
+        </div>
+        <span className={`rounded-xl p-3 transition-transform duration-300 group-hover:scale-110 shadow-xs ${iconClass}`}>
+          <Icon className="h-5 w-5" />
+        </span>
+      </div>
+      {isActive && (
+        <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#2563EB] transition-all duration-300" />
+      )}
+    </article>
   );
 }

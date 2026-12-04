@@ -1,23 +1,87 @@
-import { useState } from 'react';
-import { UserMinus, UserCheck, Search, Filter } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { UserMinus, UserCheck, Search, Filter, Users, CheckSquare, ShieldAlert, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import ConfirmModal from '../modals/ConfirmModal';
 import toast from '../utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
 
+function useSmoothCount(targetValue) {
+  const [displayValue, setDisplayValue] = useState(targetValue);
+  useEffect(() => {
+    let start = displayValue;
+    if (start === targetValue) return;
+    const duration = 300;
+    const startTime = performance.now();
+    const updateCount = (currentTime) => {
+      const elapsed = currentTime - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const current = Math.round(start + (targetValue - start) * progress);
+      setDisplayValue(current);
+      if (progress < 1) {
+        requestAnimationFrame(updateCount);
+      }
+    };
+    requestAnimationFrame(updateCount);
+  }, [targetValue]);
+  return displayValue;
+}
+
+function WorkloadMetricCard({ label, value, icon: Icon, iconClass, statusFilterValue, currentStatusFilter, setStatusFilter }) {
+  const smoothValue = useSmoothCount(value);
+  const isActive = currentStatusFilter === statusFilterValue;
+  return (
+    <div
+      onClick={() => setStatusFilter(statusFilterValue)}
+      role="button"
+      tabIndex={0}
+      className={`p-5 rounded-2xl border bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300 cursor-pointer group relative overflow-hidden ${
+        isActive ? 'border-[#2563EB] ring-2 ring-blue-100 bg-blue-50/20 shadow-md' : 'border-slate-200 hover:border-blue-300'
+      }`}
+    >
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-[#475569] group-hover:text-[#0F172A] transition-colors">{label}</p>
+          <p className="mt-2 text-3xl font-extrabold text-[#0F172A] transition-all duration-300">{smoothValue}</p>
+        </div>
+        <div className={`p-3 rounded-xl border transition-transform duration-300 group-hover:scale-110 shadow-xs ${iconClass}`}>
+          <Icon className="w-5 h-5" />
+        </div>
+      </div>
+      {isActive && (
+        <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#2563EB] transition-all duration-300" />
+      )}
+    </div>
+  );
+}
+
 export default function EmployeesWorkloadView({ users = [], workloadData = [], token, fetchAllData }) {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [roleFilter, setRoleFilter] = useState('All');
   const [confirmState, setConfirmState] = useState(null); // { empId, name, newStatus }
   const [statusUpdating, setStatusUpdating] = useState(false);
 
   const safeUsers = Array.isArray(users) ? users : [];
   const safeWorkload = Array.isArray(workloadData) ? workloadData : [];
 
-  const employees = safeUsers.filter(u => u.role === 'employee' || u.role === 'EMPLOYEE');
+  const employees = safeUsers.filter(u => u.role === 'employee' || u.role === 'EMPLOYEE' || u.role === 'admin' || u.role === 'ADMIN');
+
+  // Map backend workload data per employee ID
+  const workloadMap = safeWorkload.reduce((acc, item) => {
+    if (item.user && item.user._id) acc[item.user._id] = item;
+    return acc;
+  }, {});
+
+  const totalEmployeesCount = employees.length;
+  const activeEmployeesCount = employees.filter(e => (e.accountStatus || 'Active') === 'Active').length;
+  const overloadedCount = employees.filter(emp => {
+    const load = workloadMap[emp._id] || { loadPercentage: 0 };
+    return (load.loadPercentage || 0) > 100;
+  }).length;
+  const healthyCount = totalEmployeesCount - overloadedCount;
 
   const filteredEmployees = employees.filter(emp => {
     const matchesSearch = (emp.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -25,7 +89,8 @@ export default function EmployeesWorkloadView({ users = [], workloadData = [], t
                           (emp.employeeId && emp.employeeId.toLowerCase().includes(searchTerm.toLowerCase()));
     const matchesDept = departmentFilter === 'All' || emp.department === departmentFilter;
     const matchesStatus = statusFilter === 'All' || (emp.accountStatus || 'Active') === statusFilter;
-    return matchesSearch && matchesDept && matchesStatus;
+    const matchesRole = roleFilter === 'All' || String(emp.role || 'employee').toLowerCase() === roleFilter.toLowerCase();
+    return matchesSearch && matchesDept && matchesStatus && matchesRole;
   });
 
   const promptToggleStatus = (emp) => {
@@ -65,12 +130,6 @@ export default function EmployeesWorkloadView({ users = [], workloadData = [], t
     }
   };
 
-  // Map backend workload data per employee ID
-  const workloadMap = safeWorkload.reduce((acc, item) => {
-    if (item.user && item.user._id) acc[item.user._id] = item;
-    return acc;
-  }, {});
-
   return (
     <div className="space-y-6 font-sans">
       {/* Header */}
@@ -79,6 +138,46 @@ export default function EmployeesWorkloadView({ users = [], workloadData = [], t
           <h2 className="text-2xl font-extrabold text-[#0F172A] tracking-tight">Workload & Capacity Center</h2>
           <p className="text-xs text-[#475569]">Monitor capacity hours, assigned tasks, and workload status.</p>
         </div>
+      </div>
+
+      {/* Statistics Cards Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <WorkloadMetricCard
+          label="Total Employees"
+          value={totalEmployeesCount}
+          icon={Users}
+          iconClass="bg-blue-50 text-[#2563EB] border-blue-100"
+          statusFilterValue="All"
+          currentStatusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
+        />
+        <WorkloadMetricCard
+          label="Active Accounts"
+          value={activeEmployeesCount}
+          icon={UserCheck}
+          iconClass="bg-emerald-50 text-emerald-600 border-emerald-100"
+          statusFilterValue="Active"
+          currentStatusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
+        />
+        <WorkloadMetricCard
+          label="Healthy Load"
+          value={healthyCount}
+          icon={CheckSquare}
+          iconClass="bg-indigo-50 text-indigo-600 border-indigo-100"
+          statusFilterValue="All"
+          currentStatusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
+        />
+        <WorkloadMetricCard
+          label="Overloaded"
+          value={overloadedCount}
+          icon={ShieldAlert}
+          iconClass="bg-rose-50 text-rose-600 border-rose-100"
+          statusFilterValue="All"
+          currentStatusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
+        />
       </div>
 
       {/* Filters Bar */}
@@ -90,12 +189,32 @@ export default function EmployeesWorkloadView({ users = [], workloadData = [], t
             placeholder="Search employees by name, email or ID..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 text-xs border border-slate-300 rounded-xl focus:border-[#2563EB] focus:outline-none bg-white text-[#0F172A]"
+            className="w-full pl-10 pr-10 py-2 text-xs border border-slate-300 rounded-xl focus:border-[#2563EB] focus:outline-none bg-white text-[#0F172A]"
           />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              title="Clear search"
+              aria-label="Clear search"
+              className="absolute right-3 top-2.5 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         <div className="flex items-center space-x-3 w-full md:w-auto">
           <Filter className="w-4 h-4 text-slate-400" />
+          <select
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            className="text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+          >
+            <option value="All">All Roles</option>
+            <option value="admin">Admin</option>
+            <option value="employee">Employee</option>
+          </select>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -108,8 +227,70 @@ export default function EmployeesWorkloadView({ users = [], workloadData = [], t
         </div>
       </div>
 
-      {/* Workload Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {/* Responsive Search Feedback Banner */}
+      {(searchTerm || statusFilter !== 'All' || roleFilter !== 'All') && (
+        <div className="px-5 py-3 rounded-2xl bg-blue-50/60 border border-blue-100 flex items-center justify-between text-xs text-blue-900 shadow-sm">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-semibold">Active search/filters:</span>
+            {searchTerm && <span className="bg-white px-2 py-0.5 rounded-md border border-blue-200 font-mono">&ldquo;{searchTerm}&rdquo;</span>}
+            {roleFilter !== 'All' && <span className="bg-white px-2 py-0.5 rounded-md border border-blue-200">role: {roleFilter}</span>}
+            {statusFilter !== 'All' && <span className="bg-white px-2 py-0.5 rounded-md border border-blue-200">status: {statusFilter}</span>}
+            <span className="text-slate-500 font-medium">({filteredEmployees.length} employees matching)</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => { setSearchTerm(''); setStatusFilter('All'); setRoleFilter('All'); }}
+            className="font-bold text-[#2563EB] hover:underline cursor-pointer"
+          >
+            Clear all
+          </button>
+        </div>
+      )}
+
+      {/* Workload Cards Grid / Empty State / Skeleton Loader */}
+      {safeUsers.length === 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-pulse">
+          {[...Array(6)].map((_, i) => (
+            <div key={i} className="p-6 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-3">
+                  <div className="w-12 h-12 rounded-xl bg-slate-200" />
+                  <div className="space-y-2">
+                    <div className="w-16 h-4 bg-slate-200 rounded-full" />
+                    <div className="w-28 h-4 bg-slate-200 rounded" />
+                  </div>
+                </div>
+                <div className="w-9 h-9 rounded-xl bg-slate-200" />
+              </div>
+              <div className="space-y-2 pt-2">
+                <div className="w-full h-2.5 bg-slate-200 rounded-full" />
+                <div className="flex justify-between">
+                  <div className="w-16 h-3 bg-slate-100 rounded" />
+                  <div className="w-16 h-3 bg-slate-100 rounded" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : filteredEmployees.length === 0 ? (
+        <div className="p-16 text-center bg-white rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+            <Search className="w-6 h-6" />
+          </div>
+          <h3 className="font-bold text-base text-[#0F172A]">No matching employees found</h3>
+          <p className="text-xs text-[#475569] max-w-sm mx-auto">
+            No employee records match your current search, role, or status filter.
+          </p>
+          <button
+            type="button"
+            onClick={() => { setSearchTerm(''); setStatusFilter('All'); setRoleFilter('All'); }}
+            className="mt-2 px-4 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 transition-colors cursor-pointer"
+          >
+            Clear search &amp; filters
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filteredEmployees.map((emp) => {
           const load = workloadMap[emp._id] || {
             activeTasksCount: 0,
@@ -155,7 +336,8 @@ export default function EmployeesWorkloadView({ users = [], workloadData = [], t
                     e.stopPropagation();
                     promptToggleStatus(emp);
                   }}
-                  title={emp.accountStatus === 'Inactive' ? 'Activate Account' : 'Deactivate Account'}
+                  title={emp.accountStatus === 'Inactive' ? 'Activate employee account' : 'Deactivate employee account'}
+                  aria-label={emp.accountStatus === 'Inactive' ? 'Activate employee account' : 'Deactivate employee account'}
                   className={`p-2 rounded-xl border transition cursor-pointer ${
                     emp.accountStatus === 'Inactive'
                       ? 'bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100'
@@ -189,6 +371,7 @@ export default function EmployeesWorkloadView({ users = [], workloadData = [], t
           );
         })}
       </div>
+      )}
 
       {/* Confirmation Modal */}
       {confirmState && (
