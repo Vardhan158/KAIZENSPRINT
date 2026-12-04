@@ -30,6 +30,9 @@ if (!fs.existsSync(uploadsDir)) {
 
 const app = express();
 
+// Trust proxy for Render / load balancer environment
+app.set('trust proxy', 1);
+
 // Request ID Correlation Middleware
 app.use(requestIdMiddleware);
 
