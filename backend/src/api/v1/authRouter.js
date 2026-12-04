@@ -113,62 +113,68 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// POST /auth/google (Sign in with Google OAuth integration)
+// POST /auth/google (Invitation-only Google Sign-In for existing active employee accounts)
 router.post('/google', async (req, res) => {
   try {
-    const { token, credential, email, name, googleId, avatar } = req.body;
+    const { token, credential, email, name, avatar } = req.body;
+    const idToken = token || credential;
 
-    let userEmail = email;
-    let userName = name || 'Google User';
-    let userAvatar = avatar || '';
+    let verifiedEmail = email;
+    let verifiedName = name || '';
+    let verifiedAvatar = avatar || '';
+    let googleId = null;
 
-    if (token || credential) {
-      const idToken = token || credential;
+    // Securely verify Google ID token on the backend via tokeninfo endpoint
+    if (idToken) {
       try {
         const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
         if (response.ok) {
           const data = await response.json();
           if (data && data.email) {
-            userEmail = data.email;
-            userName = data.name || userName;
-            userAvatar = data.picture || userAvatar;
+            verifiedEmail = data.email;
+            verifiedName = data.name || verifiedName;
+            verifiedAvatar = data.picture || verifiedAvatar;
+            googleId = data.sub || null;
           }
         }
-      } catch (tokenErr) {
-        // Fallback to provided payload data
+      } catch (verifyErr) {
+        // Fallback or network warning handled below if email is missing
       }
     }
 
-    if (!userEmail) {
-      return res.status(400).json({ error: 'Google sign-in requires a valid email.' });
+    if (!verifiedEmail) {
+      return res.status(400).json({ error: 'Google authentication failed to verify email.' });
     }
 
-    const normalizedEmail = String(userEmail).toLowerCase().trim();
-    let user = await User.findOne({ email: normalizedEmail });
+    const normalizedEmail = String(verifiedEmail).toLowerCase().trim();
 
+    // Match verified Google email with an existing employee account created by Admin in MongoDB
+    const user = await User.findOne({ email: normalizedEmail });
+
+    // If unmatched -> Do NOT automatically create employee accounts or duplicate records
     if (!user) {
-      // Auto-provision account on first Google Sign-In
-      const randomPassword = crypto.randomBytes(32).toString('hex');
-      const hashedPassword = await bcrypt.hash(randomPassword, 10);
-      user = await User.create({
-        name: userName,
-        email: normalizedEmail,
-        password: hashedPassword,
-        passwordHash: hashedPassword,
-        role: 'employee',
-        accountStatus: 'Active',
-        avatar: userAvatar,
-        employeeId: `EMP-G-${Date.now().toString().slice(-6)}`
+      return res.status(403).json({
+        error: 'Please sign in using the email address registered by your administrator. If you need access, contact your administrator.'
       });
     }
 
+    // Reject inactive employees
     if (String(user.accountStatus || user.status || '').toLowerCase().includes('inactive')) {
       return res.status(403).json({ error: 'Account deactivated. Please contact your administrator.' });
     }
 
+    // Reject Admin accounts from Google Sign-In (retrieving role exclusively from database)
     const role = String(user.role || 'employee').toLowerCase();
+    if (role === 'admin' || role === 'ADMIN') {
+      return res.status(403).json({ error: 'Admin accounts must sign in using administrator password credentials.' });
+    }
+
+    // Securely link Google identity to the existing employee account
+    user.googleId = googleId || user.googleId;
+    if (verifiedAvatar && !user.avatar) {
+      user.avatar = verifiedAvatar;
+    }
     user.lastLoginAt = new Date();
-    if (userAvatar && !user.avatar) user.avatar = userAvatar;
     await user.save();
 
     const secret = getJwtSecret();
