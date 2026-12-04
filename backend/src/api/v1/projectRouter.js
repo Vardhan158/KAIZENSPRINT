@@ -7,6 +7,13 @@ const { authenticateToken } = require('../../../middleware/auth');
 const { authorizeProjectAccess } = require('../../../middleware/authorization');
 const { getPaginationAndFilters } = require('../../middleware/pagination');
 
+const requireAdmin = (req, res, next) => {
+  if (String(req.user?.role || '').toLowerCase() !== 'admin') {
+    return res.status(403).json({ error: 'Access denied. Admin privileges required.' });
+  }
+  next();
+};
+
 // GET /projects
 router.get('/', authenticateToken, async (req, res) => {
   try {
@@ -30,8 +37,8 @@ router.get('/', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /projects
-router.post('/', authenticateToken, async (req, res) => {
+// POST /projects (Admin only)
+router.post('/', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const created = await Project.create(req.body);
     res.json(created);
@@ -53,8 +60,8 @@ router.get('/:id', authenticateToken, authorizeProjectAccess, async (req, res) =
   }
 });
 
-// PATCH /projects/:id
-router.patch('/:id', authenticateToken, authorizeProjectAccess, async (req, res) => {
+// PATCH /projects/:id (Admin only)
+router.patch('/:id', authenticateToken, requireAdmin, authorizeProjectAccess, async (req, res) => {
   try {
     const updated = await Project.findByIdAndUpdate(req.params.id, req.body, { new: true });
     res.json(updated);
@@ -63,8 +70,8 @@ router.patch('/:id', authenticateToken, authorizeProjectAccess, async (req, res)
   }
 });
 
-// PATCH /projects/:id/status
-router.patch('/:id/status', authenticateToken, authorizeProjectAccess, async (req, res) => {
+// PATCH /projects/:id/status (Admin only)
+router.patch('/:id/status', authenticateToken, requireAdmin, authorizeProjectAccess, async (req, res) => {
   try {
     const updated = await Project.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true });
     res.json(updated);
@@ -73,8 +80,8 @@ router.patch('/:id/status', authenticateToken, authorizeProjectAccess, async (re
   }
 });
 
-// POST /projects/:id/members
-router.post('/:id/members', authenticateToken, authorizeProjectAccess, async (req, res) => {
+// POST /projects/:id/members (Admin only)
+router.post('/:id/members', authenticateToken, requireAdmin, authorizeProjectAccess, async (req, res) => {
   try {
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ error: 'Project not found' });
@@ -98,8 +105,8 @@ router.get('/:id/members', authenticateToken, authorizeProjectAccess, async (req
   }
 });
 
-// DELETE /projects/:id/members/:employeeId (With Automatic Assignment Resolution)
-router.delete('/:id/members/:employeeId', authenticateToken, authorizeProjectAccess, async (req, res) => {
+// DELETE /projects/:id/members/:employeeId (Admin only)
+router.delete('/:id/members/:employeeId', authenticateToken, requireAdmin, authorizeProjectAccess, async (req, res) => {
   try {
     const { id: projectId, employeeId } = req.params;
     const project = await Project.findById(projectId);

@@ -11,6 +11,13 @@ const User = require('../../../models/User');
 const Bug = require('../../../models/Bug');
 const { authenticateToken } = require('../../../middleware/auth');
 
+const requireAdmin = (req, res, next) => {
+  if (String(req.user?.role || '').toLowerCase() !== 'admin') {
+    return res.status(403).json({ error: 'Access denied. Admin privileges required.' });
+  }
+  next();
+};
+
 // Read-only global search across primary workspace records.
 router.get('/search', authenticateToken, async (req, res) => {
   try {
@@ -82,7 +89,7 @@ router.get('/calendar', authenticateToken, async (req, res) => {
   }
 });
 
-// Settings
+// Settings (GET read is allowed for authenticated users; PATCH update is Admin only)
 router.get('/settings', authenticateToken, async (req, res) => {
   try {
     let settings = await Setting.findOne();
@@ -99,7 +106,7 @@ router.get('/settings', authenticateToken, async (req, res) => {
   }
 });
 
-router.patch('/settings', authenticateToken, async (req, res) => {
+router.patch('/settings', authenticateToken, requireAdmin, async (req, res) => {
   try {
     let settings = await Setting.findOne();
     if (!settings) settings = await Setting.create({});
@@ -111,108 +118,81 @@ router.patch('/settings', authenticateToken, async (req, res) => {
   }
 });
 
-// Audit logs
-router.get('/audit-logs', authenticateToken, async (req, res) => {
+// Audit Logs (Admin only)
+router.get('/audit-logs', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const logs = await AuditLog.find().sort({ createdAt: -1 }).limit(200);
+    const logs = await AuditLog.find().sort({ createdAt: -1 }).limit(100);
     res.json(logs);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Departments
+// Departments / Designations / Holidays management (Admin only)
 router.get('/departments', authenticateToken, async (req, res) => {
-  let settings = await Setting.findOne();
-  res.json(settings ? settings.departments || [] : []);
+  try {
+    const settings = await Setting.findOne();
+    res.json(settings?.departments || []);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.post('/departments', authenticateToken, async (req, res) => {
-  let settings = await Setting.findOne();
-  if (!settings) settings = await Setting.create({});
-  settings.departments.push(req.body);
-  await settings.save();
-  res.json(settings.departments);
+router.post('/departments', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    let settings = await Setting.findOne();
+    if (!settings) settings = await Setting.create({});
+    if (!settings.departments) settings.departments = [];
+    settings.departments.push(req.body);
+    await settings.save();
+    res.json(settings.departments);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.patch('/departments', authenticateToken, async (req, res) => {
-  let settings = await Setting.findOne();
-  if (!settings) settings = await Setting.create({});
-  settings.departments = req.body;
-  await settings.save();
-  res.json(settings.departments);
-});
-
-// Designations
 router.get('/designations', authenticateToken, async (req, res) => {
-  let settings = await Setting.findOne();
-  res.json(settings ? settings.designations || [] : []);
+  try {
+    const settings = await Setting.findOne();
+    res.json(settings?.designations || []);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.post('/designations', authenticateToken, async (req, res) => {
-  let settings = await Setting.findOne();
-  if (!settings) settings = await Setting.create({});
-  settings.designations.push(req.body);
-  await settings.save();
-  res.json(settings.designations);
+router.post('/designations', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    let settings = await Setting.findOne();
+    if (!settings) settings = await Setting.create({});
+    if (!settings.designations) settings.designations = [];
+    settings.designations.push(req.body);
+    await settings.save();
+    res.json(settings.designations);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.patch('/designations', authenticateToken, async (req, res) => {
-  let settings = await Setting.findOne();
-  if (!settings) settings = await Setting.create({});
-  settings.designations = req.body;
-  await settings.save();
-  res.json(settings.designations);
-});
-
-// Holidays
 router.get('/holidays', authenticateToken, async (req, res) => {
-  let settings = await Setting.findOne();
-  res.json(settings ? settings.holidayCalendar || [] : []);
+  try {
+    const settings = await Setting.findOne();
+    res.json(settings?.holidays || []);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.post('/holidays', authenticateToken, async (req, res) => {
-  let settings = await Setting.findOne();
-  if (!settings) settings = await Setting.create({});
-  settings.holidayCalendar.push(req.body);
-  await settings.save();
-  res.json(settings.holidayCalendar);
-});
-
-router.patch('/holidays', authenticateToken, async (req, res) => {
-  let settings = await Setting.findOne();
-  if (!settings) settings = await Setting.create({});
-  settings.holidayCalendar = req.body;
-  await settings.save();
-  res.json(settings.holidayCalendar);
-});
-
-// Health check with non-functional SLA targets
-router.get('/health', (req, res) => {
-  res.json({
-    status: 'UP',
-    service: 'KaizenSprint Enterprise Engine',
-    environment: process.env.NODE_ENV || 'development',
-    uptimeSeconds: Math.floor(process.uptime()),
-    memoryUsageMB: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
-    defaultTimezone: 'Asia/Kolkata',
-    targetSLA: {
-      crudLatencyP95: '< 500ms',
-      realtimeSyncTarget: '< 2.0s',
-      availabilityTarget: '99.9%'
-    },
-    timestampUTC: new Date().toISOString()
-  });
-});
-
-// Database Readiness check
-router.get('/ready', (req, res) => {
-  const isDbConnected = mongoose.connection.readyState === 1;
-  res.status(isDbConnected ? 200 : 503).json({
-    status: isDbConnected ? 'READY' : 'UNAVAILABLE',
-    databaseState: mongoose.connection.readyState === 1 ? 'CONNECTED' : 'DISCONNECTED',
-    databaseName: mongoose.connection.name || 'kaizen_sprint'
-  });
+router.post('/holidays', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    let settings = await Setting.findOne();
+    if (!settings) settings = await Setting.create({});
+    if (!settings.holidays) settings.holidays = [];
+    settings.holidays.push(req.body);
+    await settings.save();
+    res.json(settings.holidays);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 module.exports = router;

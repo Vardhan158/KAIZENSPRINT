@@ -5,8 +5,15 @@ const Task = require('../../../models/Task');
 const { authenticateToken } = require('../../../middleware/auth');
 const { sendNotification, logAudit } = require('../../../utils/notifier');
 
-// GET /reviews/pending
-router.get('/pending', authenticateToken, async (req, res) => {
+const requireAdmin = (req, res, next) => {
+  if (String(req.user?.role || '').toLowerCase() !== 'admin') {
+    return res.status(403).json({ error: 'Access denied. Admin privileges required.' });
+  }
+  next();
+};
+
+// GET /reviews/pending (Admin only)
+router.get('/pending', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const tasks = await Task.find({ status: 'review' })
       .populate('assigneeId', 'name email avatar designation')
@@ -17,8 +24,8 @@ router.get('/pending', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /reviews/:id/approve
-router.post('/:id/approve', authenticateToken, async (req, res) => {
+// POST /reviews/:id/approve (Admin only - approvals)
+router.post('/:id/approve', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -37,8 +44,8 @@ router.post('/:id/approve', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /reviews/:id/request-changes
-router.post('/:id/request-changes', authenticateToken, async (req, res) => {
+// POST /reviews/:id/request-changes (Admin only - approvals)
+router.post('/:id/request-changes', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });

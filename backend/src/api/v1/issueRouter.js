@@ -8,6 +8,13 @@ const { authorizeIssueModification } = require('../../../middleware/authorizatio
 const { getPaginationAndFilters } = require('../../middleware/pagination');
 const { sendNotification, logAudit } = require('../../../utils/notifier');
 
+const requireAdmin = (req, res, next) => {
+  if (String(req.user?.role || '').toLowerCase() !== 'admin') {
+    return res.status(403).json({ error: 'Access denied. Admin privileges required.' });
+  }
+  next();
+};
+
 // GET /issues
 router.get('/', authenticateToken, async (req, res) => {
   try {
@@ -41,8 +48,8 @@ router.get('/', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /issues (With Project Member Assignment Verification)
-router.post('/', authenticateToken, async (req, res) => {
+// POST /issues (Admin only - task creation & initial assignment)
+router.post('/', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { projectId, assigneeId } = req.body;
     if (projectId && assigneeId) {
@@ -106,7 +113,11 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, async (req, 
       return res.status(409).json({ error: 'Conflict: This task was modified by another user. Please refresh and try again.' });
     }
 
-    // Verify assignment outside project
+    // Only Admin can modify task assignments
+    if (req.body.assigneeId && String(req.user?.role || '').toLowerCase() !== 'admin') {
+      return res.status(403).json({ error: 'Access denied. Only admins can assign tasks.' });
+    }
+
     if (req.body.assigneeId) {
       const project = await Project.findById(task.projectId);
       if (project) {
@@ -118,10 +129,35 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, async (req, 
       }
     }
 
-    // Increment optimistic concurrency version
-    req.body.version = (task.version || 1) + 1;
+    Object.assign(task, req.body);
+    task.version = (task.version || 0) + 1;
+    await task.save();
 
-    const updated = await Task.findByIdAndUpdate(req.params.id, req.body, { new: true })
+    const updated = await Task.findById(task._id)
+      .populate('assigneeId', 'name email avatar designation')
+      .populate('reporterId', 'name email avatar')
+      .populate('reviewerId', 'name email avatar designation')
+      .populate('projectId')
+      .populate('sprintId');
+
+    if (req.io) req.io.emit('task_updated', updated);
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH /issues/:id/status
+router.patch('/:id/status', authenticateToken, authorizeIssueModification, async (req, res) => {
+  try {
+    const task = await Task.findById(req.params.id);
+    if (!task) return res.status(404).json({ error: 'Task not found' });
+
+    task.status = req.body.status;
+    task.version = (task.version || 0) + 1;
+    await task.save();
+
+    const updated = await Task.findById(task._id)
       .populate('assigneeId', 'name email avatar designation')
       .populate('projectId');
 
@@ -132,35 +168,26 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, async (req, 
   }
 });
 
-// PATCH /issues/:id/status (With Task Dependency Incomplete Check)
-router.patch('/:id/status', authenticateToken, authorizeIssueModification, async (req, res) => {
+// PATCH /issues/:id/assign (Admin only)
+router.patch('/:id/assign', authenticateToken, requireAdmin, async (req, res) => {
   try {
+    const { assigneeId } = req.body;
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
 
-    // Check Task Dependency Restriction
-    if (task.dependencies && req.body.status === 'done') {
-      const depTask = await Task.findOne({ taskId: task.dependencies.trim() });
-      if (depTask && depTask.status !== 'done') {
-        return res.status(400).json({ error: `Blocked: Dependent task ${depTask.taskId} is incomplete.` });
-      }
-    }
-
-    task.status = req.body.status;
-    task.version = (task.version || 1) + 1;
+    task.assigneeId = assigneeId || null;
+    task.version = (task.version || 0) + 1;
     await task.save();
 
-    if (req.io) req.io.emit('task_updated', task);
-    res.json(task);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+    const updated = await Task.findById(task._id)
+      .populate('assigneeId', 'name email avatar designation')
+      .populate('projectId');
 
-// PATCH /issues/:id/assign
-router.patch('/:id/assign', authenticateToken, async (req, res) => {
-  try {
-    const updated = await Task.findByIdAndUpdate(req.params.id, { assigneeId: req.body.assigneeId }, { new: true });
+    if (updated.assigneeId) {
+      await sendNotification(updated.assigneeId._id, 'Task Assigned', `You have been assigned to task ${updated.taskId}: "${updated.title}".`, 'task_assigned', req.io);
+    }
+
+    if (req.io) req.io.emit('task_assigned', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -170,36 +197,40 @@ router.patch('/:id/assign', authenticateToken, async (req, res) => {
 // PATCH /issues/:id/rank
 router.patch('/:id/rank', authenticateToken, async (req, res) => {
   try {
-    const updated = await Task.findByIdAndUpdate(req.params.id, { orderIndex: req.body.orderIndex }, { new: true });
-    res.json(updated);
+    const { orderIndex } = req.body;
+    const task = await Task.findByIdAndUpdate(req.params.id, { orderIndex: Number(orderIndex) || 0 }, { new: true });
+    if (req.io) req.io.emit('task_ranked', task);
+    res.json(task);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // POST /issues/:id/subtasks
-router.post('/:id/subtasks', authenticateToken, async (req, res) => {
+router.post('/:id/subtasks', authenticateToken, authorizeIssueModification, async (req, res) => {
   try {
-    const parent = await Task.findById(req.params.id);
-    const count = await Task.countDocuments();
-    const subtask = await Task.create({
-      ...req.body,
-      taskId: `KGS-${101 + count}`,
-      parentTaskId: parent._id,
-      projectId: parent.projectId,
-      type: 'subtask'
-    });
-    res.json(subtask);
+    const task = await Task.findById(req.params.id);
+    if (!task) return res.status(404).json({ error: 'Task not found' });
+
+    task.subtasks.push({ title: req.body.title, completed: false });
+    await task.save();
+    res.json(task);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // POST /issues/:id/dependencies
-router.post('/:id/dependencies', authenticateToken, async (req, res) => {
+router.post('/:id/dependencies', authenticateToken, authorizeIssueModification, async (req, res) => {
   try {
-    const updated = await Task.findByIdAndUpdate(req.params.id, { dependencies: req.body.dependencies }, { new: true });
-    res.json(updated);
+    const task = await Task.findById(req.params.id);
+    if (!task) return res.status(404).json({ error: 'Task not found' });
+
+    if (req.body.dependencyId && !task.dependencies.includes(req.body.dependencyId)) {
+      task.dependencies.push(req.body.dependencyId);
+      await task.save();
+    }
+    res.json(task);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -209,9 +240,13 @@ router.post('/:id/dependencies', authenticateToken, async (req, res) => {
 router.post('/:id/comments', authenticateToken, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
+    if (!task) return res.status(404).json({ error: 'Task not found' });
+
     task.comments.push({ author: req.user.id, text: req.body.text });
     await task.save();
-    res.json(task);
+
+    const populated = await Task.findById(task._id).populate('comments.author', 'name email avatar');
+    res.json(populated.comments);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -221,17 +256,20 @@ router.post('/:id/comments', authenticateToken, async (req, res) => {
 router.get('/:id/comments', authenticateToken, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id).populate('comments.author', 'name email avatar');
-    res.json(task ? task.comments : []);
+    if (!task) return res.status(404).json({ error: 'Task not found' });
+    res.json(task.comments);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // POST /issues/:id/attachments
-router.post('/:id/attachments', authenticateToken, async (req, res) => {
+router.post('/:id/attachments', authenticateToken, authorizeIssueModification, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
-    task.attachments.push(req.body.url);
+    if (!task) return res.status(404).json({ error: 'Task not found' });
+
+    task.attachments.push({ name: req.body.name, url: req.body.url, uploadedBy: req.user.id });
     await task.save();
     res.json(task);
   } catch (err) {
@@ -242,8 +280,9 @@ router.post('/:id/attachments', authenticateToken, async (req, res) => {
 // GET /issues/:id/activity
 router.get('/:id/activity', authenticateToken, async (req, res) => {
   try {
-    const task = await Task.findById(req.params.id).populate('auditHistory.performedBy');
-    res.json(task ? task.auditHistory : []);
+    const task = await Task.findById(req.params.id);
+    if (!task) return res.status(404).json({ error: 'Task not found' });
+    res.json(task.auditHistory || []);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

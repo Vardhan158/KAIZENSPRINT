@@ -7,6 +7,13 @@ const Setting = require('../../../models/Setting');
 const { authenticateToken } = require('../../../middleware/auth');
 const SprintService = require('../../modules/sprints/sprint.service');
 
+const requireAdmin = (req, res, next) => {
+  if (String(req.user?.role || '').toLowerCase() !== 'admin') {
+    return res.status(403).json({ error: 'Access denied. Admin privileges required.' });
+  }
+  next();
+};
+
 // GET /sprints
 router.get('/', authenticateToken, async (req, res) => {
   try {
@@ -17,8 +24,8 @@ router.get('/', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /sprints
-router.post('/', authenticateToken, async (req, res) => {
+// POST /sprints (Admin only)
+router.post('/', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const sprint = await SprintService.createSprint(req.body, req.user, req.io);
     res.json(sprint);
@@ -37,8 +44,8 @@ router.get('/:id', authenticateToken, async (req, res) => {
   }
 });
 
-// PATCH /sprints/:id
-router.patch('/:id', authenticateToken, async (req, res) => {
+// PATCH /sprints/:id (Admin only)
+router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const existing = await Sprint.findById(req.params.id);
     if (existing && existing.status === 'completed') {
@@ -51,8 +58,8 @@ router.patch('/:id', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /sprints/:id/start
-router.post('/:id/start', authenticateToken, async (req, res) => {
+// POST /sprints/:id/start (Admin only)
+router.post('/:id/start', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const updated = await SprintService.updateSprintStatus(req.params.id, 'active', req.user, req.io);
     res.json(updated);
@@ -61,8 +68,8 @@ router.post('/:id/start', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /sprints/:id/complete (With Unfinished Tasks Carryover Destination)
-router.post('/:id/complete', authenticateToken, async (req, res) => {
+// POST /sprints/:id/complete (Admin only)
+router.post('/:id/complete', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { carryoverSprintId } = req.body;
     const updated = await SprintService.updateSprintStatus(req.params.id, 'completed', req.user, req.io, carryoverSprintId);
@@ -72,8 +79,8 @@ router.post('/:id/complete', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /sprints/:id/issues
-router.post('/:id/issues', authenticateToken, async (req, res) => {
+// POST /sprints/:id/issues (Admin only)
+router.post('/:id/issues', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { issueId } = req.body;
     await Task.findByIdAndUpdate(issueId, { sprintId: req.params.id });
@@ -83,8 +90,8 @@ router.post('/:id/issues', authenticateToken, async (req, res) => {
   }
 });
 
-// DELETE /sprints/:id/issues/:issueId
-router.delete('/:id/issues/:issueId', authenticateToken, async (req, res) => {
+// DELETE /sprints/:id/issues/:issueId (Admin only)
+router.delete('/:id/issues/:issueId', authenticateToken, requireAdmin, async (req, res) => {
   try {
     await Task.findByIdAndUpdate(req.params.issueId, { sprintId: null });
     res.json({ success: true });
@@ -103,7 +110,7 @@ router.get('/:id/board', authenticateToken, async (req, res) => {
   }
 });
 
-// GET /sprints/:id/capacity (With Capacity Warning & Zero Denominator Protection)
+// GET /sprints/:id/capacity
 router.get('/:id/capacity', authenticateToken, async (req, res) => {
   try {
     const sprint = await Sprint.findById(req.params.id).populate('members');
@@ -132,7 +139,7 @@ router.get('/:id/capacity', authenticateToken, async (req, res) => {
   }
 });
 
-// GET /sprints/:id/metrics (With Division By Zero Protection & Scope Tracking)
+// GET /sprints/:id/metrics
 router.get('/:id/metrics', authenticateToken, async (req, res) => {
   try {
     const sprint = await Sprint.findById(req.params.id);
@@ -142,13 +149,8 @@ router.get('/:id/metrics', authenticateToken, async (req, res) => {
     const currentScopePoints = tasks.reduce((s, t) => s + (t.storyPoints || 0), 0);
     const completedPoints = tasks.filter(t => t.status === 'done').reduce((s, t) => s + (t.storyPoints || 0), 0);
 
-    // Sprint Completion Percentage: (Completed story points / Current sprint story points) * 100
     const completionPercentage = currentScopePoints > 0 ? Math.round((completedPoints / currentScopePoints) * 100) : 0;
-
-    // Remaining Sprint Work: Current scope points - Completed points
     const remainingWorkPoints = Math.max(0, currentScopePoints - completedPoints);
-
-    // Scope Changes: Current scope points - Baseline points
     const scopeChangePoints = currentScopePoints - baselineStoryPoints;
 
     res.json({
@@ -166,8 +168,8 @@ router.get('/:id/metrics', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /sprints/:id/retrospective
-router.post('/:id/retrospective', authenticateToken, async (req, res) => {
+// POST /sprints/:id/retrospective (Admin only)
+router.post('/:id/retrospective', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const updated = await Sprint.findByIdAndUpdate(
       req.params.id,
