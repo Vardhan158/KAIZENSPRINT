@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ShieldCheck, UserPlus, Eye, EyeOff } from 'lucide-react';
+import { ShieldCheck, UserPlus, Eye, EyeOff, X, Loader2 } from 'lucide-react';
 import toast from '../utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
@@ -24,25 +24,23 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
 
   const update = (field, value) => setForm(current => ({ ...current, [field]: value }));
 
+  const pwd = form.password;
+  const hasLength = pwd.length >= 8;
+  const hasUpper = /[A-Z]/.test(pwd);
+  const hasLower = /[a-z]/.test(pwd);
+  const hasNumber = /[0-9]/.test(pwd);
+  const hasSpecial = /[^A-Za-z0-9]/.test(pwd);
+  const isFormValid = form.name.trim() && form.email.trim() && hasLength && hasUpper && hasLower && hasNumber && hasSpecial;
+
   const validate = () => {
     if (!form.name.trim() || !form.email.trim() || !form.password.trim()) {
       return 'All fields (Username, Email, Password) are required.';
     }
-    if (form.password.length < 8) {
-      return 'Password must be at least 8 characters long.';
-    }
-    if (!/[A-Z]/.test(form.password)) {
-      return 'Password must contain at least one uppercase letter.';
-    }
-    if (!/[a-z]/.test(form.password)) {
-      return 'Password must contain at least one lowercase letter.';
-    }
-    if (!/[0-9]/.test(form.password)) {
-      return 'Password must contain at least one number.';
-    }
-    if (!/[^A-Za-z0-9]/.test(form.password)) {
-      return 'Password must contain at least one special character.';
-    }
+    if (!hasLength) return 'Password must be at least 8 characters long.';
+    if (!hasUpper) return 'Password must contain at least one uppercase letter.';
+    if (!hasLower) return 'Password must contain at least one lowercase letter.';
+    if (!hasNumber) return 'Password must contain at least one number.';
+    if (!hasSpecial) return 'Password must contain at least one special character.';
     return '';
   };
 
@@ -72,8 +70,17 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-[2px]">
       <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-8 shadow-2xl">
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute right-5 top-5 p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+          title="Close modal"
+        >
+          <X className="w-4 h-4" />
+        </button>
+
         <div className="mb-6 flex items-center gap-3 border-b border-slate-200 pb-4">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2563EB] text-white">
             <UserPlus className="h-5 w-5" />
@@ -91,7 +98,7 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <label>
+          <label className="block">
             <span className={labelClass}>Role *</span>
             <select
               value={form.role}
@@ -103,10 +110,11 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
             </select>
           </label>
 
-          <label>
+          <label className="block">
             <span className={labelClass}>Username (Full Name) *</span>
             <input
               required
+              autoComplete="off"
               value={form.name}
               onChange={e => update('name', e.target.value)}
               className={inputClass}
@@ -114,11 +122,12 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
             />
           </label>
 
-          <label>
+          <label className="block">
             <span className={labelClass}>Email Address *</span>
             <input
               required
               type="email"
+              autoComplete="new-email"
               value={form.email}
               onChange={e => update('email', e.target.value)}
               className={inputClass}
@@ -126,12 +135,13 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
             />
           </label>
 
-          <label className="relative">
+          <label className="block relative">
             <span className={labelClass}>Password *</span>
             <div className="relative">
               <input
                 required
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 value={form.password}
                 onChange={e => update('password', e.target.value)}
                 className={inputClass}
@@ -140,28 +150,52 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none p-1"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none p-1 cursor-pointer"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            <p className="mt-1.5 text-[11px] text-slate-500 font-medium">Must be 8+ chars with uppercase, lowercase, number & special char.</p>
+
+            {/* Live Password Requirement Indicators */}
+            <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px] font-medium">
+              <span className={`flex items-center gap-1.5 ${hasLength ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${hasLength ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                At least 8 characters
+              </span>
+              <span className={`flex items-center gap-1.5 ${hasUpper ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${hasUpper ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                One uppercase letter
+              </span>
+              <span className={`flex items-center gap-1.5 ${hasLower ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${hasLower ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                One lowercase letter
+              </span>
+              <span className={`flex items-center gap-1.5 ${hasNumber ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${hasNumber ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                One number
+              </span>
+              <span className={`flex items-center gap-1.5 ${hasSpecial ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${hasSpecial ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                One special character
+              </span>
+            </div>
           </label>
 
-          <div className="flex justify-end gap-3 border-t border-slate-200 pt-6">
+          <div className="flex justify-end gap-3 border-t border-slate-200 pt-6 mt-6">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-[#475569] hover:bg-slate-50"
+              className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-[#475569] hover:bg-slate-50 cursor-pointer"
             >
               Cancel
             </button>
             <button
-              disabled={submitting}
-              className="flex items-center gap-2 rounded-xl bg-[#2563EB] px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
+              type="submit"
+              disabled={!isFormValid || submitting}
+              className="flex items-center gap-2 rounded-xl bg-[#2563EB] px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-all"
             >
-              <ShieldCheck className="h-4 w-4" />
-              {submitting ? 'Creating Employee…' : 'Create Employee Account'}
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin shrink-0" /> : <ShieldCheck className="h-4 w-4 shrink-0" />}
+              <span>{submitting ? 'Creating Employee…' : 'Create Employee Account'}</span>
             </button>
           </div>
         </form>
