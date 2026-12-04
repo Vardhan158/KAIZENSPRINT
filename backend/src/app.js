@@ -50,6 +50,7 @@ app.use(express.json());
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 30,
+  skip: (req) => req.method === 'OPTIONS',
   message: { error: 'Too many authentication attempts. Please try again after 15 minutes.' }
 });
 
