@@ -9,7 +9,7 @@ async function sendEmployeeInvitation({ email, name, token, employeeId }) {
   const senderEmail = process.env.BREVO_SENDER_EMAIL || process.env.BREVO_FROM_EMAIL || 'harshavardhandevang@gmail.com';
   const fromHeader = process.env.SMTP_FROM || `"${senderName}" <${senderEmail}>`;
 
-  const frontendUrl = String(process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
+  const frontendUrl = String(process.env.FRONTEND_URL || 'https://kaizensprint.onrender.com').replace(/\/$/, '');
   const activationUrl = `${frontendUrl}/activate-account?token=${encodeURIComponent(token)}`;
   const subject = 'Activate your Kaizen Sprint employee account';
   const htmlBody = `
@@ -62,7 +62,7 @@ async function sendPasswordResetEmail({ email, name, token }) {
   const senderEmail = process.env.BREVO_SENDER_EMAIL || process.env.BREVO_FROM_EMAIL || 'harshavardhandevang@gmail.com';
   const fromHeader = process.env.SMTP_FROM || `"${senderName}" <${senderEmail}>`;
 
-  const frontendUrl = String(process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
+  const frontendUrl = String(process.env.FRONTEND_URL || 'https://kaizensprint.onrender.com').replace(/\/$/, '');
   const resetUrl = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
   const subject = 'Password Reset Request — Kaizen Sprint (Sprint Planner Group)';
   const htmlBody = `
