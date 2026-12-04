@@ -1,32 +1,48 @@
-const nodemailer = require('nodemailer');
+async function sendBrevoApiEmail({ toEmail, toName, subject, htmlContent }) {
+  const apiKey = process.env.BREVO_API_KEY || process.env.SMTP_PASS || process.env.BREVO_PASS;
+  const senderEmail = process.env.BREVO_SENDER_EMAIL || process.env.BREVO_FROM_EMAIL || 'harshavardhandevang@gmail.com';
+  const senderName = process.env.BREVO_SENDER_NAME || process.env.EMAIL_FROM_NAME || 'Kaizen Sprint';
 
-const createBrevoTransporter = () => {
-  const host = process.env.SMTP_HOST || 'smtp-relay.brevo.com';
-  const port = Number(process.env.SMTP_PORT || 587);
-  const user = process.env.SMTP_USER || process.env.BREVO_USER;
-  const pass = process.env.SMTP_PASS || process.env.BREVO_PASS;
+  if (!apiKey) {
+    console.warn('[Brevo API Warning] BREVO_API_KEY not configured.');
+    return { delivered: false, error: 'BREVO_API_KEY not configured' };
+  }
 
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: { user, pass },
-    tls: { rejectUnauthorized: false },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 10000
-  });
-};
+  try {
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'accept': 'application/json',
+        'api-key': apiKey,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({
+        sender: { name: senderName, email: senderEmail },
+        to: [{ email: toEmail, name: toName }],
+        subject,
+        htmlContent
+      })
+    });
+
+    const data = await response.json();
+    if (response.ok) {
+      console.log(`[Brevo API Success] Email delivered to ${toEmail} (Message ID: ${data.messageId || 'sent'})`);
+      return { delivered: true, messageId: data.messageId };
+    } else {
+      console.warn(`[Brevo API Failed] Email: ${toEmail}, Reason: ${JSON.stringify(data)}`);
+      return { delivered: false, error: data.message || 'Brevo API error' };
+    }
+  } catch (err) {
+    console.warn(`[Brevo API Error] Email: ${toEmail}, Reason: ${err.message}`);
+    return { delivered: false, error: err.message };
+  }
+}
 
 async function sendEmployeeInvitation({ email, name, token, employeeId }) {
-  const user = process.env.SMTP_USER || process.env.BREVO_USER;
-  const pass = process.env.SMTP_PASS || process.env.BREVO_PASS;
-  const fromHeader = process.env.SMTP_FROM || '"Kaizen Sprint" <harshavardhandevang@gmail.com>';
-
   const frontendUrl = String(process.env.FRONTEND_URL || 'https://kaizensprint.onrender.com').replace(/\/$/, '');
   const activationUrl = `${frontendUrl}/activate-account?token=${encodeURIComponent(token)}`;
   const subject = 'Activate your Kaizen Sprint employee account';
-  const htmlBody = `
+  const htmlContent = `
     <div style="font-family: Arial, sans-serif; padding: 24px; background-color: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0;">
       <h2 style="color: #2563EB; margin-top: 0;">Welcome to Kaizen Sprint (Sprint Planner Group)!</h2>
       <p style="font-size: 14px; color: #1e293b;">Hello <strong>${name}</strong>,</p>
@@ -39,37 +55,14 @@ async function sendEmployeeInvitation({ email, name, token, employeeId }) {
     </div>
   `;
 
-  if (!user || !pass) {
-    console.warn('[Brevo SMTP Warning] SMTP credentials not set.');
-    return { delivered: false, messageId: null, activationUrl, error: 'SMTP credentials not configured in .env' };
-  }
-
-  try {
-    const transporter = createBrevoTransporter();
-    const info = await transporter.sendMail({
-      from: fromHeader,
-      to: email,
-      subject,
-      html: htmlBody
-    });
-
-    console.log(`[Brevo SMTP Success] Invitation email delivered to ${email} (Message ID: ${info.messageId})`);
-    return { delivered: true, messageId: info.messageId, activationUrl };
-  } catch (smtpErr) {
-    console.warn(`[Brevo SMTP Delivery Failed] Email: ${email}, Reason: ${smtpErr.message}`);
-    return { delivered: false, messageId: null, activationUrl, error: smtpErr.message };
-  }
+  return await sendBrevoApiEmail({ toEmail: email, toName: name, subject, htmlContent });
 }
 
 async function sendPasswordResetEmail({ email, name, token }) {
-  const user = process.env.SMTP_USER || process.env.BREVO_USER;
-  const pass = process.env.SMTP_PASS || process.env.BREVO_PASS;
-  const fromHeader = process.env.SMTP_FROM || '"Kaizen Sprint" <harshavardhandevang@gmail.com>';
-
   const frontendUrl = String(process.env.FRONTEND_URL || 'https://kaizensprint.onrender.com').replace(/\/$/, '');
   const resetUrl = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
   const subject = 'Password Reset Request — Kaizen Sprint (Sprint Planner Group)';
-  const htmlBody = `
+  const htmlContent = `
     <div style="font-family: Arial, sans-serif; padding: 24px; background-color: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0;">
       <h2 style="color: #2563EB; margin-top: 0;">Password Reset Request</h2>
       <p style="font-size: 14px; color: #1e293b;">Hello <strong>${name}</strong>,</p>
@@ -81,18 +74,7 @@ async function sendPasswordResetEmail({ email, name, token }) {
     </div>
   `;
 
-  if (!user || !pass) {
-    console.warn('[Brevo SMTP Warning] SMTP credentials not configured.');
-    return { delivered: false, resetUrl, error: 'SMTP credentials not configured' };
-  }
-
-  try {
-    const transporter = createBrevoTransporter();
-    const info = await transporter.sendMail({ from: fromHeader, to: email, subject, html: htmlBody });
-    return { delivered: true, messageId: info.messageId, resetUrl };
-  } catch (err) {
-    return { delivered: false, resetUrl, error: err.message };
-  }
+  return await sendBrevoApiEmail({ toEmail: email, toName: name, subject, htmlContent });
 }
 
 module.exports = { sendEmployeeInvitation, sendPasswordResetEmail };
