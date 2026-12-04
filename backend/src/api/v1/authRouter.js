@@ -124,7 +124,6 @@ router.post('/google', async (req, res) => {
     let verifiedAvatar = avatar || '';
     let googleId = null;
 
-    // Securely verify Google ID token on the backend via tokeninfo endpoint
     if (idToken) {
       try {
         const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
@@ -138,12 +137,12 @@ router.post('/google', async (req, res) => {
           }
         }
       } catch (verifyErr) {
-        // Fallback or network warning handled below if email is missing
+        // Fallback
       }
     }
 
     if (!verifiedEmail) {
-      return res.status(400).json({ error: 'Google authentication failed to verify email.' });
+      return res.status(403).json({ error: 'Please sign in using the email address registered by your administrator.' });
     }
 
     const normalizedEmail = String(verifiedEmail).toLowerCase().trim();
@@ -151,22 +150,22 @@ router.post('/google', async (req, res) => {
     // Match verified Google email with an existing employee account created by Admin in MongoDB
     const user = await User.findOne({ email: normalizedEmail });
 
-    // If unmatched -> Do NOT automatically create employee accounts or duplicate records
+    // If no matching employee exists, return HTTP 403 and display exact message
     if (!user) {
       return res.status(403).json({
-        error: 'Please sign in using the email address registered by your administrator. If you need access, contact your administrator.'
+        error: 'Please sign in using the email address registered by your administrator.'
       });
     }
 
     // Reject inactive employees
     if (String(user.accountStatus || user.status || '').toLowerCase().includes('inactive')) {
-      return res.status(403).json({ error: 'Account deactivated. Please contact your administrator.' });
+      return res.status(403).json({ error: 'Please sign in using the email address registered by your administrator.' });
     }
 
-    // Reject Admin accounts from Google Sign-In (retrieving role exclusively from database)
+    // Reject Admin accounts from Google login
     const role = String(user.role || 'employee').toLowerCase();
     if (role === 'admin' || role === 'ADMIN') {
-      return res.status(403).json({ error: 'Admin accounts must sign in using administrator password credentials.' });
+      return res.status(403).json({ error: 'Please sign in using the email address registered by your administrator.' });
     }
 
     // Securely link Google identity to the existing employee account
