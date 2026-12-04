@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Lock, Check, AlertCircle, Eye, EyeOff, ArrowRight } from 'lucide-react';
 import toast from '../../utils/toast';
 
@@ -17,8 +17,6 @@ export default function ResetPasswordView() {
   const [success, setSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-
-  const navigate = useNavigate();
 
   useEffect(() => {
     if (tokenFromUrl) {
@@ -67,10 +65,7 @@ export default function ResetPasswordView() {
 
       if (res.ok) {
         setSuccess(true);
-        toast.success('Password reset successful. Please sign in.');
-        setTimeout(() => {
-          navigate('/login');
-        }, 2500);
+        toast.success('Password reset successful.');
       } else {
         const errText = data.error || 'Password reset failed or link has expired.';
         setErrorMessage(errText);
@@ -107,7 +102,7 @@ export default function ResetPasswordView() {
           <div className="p-5 bg-emerald-50 text-emerald-900 border border-emerald-300 rounded-xl text-xs text-center space-y-3 font-medium">
             <Check className="w-8 h-8 mx-auto text-emerald-600" />
             <p className="font-bold text-sm text-emerald-950">Password Reset Successful</p>
-            <p className="text-emerald-800">All active sessions have been revoked. Redirecting to login...</p>
+            <p className="text-emerald-800">Your password has been successfully updated and all active sessions have been revoked.</p>
           </div>
         ) : (
           <form onSubmit={handleReset} className="space-y-4">
