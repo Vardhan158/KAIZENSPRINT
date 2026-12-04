@@ -1,8 +1,24 @@
 const nodemailer = require('nodemailer');
 
-async function sendEmployeeInvitation({ email, name, token, employeeId }) {
+const createBrevoTransporter = () => {
   const host = process.env.SMTP_HOST || 'smtp-relay.brevo.com';
   const port = Number(process.env.SMTP_PORT || 587);
+  const user = process.env.SMTP_USER || process.env.BREVO_USER;
+  const pass = process.env.SMTP_PASS || process.env.BREVO_PASS;
+
+  return nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: { user, pass },
+    tls: { rejectUnauthorized: false },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 10000
+  });
+};
+
+async function sendEmployeeInvitation({ email, name, token, employeeId }) {
   const user = process.env.SMTP_USER || process.env.BREVO_USER;
   const pass = process.env.SMTP_PASS || process.env.BREVO_PASS;
   const fromHeader = process.env.SMTP_FROM || '"Kaizen Sprint" <harshavardhandevang@gmail.com>';
@@ -29,16 +45,7 @@ async function sendEmployeeInvitation({ email, name, token, employeeId }) {
   }
 
   try {
-    const transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      auth: { user, pass },
-      connectionTimeout: 5000,
-      greetingTimeout: 5000,
-      socketTimeout: 5000
-    });
-
+    const transporter = createBrevoTransporter();
     const info = await transporter.sendMail({
       from: fromHeader,
       to: email,
@@ -55,8 +62,6 @@ async function sendEmployeeInvitation({ email, name, token, employeeId }) {
 }
 
 async function sendPasswordResetEmail({ email, name, token }) {
-  const host = process.env.SMTP_HOST || 'smtp-relay.brevo.com';
-  const port = Number(process.env.SMTP_PORT || 587);
   const user = process.env.SMTP_USER || process.env.BREVO_USER;
   const pass = process.env.SMTP_PASS || process.env.BREVO_PASS;
   const fromHeader = process.env.SMTP_FROM || '"Kaizen Sprint" <harshavardhandevang@gmail.com>';
@@ -82,15 +87,7 @@ async function sendPasswordResetEmail({ email, name, token }) {
   }
 
   try {
-    const transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      auth: { user, pass },
-      connectionTimeout: 5000,
-      greetingTimeout: 5000,
-      socketTimeout: 5000
-    });
+    const transporter = createBrevoTransporter();
     const info = await transporter.sendMail({ from: fromHeader, to: email, subject, html: htmlBody });
     return { delivered: true, messageId: info.messageId, resetUrl };
   } catch (err) {
