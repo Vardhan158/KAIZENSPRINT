@@ -7,6 +7,7 @@ const path = require('path');
 const fs = require('fs');
 
 const requestIdMiddleware = require('../middleware/requestId');
+const errorHandler = require('../middleware/errorHandler');
 const v1ApiRouter = require('./api/v1/index');
 
 // Legacy routes
@@ -51,7 +52,8 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Health Check Endpoints for Render
 app.get('/health', (req, res) => {
@@ -100,5 +102,8 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/audit-logs', auditLogRoutes);
 app.use('/api/export', exportRoutes);
+
+// Centralized Error Handling Middleware
+app.use(errorHandler);
 
 module.exports = app;
