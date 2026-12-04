@@ -22,6 +22,7 @@ const userSchema = new mongoose.Schema({
   accountStatus: { type: String, default: 'Active' },
   status: { type: String, default: 'ACTIVE' },
   emailVerified: { type: Boolean, default: true },
+  tokenVersion: { type: Number, default: 0 },
   activationTokenHash: { type: String, default: null, select: false },
   activationTokenExpiresAt: { type: Date, default: null, select: false },
   invitationSentAt: { type: Date, default: null },

@@ -44,6 +44,13 @@ const authenticateToken = async (req, res, next) => {
         return res.status(403).json({ error: 'Account deactivated. Access revoked.' });
       }
 
+      // Validate session revocation: reject previously issued access tokens after logout or password reset/change
+      const tokenVersion = Number(decodedUser.version || 0);
+      const dbVersion = Number(user.tokenVersion || 0);
+      if (tokenVersion !== dbVersion) {
+        return res.status(401).json({ error: 'Session revoked due to logout or password change. Please sign in again.' });
+      }
+
       // Use the current database role for authorization (NEVER trust token claims when DB lookup fails)
       const role = String(user.role || 'employee').toLowerCase();
       req.user = {
