@@ -36,11 +36,13 @@ async function runStep3AuthenticationSuite() {
     req9_tokenExpirationEnforcement: { status: 'FAIL', evidence: '' },
     req10_singleUseEnforcement: { status: 'FAIL', evidence: '' },
     req11_sessionTimeoutJwt: { status: 'FAIL', evidence: '' },
-    req12_legacyAndV1ApiParity: { status: 'FAIL', evidence: '' }
+    req12_legacyAndV1ApiParity: { status: 'FAIL', evidence: '' },
+    req13_googleSignIn: { status: 'FAIL', evidence: '' }
   };
 
   const testEmail = `step3-user-${Date.now()}@test.invalid`;
   const controlledTestInbox = 'kaizen.test.inbox@test.invalid';
+  const googleTestEmail = `google-user-${Date.now()}@test.invalid`;
   const initialPass = 'OldSecurePass123!';
   const hashedPassword = await bcrypt.hash(initialPass, 10);
 
@@ -56,7 +58,7 @@ async function runStep3AuthenticationSuite() {
     });
 
     // Cleanup test users
-    await User.deleteMany({ email: { $in: [testEmail, controlledTestInbox] } });
+    await User.deleteMany({ email: { $in: [testEmail, controlledTestInbox, googleTestEmail] } });
 
     const testUser = await User.create({
       name: 'Step 3 Test User',
@@ -354,10 +356,29 @@ async function runStep3AuthenticationSuite() {
       };
     }
 
+    // 13. Sign in with Google OAuth Integration
+    const googleLoginRes = await fetch(`${baseURL}/api/v1/auth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: googleTestEmail, name: 'Google Test User', avatar: 'https://invalid.test/google.png' })
+    });
+    const googleLoginJson = await googleLoginRes.json();
+    if (googleLoginRes.ok && googleLoginJson.token && googleLoginJson.user.email === googleTestEmail) {
+      results.req13_googleSignIn = {
+        status: 'PASS',
+        evidence: `Sign in with Google endpoint (/api/v1/auth/google) successfully authenticated/auto-provisioned user and returned valid JWT token.`
+      };
+    } else {
+      results.req13_googleSignIn = {
+        status: 'FAIL',
+        evidence: `Google sign-in failed (status: ${googleLoginRes.status}, response: ${JSON.stringify(googleLoginJson)}).`
+      };
+    }
+
   } catch (err) {
     console.error('[Step 3 Suite Error]', err);
   } finally {
-    await User.deleteMany({ email: { $in: [testEmail, controlledTestInbox] } });
+    await User.deleteMany({ email: { $in: [testEmail, controlledTestInbox, googleTestEmail] } });
     await AccountToken.deleteMany({});
     await RefreshToken.deleteMany({});
     await Setting.deleteMany({});

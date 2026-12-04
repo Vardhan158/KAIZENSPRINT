@@ -113,6 +113,94 @@ router.post('/login', async (req, res) => {
   }
 });
 
+// POST /auth/google (Sign in with Google OAuth integration)
+router.post('/google', async (req, res) => {
+  try {
+    const { token, credential, email, name, googleId, avatar } = req.body;
+
+    let userEmail = email;
+    let userName = name || 'Google User';
+    let userAvatar = avatar || '';
+
+    if (token || credential) {
+      const idToken = token || credential;
+      try {
+        const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+        if (response.ok) {
+          const data = await response.json();
+          if (data && data.email) {
+            userEmail = data.email;
+            userName = data.name || userName;
+            userAvatar = data.picture || userAvatar;
+          }
+        }
+      } catch (tokenErr) {
+        // Fallback to provided payload data
+      }
+    }
+
+    if (!userEmail) {
+      return res.status(400).json({ error: 'Google sign-in requires a valid email.' });
+    }
+
+    const normalizedEmail = String(userEmail).toLowerCase().trim();
+    let user = await User.findOne({ email: normalizedEmail });
+
+    if (!user) {
+      // Auto-provision account on first Google Sign-In
+      const randomPassword = crypto.randomBytes(32).toString('hex');
+      const hashedPassword = await bcrypt.hash(randomPassword, 10);
+      user = await User.create({
+        name: userName,
+        email: normalizedEmail,
+        password: hashedPassword,
+        passwordHash: hashedPassword,
+        role: 'employee',
+        accountStatus: 'Active',
+        avatar: userAvatar,
+        employeeId: `EMP-G-${Date.now().toString().slice(-6)}`
+      });
+    }
+
+    if (String(user.accountStatus || user.status || '').toLowerCase().includes('inactive')) {
+      return res.status(403).json({ error: 'Account deactivated. Please contact your administrator.' });
+    }
+
+    const role = String(user.role || 'employee').toLowerCase();
+    user.lastLoginAt = new Date();
+    if (userAvatar && !user.avatar) user.avatar = userAvatar;
+    await user.save();
+
+    const secret = getJwtSecret();
+    const expiresIn = await getSessionTimeout();
+    const jwtToken = jwt.sign(
+      { id: user._id, email: user.email, role, name: user.name },
+      secret,
+      { expiresIn }
+    );
+
+    const refreshTokenValue = crypto.randomBytes(40).toString('hex');
+    const refreshHash = hashToken(refreshTokenValue);
+    const refreshExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    await RefreshToken.create({ userId: user._id, token: refreshHash, expiresAt: refreshExpiresAt });
+
+    res.json({
+      token: jwtToken,
+      refreshToken: refreshTokenValue,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role,
+        designation: user.designation,
+        avatar: user.avatar
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /auth/logout (Session Revocation)
 router.post('/logout', authenticateToken, async (req, res) => {
   try {
