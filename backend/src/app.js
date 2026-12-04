@@ -41,9 +41,22 @@ app.use(requestIdMiddleware);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(mongoSanitize());
 
-// Bulletproof CORS configuration supporting credentials and all origins (localhost & production)
+// Explicit CORS Origin Allowlist
+const allowedOrigins = new Set([
+  'https://kaizensprint-1.onrender.com',
+  'https://kaizensprint.onrender.com',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  ...(process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',').map(o => o.trim()) : [])
+]);
+
 const corsOptions = {
-  origin: true,
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.has(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`CORS policy violation: Origin ${origin} not allowed.`));
+  },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
   credentials: true,

@@ -5,25 +5,50 @@ const fs = require('fs');
 const uploadDirectory = path.join(__dirname, '../uploads');
 fs.mkdirSync(uploadDirectory, { recursive: true });
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadDirectory);
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
-  }
-});
+const storage = multer.memoryStorage(); // Use memory storage to inspect magic bytes
+
+const validateImageMagicBytes = (buffer) => {
+  if (!buffer || buffer.length < 4) return false;
+  // JPEG: ff d8 ff
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return true;
+  // PNG: 89 50 4e 47
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return true;
+  // WebP: RIFF .... WEBP
+  if (buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46) return true;
+  return false;
+};
 
 const upload = multer({
   storage,
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
-      return cb(new Error('Profile photo must be a JPEG, PNG or WebP image.'));
+      return cb(new Error('Profile photo must be a valid JPEG, PNG or WebP image.'));
     }
     return cb(null, true);
   }
 });
 
-module.exports = upload;
+// Middleware to write buffer to disk after magic bytes verification
+const processValidatedUpload = (fieldName) => {
+  const multerMiddleware = upload.single(fieldName);
+  return (req, res, next) => {
+    multerMiddleware(req, res, (err) => {
+      if (err) return res.status(400).json({ error: err.message });
+      if (req.file) {
+        if (!validateImageMagicBytes(req.file.buffer)) {
+          return res.status(400).json({ error: 'File content validation failed: Invalid image file signature (magic bytes).' });
+        }
+        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+        const filename = req.file.fieldname + '-' + uniqueSuffix + path.extname(req.file.originalname);
+        const filepath = path.join(uploadDirectory, filename);
+        fs.writeFileSync(filepath, req.file.buffer);
+        req.file.path = filepath;
+        req.file.filename = filename;
+      }
+      next();
+    });
+  };
+};
+
+module.exports = processValidatedUpload;
