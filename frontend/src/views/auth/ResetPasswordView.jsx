@@ -65,7 +65,10 @@ export default function ResetPasswordView() {
 
       if (res.ok) {
         setSuccess(true);
-        toast.success('Password reset successful.');
+        toast.success('Password reset successful. Redirecting to login...');
+        setTimeout(() => {
+          window.location.href = 'https://kaizensprint-1.onrender.com/login';
+        }, 2000);
       } else {
         const errText = data.error || 'Password reset failed or link has expired.';
         setErrorMessage(errText);
@@ -102,7 +105,7 @@ export default function ResetPasswordView() {
           <div className="p-5 bg-emerald-50 text-emerald-900 border border-emerald-300 rounded-xl text-xs text-center space-y-3 font-medium">
             <Check className="w-8 h-8 mx-auto text-emerald-600" />
             <p className="font-bold text-sm text-emerald-950">Password Reset Successful</p>
-            <p className="text-emerald-800">Your password has been successfully updated and all active sessions have been revoked.</p>
+            <p className="text-emerald-800">Your password has been updated. Redirecting to https://kaizensprint-1.onrender.com/login...</p>
           </div>
         ) : (
           <form onSubmit={handleReset} className="space-y-4">
