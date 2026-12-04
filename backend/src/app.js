@@ -50,6 +50,14 @@ app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 app.use(express.json());
 
+// Health Check Endpoints for Render
+app.get('/', (req, res) => {
+  res.json({ status: 'online', service: 'KaizenSprint Enterprise API', version: '2.5' });
+});
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'healthy', uptime: process.uptime(), timestamp: new Date() });
+});
+
 // Auth Endpoint Rate Limiting
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

@@ -29,6 +29,6 @@ connectDB(async (isDbConnected) => {
   await seedInitialData(isDbConnected);
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, '0.0.0.0', () => {
   Logger.info(`KaizenSprint Server running on port ${PORT}`);
 });
