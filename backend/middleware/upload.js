@@ -29,9 +29,11 @@ const upload = multer({
   }
 });
 
+const originalSingle = upload.single.bind(upload);
+
 // Middleware to write buffer to disk after magic bytes verification
 const processValidatedUpload = (fieldName) => {
-  const multerMiddleware = upload.single(fieldName);
+  const multerMiddleware = originalSingle(fieldName);
   return (req, res, next) => {
     multerMiddleware(req, res, (err) => {
       if (err) return res.status(400).json({ error: err.message });
@@ -51,4 +53,5 @@ const processValidatedUpload = (fieldName) => {
   };
 };
 
-module.exports = processValidatedUpload;
+upload.single = processValidatedUpload;
+module.exports = upload;

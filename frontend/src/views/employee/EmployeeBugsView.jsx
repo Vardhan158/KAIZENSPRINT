@@ -7,7 +7,7 @@ const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'https://kaizensprint.onrender.com';
 const statuses = ['Reported', 'Triaged', 'Assigned', 'In Progress', 'Retesting', 'Closed', 'Reopened'];
 const severities = ['Minor', 'Major', 'Critical', 'Blocker'];
-const field = 'w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-4 focus:ring-blue-100';
+const field = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 
 export default function EmployeeBugsView({ currentUser, bugs = [], projects = [], token, fetchAllData }) {
   const userId = currentUser?.id || currentUser?._id;

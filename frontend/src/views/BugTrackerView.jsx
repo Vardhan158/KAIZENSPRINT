@@ -161,7 +161,7 @@ export default function BugTrackerView({ bugs = [], users = [], currentUser, tok
                   const stat = b.workflowStatus || 'Reported';
                   const projName = b.projectId?.name || 'Kaizen Project';
                   return (
-                    <tr key={b._id} className="hover:bg-blue-50/40 transition-colors align-middle">
+                    <tr key={b._id} tabIndex={0} className="hover:bg-blue-50/50 focus-within:bg-blue-50/60 transition-colors align-middle cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-inset">
                       <td className="px-4 py-3 font-mono font-bold text-rose-600 whitespace-nowrap">
                         {b.bugId || 'BUG-101'}
                       </td>

@@ -42,6 +42,7 @@ const SprintDetailView = lazy(() => import('./views/details/SprintDetailView'));
 const EmployeeWorkloadDetailView = lazy(() => import('./views/details/EmployeeWorkloadDetailView'));
 
 const CreateTaskModal = lazy(() => import('./modals/CreateTaskModal'));
+const CreateProjectModal = lazy(() => import('./modals/CreateProjectModal'));
 const CreateUserModal = lazy(() => import('./modals/CreateUserModal'));
 const CreateBugModal = lazy(() => import('./modals/CreateBugModal'));
 const CreateSprintModal = lazy(() => import('./modals/CreateSprintModal'));
@@ -77,6 +78,7 @@ export default function App() {
 
   // Modals state
   const [showTaskModal, setShowTaskModal] = useState(false);
+  const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
   const [showUserModal, setShowUserModal] = useState(false);
   const [employeeDirectoryVersion, setEmployeeDirectoryVersion] = useState(0);
   const [showBugModal, setShowBugModal] = useState(false);
@@ -193,26 +195,143 @@ export default function App() {
     }
   };
 
+  // Fetch data only for the current active module/route
+  const fetchModuleData = useCallback(async (path) => {
+    if (!token) return;
+    const headers = { Authorization: `Bearer ${token}` };
+
+    try {
+      if (path.includes('/dashboard')) {
+        const [projRes, sprintRes, taskRes, dashRes] = await Promise.all([
+          fetch(`${API_BASE}/projects`, { headers }),
+          fetch(`${API_BASE}/sprints`, { headers }),
+          fetch(`${API_BASE}/tasks`, { headers }),
+          currentUser?.role === 'admin' ? fetch(`${API_BASE}/v1/dashboard/admin`, { headers }).catch(() => null) : Promise.resolve(null)
+        ]);
+        if (projRes.ok) setProjects(await projRes.json());
+        if (sprintRes.ok) setSprints(await sprintRes.json());
+        if (taskRes.ok) setTasks(await taskRes.json());
+        if (dashRes?.ok) setDashboardData(await dashRes.json());
+      } else if (path.includes('/employees')) {
+        const userRes = await fetch(`${API_BASE}/users`, { headers });
+        if (userRes.ok) setUsers(await userRes.json());
+      } else if (path.includes('/projects')) {
+        const [projRes, taskRes, sprintRes] = await Promise.all([
+          fetch(`${API_BASE}/projects`, { headers }),
+          fetch(`${API_BASE}/tasks`, { headers }),
+          fetch(`${API_BASE}/sprints`, { headers })
+        ]);
+        if (projRes.ok) setProjects(await projRes.json());
+        if (taskRes.ok) setTasks(await taskRes.json());
+        if (sprintRes.ok) setSprints(await sprintRes.json());
+      } else if (path.includes('/tasks') || path.includes('/board')) {
+        const [taskRes, projRes, sprintRes, userRes] = await Promise.all([
+          fetch(`${API_BASE}/tasks`, { headers }),
+          fetch(`${API_BASE}/projects`, { headers }),
+          fetch(`${API_BASE}/sprints`, { headers }),
+          fetch(`${API_BASE}/users`, { headers })
+        ]);
+        if (taskRes.ok) setTasks(await taskRes.json());
+        if (projRes.ok) setProjects(await projRes.json());
+        if (sprintRes.ok) setSprints(await sprintRes.json());
+        if (userRes.ok) setUsers(await userRes.json());
+      } else if (path.includes('/bugs')) {
+        const [bugRes, projRes, userRes] = await Promise.all([
+          fetch(`${API_BASE}/bugs`, { headers }),
+          fetch(`${API_BASE}/projects`, { headers }),
+          fetch(`${API_BASE}/users`, { headers })
+        ]);
+        if (bugRes.ok) setBugs(await bugRes.json());
+        if (projRes.ok) setProjects(await projRes.json());
+        if (userRes.ok) setUsers(await userRes.json());
+      } else if (path.includes('/standups')) {
+        const [progRes, taskRes, projRes, sprintRes, userRes] = await Promise.all([
+          fetch(`${API_BASE}/progress`, { headers }),
+          fetch(`${API_BASE}/tasks`, { headers }),
+          fetch(`${API_BASE}/projects`, { headers }),
+          fetch(`${API_BASE}/sprints`, { headers }),
+          fetch(`${API_BASE}/users`, { headers })
+        ]);
+        if (progRes.ok) setProgressLogs(await progRes.json());
+        if (taskRes.ok) setTasks(await taskRes.json());
+        if (projRes.ok) setProjects(await projRes.json());
+        if (sprintRes.ok) setSprints(await sprintRes.json());
+        if (userRes.ok) setUsers(await userRes.json());
+      } else {
+        await fetchAllData();
+      }
+    } catch (err) {
+      console.error('Failed to fetch module data', err);
+    } finally {
+      setInitialDataLoading(false);
+    }
+  }, [token, currentUser?.role]);
+
   useEffect(() => {
     if (token) {
-      fetchAllData();
+      fetchModuleData(location.pathname);
     }
+  }, [token, location.pathname, fetchModuleData]);
+
+  // Targeted entity refresh handlers for real-time Socket.io sync
+  const refreshTasks = useCallback(async () => {
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const res = await fetch(`${API_BASE}/tasks`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        setTasks(data || []);
+      }
+    } catch {}
   }, [token]);
 
-  // Real-time Socket.io Sync
+  const refreshSprints = useCallback(async () => {
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const res = await fetch(`${API_BASE}/sprints`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        setSprints(data || []);
+      }
+    } catch {}
+  }, [token]);
+
+  const refreshBugs = useCallback(async () => {
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const res = await fetch(`${API_BASE}/bugs`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        setBugs(data || []);
+      }
+    } catch {}
+  }, [token]);
+
+  const refreshProgress = useCallback(async () => {
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const res = await fetch(`${API_BASE}/progress`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        setProgressLogs(data || []);
+      }
+    } catch {}
+  }, [token]);
+
+  // Real-time Socket.io Sync (refreshes only affected records/collections)
   useEffect(() => {
     if (!token) return;
     const socket = io(SOCKET_URL, { auth: { token } });
 
-    socket.on('task_created', () => fetchAllData());
-    socket.on('task_updated', () => fetchAllData());
-    socket.on('sprint_updated', () => fetchAllData());
-    socket.on('bug_created', () => fetchAllData());
-    socket.on('bug_updated', () => fetchAllData());
-    socket.on('progress_logged', () => fetchAllData());
+    socket.on('task_created', refreshTasks);
+    socket.on('task_updated', refreshTasks);
+    socket.on('sprint_updated', refreshSprints);
+    socket.on('bug_created', refreshBugs);
+    socket.on('bug_updated', refreshBugs);
+    socket.on('progress_logged', refreshProgress);
 
     return () => socket.disconnect();
-  }, [token]);
+  }, [token, refreshTasks, refreshSprints, refreshBugs, refreshProgress]);
 
   const handleLogout = () => {
     localStorage.removeItem('jira_token');
@@ -224,7 +343,7 @@ export default function App() {
 
   const getHeaderTitle = () => {
     const p = location.pathname;
-    if (p.includes('/admin/dashboard')) return 'Command Dashboard Overview';
+    if (p.includes('/admin/dashboard')) return 'Overview';
     if (p.includes('/admin/employees')) return 'Employee Management';
     if (p.includes('/admin/projects')) return 'Projects Workspace';
     if (p.includes('/admin/tasks')) return 'Task Management Backlog';
@@ -290,6 +409,13 @@ export default function App() {
                       <>
                         <button
                           type="button"
+                          onClick={() => setShowCreateProjectModal(true)}
+                          className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer shadow-xs"
+                        >
+                          + Create Project
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setShowSprintModal(true)}
                           className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer shadow-xs"
                         >
@@ -335,7 +461,7 @@ export default function App() {
                             ? <Navigate to="/employee/dashboard" replace />
                             : (
                               <Routes>
-                                <Route path="/dashboard" element={<DashboardView data={dashboardData} />} />
+                                <Route path="/dashboard" element={<DashboardView data={dashboardData} projects={projects} sprints={sprints} onPlanSprint={() => setShowSprintModal(true)} onCreateTask={() => setShowTaskModal(true)} onCreateProject={() => setShowCreateProjectModal(true)} />} />
                                 <Route path="/employees" element={<EmployeeDirectoryView token={token} onAddEmployee={() => setShowUserModal(true)} refreshKey={employeeDirectoryVersion} />} />
                                 <Route path="/employees/:id" element={<EmployeeDetailView users={users} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/projects" element={<ProjectsView projects={projects} users={users} tasks={tasks} sprints={sprints} currentUser={currentUser} token={token} fetchAllData={fetchAllData} />} />
@@ -383,6 +509,7 @@ export default function App() {
 
               <Suspense fallback={null}>
                 {showTaskModal && <CreateTaskModal projects={projects} sprints={sprints} users={users} token={token} onClose={() => setShowTaskModal(false)} onCreated={fetchAllData} />}
+                {showCreateProjectModal && <CreateProjectModal users={users} token={token} onClose={() => setShowCreateProjectModal(false)} onCreated={fetchAllData} />}
                 {showUserModal && <CreateUserModal token={token} onClose={() => setShowUserModal(false)} onCreated={() => { fetchAllData(); setEmployeeDirectoryVersion(version => version + 1); }} />}
                 {showBugModal && <CreateBugModal projects={projects} tasks={tasks} users={users} token={token} onClose={() => setShowBugModal(false)} onCreated={fetchAllData} />}
                 {showSprintModal && <CreateSprintModal projects={projects} users={users} token={token} onClose={() => setShowSprintModal(false)} onCreated={fetchAllData} />}

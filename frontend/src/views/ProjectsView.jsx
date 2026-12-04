@@ -15,7 +15,7 @@ const statusStyle = {
   Planning: 'bg-purple-50 text-purple-700 border-purple-200'
 };
 
-export default function ProjectsView({ projects = [], users = [], currentUser, token, fetchAllData }) {
+export default function ProjectsView({ projects = [], users = [], tasks = [], currentUser, token, fetchAllData }) {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -194,6 +194,7 @@ export default function ProjectsView({ projects = [], users = [], currentUser, t
                   <th className="px-5 py-3">Key</th>
                   <th className="px-5 py-3">Project Name</th>
                   <th className="px-5 py-3">Project Lead</th>
+                  <th className="px-5 py-3">Progress</th>
                   <th className="px-5 py-3">Status</th>
                   <th className="px-5 py-3">Start Date</th>
                   <th className="px-5 py-3">End Date</th>
@@ -203,8 +204,11 @@ export default function ProjectsView({ projects = [], users = [], currentUser, t
               <tbody className="divide-y divide-slate-100">
                 {filteredProjects.map(project => {
                   const projStatus = project.status || 'Active';
+                  const projTasks = Array.isArray(tasks) ? tasks.filter(t => String(t.projectId?._id || t.projectId) === String(project._id)) : [];
+                  const doneCount = projTasks.filter(t => t.status === 'done').length;
+                  const ratio = projTasks.length ? Math.round((doneCount / projTasks.length) * 100) : 0;
                   return (
-                    <tr key={project._id} className="hover:bg-blue-50/40 transition-colors">
+                    <tr key={project._id} tabIndex={0} className="hover:bg-blue-50/50 focus-within:bg-blue-50/60 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-inset">
                       <td className="px-5 py-4">
                         <span className="font-mono text-xs font-bold text-[#2563EB] bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200 uppercase">
                           {project.key}
@@ -228,6 +232,17 @@ export default function ProjectsView({ projects = [], users = [], currentUser, t
                           <span className="text-sm font-medium text-[#0F172A]">
                             {project.lead?.name || 'Unassigned'}
                           </span>
+                        </div>
+                      </td>
+                      <td className="px-5 py-4 w-44">
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[11px] font-medium text-[#475569]">
+                            <span>{doneCount}/{projTasks.length} done</span>
+                            <span className="font-bold text-[#2563EB]">{ratio}%</span>
+                          </div>
+                          <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                            <div className="h-full bg-gradient-to-r from-[#2563EB] to-[#4F46E5] rounded-full" style={{ width: `${ratio}%` }} />
+                          </div>
                         </div>
                       </td>
                       <td className="px-5 py-4">

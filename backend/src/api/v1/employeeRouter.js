@@ -1,12 +1,12 @@
 const express = require('express');
 const router = express.Router();
-const bcrypt = require('bcryptjs');
 
 const User = require('../../../models/User');
 const Task = require('../../../models/Task');
 const { authenticateToken } = require('../../../middleware/auth');
 const { getPaginationAndFilters } = require('../../middleware/pagination');
-const { getEmployeeFormOptions, createUser, updateUser, updateEmployeeStatus, ensureEmployeeId } = require('../../../controllers/userController');
+const { getEmployeeFormOptions, createUser, updateUser, updateEmployeeStatus } = require('../../../controllers/userController');
+const EmployeeService = require('../../../services/EmployeeService');
 const upload = require('../../../middleware/upload');
 
 const requireAdmin = (req, res, next) => {
@@ -22,67 +22,8 @@ router.get('/form-options', authenticateToken, getEmployeeFormOptions);
 // GET /employees/directory - unpaginated employee directory & status summary
 router.get('/directory', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const search = String(req.query.search || '').trim();
-    const status = String(req.query.status || '').trim();
-    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@kaizensprint.io').toLowerCase().trim();
-
-    const allUsers = await User.find({})
-      .select('employeeId name email role designation mobileNumber workingHoursPerDay accountStatus status avatar createdAt updatedAt')
-      .sort({ name: 1 })
-      .lean();
-
-    // Exclude Primary System Admin and all Admin role accounts from Employee Directory & KPIs
-    const employeeUsers = allUsers.filter(u => {
-      const isSystemAdmin = (u.email || '').toLowerCase().trim() === adminEmail || String(u.role || '').toLowerCase() === 'admin';
-      return !isSystemAdmin;
-    });
-
-    for (const employee of employeeUsers) {
-      if (!employee.employeeId) await ensureEmployeeId(await User.findById(employee._id));
-    }
-
-    // Compute accurate KPI stats directly from actual MongoDB employee user documents
-    let activeCount = 0;
-    let inactiveCount = 0;
-
-    employeeUsers.forEach(emp => {
-      const st = String(emp.accountStatus || emp.status || 'Active').toLowerCase();
-      if (st.includes('inactive')) {
-        emp.accountStatus = 'Inactive';
-        emp.status = 'INACTIVE';
-        inactiveCount++;
-      } else {
-        emp.accountStatus = 'Active';
-        emp.status = 'ACTIVE';
-        activeCount++;
-      }
-    });
-
-    // Apply search and status filters for table display
-    let filteredEmployees = employeeUsers;
-    if (search) {
-      const searchLower = search.toLowerCase();
-      filteredEmployees = filteredEmployees.filter(emp =>
-        (emp.employeeId && emp.employeeId.toLowerCase().includes(searchLower)) ||
-        (emp.name && emp.name.toLowerCase().includes(searchLower)) ||
-        (emp.email && emp.email.toLowerCase().includes(searchLower))
-      );
-    }
-    if (status && status !== 'All') {
-      const statusLower = status.toLowerCase();
-      filteredEmployees = filteredEmployees.filter(emp =>
-        String(emp.accountStatus || emp.status).toLowerCase().includes(statusLower)
-      );
-    }
-
-    res.json({
-      employees: filteredEmployees,
-      summary: {
-        total: employeeUsers.length,
-        active: activeCount,
-        inactive: inactiveCount
-      }
-    });
+    const result = await EmployeeService.getEmployeeDirectory(req.query);
+    res.json(result);
   } catch (err) {
     console.error('Error in /employees/directory:', err);
     res.status(500).json({ error: err.message });
@@ -132,20 +73,8 @@ router.patch('/:id/status', authenticateToken, requireAdmin, updateEmployeeStatu
 // GET /employees/:id/workload
 router.get('/:id/workload', authenticateToken, async (req, res) => {
   try {
-    const user = await User.findById(req.params.id);
-    const tasks = await Task.find({ assigneeId: req.params.id, status: { $ne: 'done' } });
-    const allocatedHours = tasks.reduce((sum, t) => sum + (t.estimatedHours || (t.storyPoints || 3) * 6), 0);
-    const configuredCapacity = Number(user?.workloadCapacity);
-    const capacityHours = Number.isFinite(configuredCapacity) && configuredCapacity > 0 ? configuredCapacity : null;
-    const workloadPercentage = capacityHours === null ? null : Math.round((allocatedHours / capacityHours) * 100);
-
-    res.json({
-      employeeId: req.params.id,
-      allocatedHours,
-      capacityHours,
-      workloadPercentage,
-      activeTasksCount: tasks.length
-    });
+    const workload = await EmployeeService.getEmployeeWorkload(req.params.id);
+    res.json(workload);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

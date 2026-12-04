@@ -81,8 +81,8 @@ export default function ActivateAccountView() {
           </form>
         )}
 
-        <div className="mt-6 text-center text-xs text-slate-400">
-          Already activated? <Link to="/login" className="text-indigo-400 font-semibold hover:underline">Sign In</Link>
+        <div className="mt-6 text-center text-xs text-slate-600 font-medium">
+          Already activated? <Link to="/login" className="text-[#2563EB] font-bold hover:underline">Sign In</Link>
         </div>
       </div>
     </div>

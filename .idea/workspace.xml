@@ -4,7 +4,45 @@
     <option name="autoReloadType" value="NONE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="bdb2c6d5-4d8e-4db7-971c-7f057d89f551" name="Changes" comment="" />
+    <list default="true" id="bdb2c6d5-4d8e-4db7-971c-7f057d89f551" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/controllers/userController.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/controllers/userController.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/middleware/upload.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/middleware/upload.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/src/api/v1/employeeRouter.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/api/v1/employeeRouter.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/src/sockets/socketService.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/sockets/socketService.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/App.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/App.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/Login.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/Login.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/components/MetricCard.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/components/MetricCard.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/components/Sidebar.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/components/Sidebar.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/modals/CreateBugModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/CreateBugModal.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/modals/CreateProjectModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/CreateProjectModal.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/modals/CreateSprintModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/CreateSprintModal.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/modals/CreateTaskModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/CreateTaskModal.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/modals/CreateUserModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/CreateUserModal.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/modals/EditProjectModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/EditProjectModal.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/modals/EditSprintModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/EditSprintModal.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/modals/EditTaskModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/EditTaskModal.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/modals/EditUserModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/EditUserModal.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/modals/TaskDetailDrawer.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/TaskDetailDrawer.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/modals/TaskDetailModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/TaskDetailModal.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/AdministrationSettingsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/AdministrationSettingsView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/BugTrackerView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/BugTrackerView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/DashboardView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/DashboardView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/EmployeeDirectoryView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/EmployeeDirectoryView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/EmployeePortalView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/EmployeePortalView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/PersonalReportsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/PersonalReportsView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/ProjectsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/ProjectsView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/ReviewApprovalView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/ReviewApprovalView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/SprintReportView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/SprintReportView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/TaskBacklogView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/TaskBacklogView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/auth/ActivateAccountView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/auth/ActivateAccountView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/auth/ForgotPasswordView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/auth/ForgotPasswordView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/auth/ResetPasswordView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/auth/ResetPasswordView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeBugsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeBugsView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeProfileView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeProfileView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeStandupView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeStandupView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeTimeLogsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeTimeLogsView.jsx" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />

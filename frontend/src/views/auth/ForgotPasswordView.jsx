@@ -49,7 +49,7 @@ export default function ForgotPasswordView() {
             <Mail className="w-6 h-6" />
           </div>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Forgot Password</h1>
-          <p className="text-xs text-slate-600 font-medium">Enter your registered corporate email to receive a secure password reset link.</p>
+          <p className="text-xs text-slate-600 font-medium">Enter your registered email to receive a secure password reset link.</p>
         </div>
 
         {errorMessage && (
@@ -77,7 +77,7 @@ export default function ForgotPasswordView() {
                   placeholder="name@company.com"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
-                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl h-11 pl-11 pr-4 text-sm font-medium focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                  className="w-full bg-white text-slate-900 border border-slate-300 hover:border-slate-400 rounded-xl h-11 pl-11 pr-4 text-sm font-medium focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-slate-900/10 transition-all placeholder:text-slate-400"
                 />
               </div>
             </div>

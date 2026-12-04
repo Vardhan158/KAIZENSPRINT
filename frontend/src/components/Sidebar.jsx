@@ -64,40 +64,78 @@ export default function Sidebar({ currentUser, handleLogout }) {
       )}
 
       {/* Navigation Links (Independent Sidebar Scrolling) */}
-      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+      <nav className="flex-1 p-3 space-y-4 overflow-y-auto">
         {isEmployee ? (
           /* Employee Navigation */
-          <>
-            {!collapsed && <div className="px-3 py-1 text-[10px] font-bold uppercase text-slate-400 tracking-wider">Employee Workspace</div>}
-            <SidebarItem icon={<LayoutDashboard className="w-4 h-4" />} label="Dashboard" to="/employee/dashboard" active={pathname === '/employee/dashboard'} collapsed={collapsed} />
-            <SidebarItem icon={<Briefcase className="w-4 h-4" />} label="My Projects" to="/employee/projects" active={pathname.startsWith('/employee/projects')} collapsed={collapsed} />
-            <SidebarItem icon={<CheckSquare className="w-4 h-4" />} label="My Tasks" to="/employee/tasks" active={pathname.startsWith('/employee/tasks')} collapsed={collapsed} />
-            <SidebarItem icon={<Kanban className="w-4 h-4" />} label="Sprint Board" to="/employee/board" active={pathname === '/employee/board'} collapsed={collapsed} />
-            <SidebarItem icon={<Send className="w-4 h-4" />} label="Daily Standup" to="/employee/standups" active={pathname === '/employee/standups'} collapsed={collapsed} />
-            <SidebarItem icon={<Clock className="w-4 h-4" />} label="Time Logs" to="/employee/time-logs" active={pathname === '/employee/time-logs'} collapsed={collapsed} />
-            <SidebarItem icon={<Bug className="w-4 h-4" />} label="Bug Management" to="/employee/bugs" active={pathname === '/employee/bugs'} collapsed={collapsed} />
-            <SidebarItem icon={<CalendarIcon className="w-4 h-4" />} label="Calendar" to="/employee/calendar" active={pathname === '/employee/calendar'} collapsed={collapsed} />
-            <SidebarItem icon={<BarChart3 className="w-4 h-4" />} label="My Reports" to="/employee/reports" active={pathname === '/employee/reports'} collapsed={collapsed} />
-            <SidebarItem icon={<User className="w-4 h-4" />} label="My Profile" to="/employee/profile" active={pathname === '/employee/profile'} collapsed={collapsed} />
-          </>
+          <div className="space-y-4">
+            <div>
+              {!collapsed && <div className="px-3 pb-1.5 text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">Workspace</div>}
+              <div className="space-y-1">
+                <SidebarItem icon={<LayoutDashboard className="w-4 h-4" />} label="Dashboard" to="/employee/dashboard" active={pathname === '/employee/dashboard'} collapsed={collapsed} />
+                <SidebarItem icon={<Briefcase className="w-4 h-4" />} label="My Projects" to="/employee/projects" active={pathname.startsWith('/employee/projects')} collapsed={collapsed} />
+                <SidebarItem icon={<CheckSquare className="w-4 h-4" />} label="My Tasks" to="/employee/tasks" active={pathname.startsWith('/employee/tasks')} collapsed={collapsed} />
+                <SidebarItem icon={<Kanban className="w-4 h-4" />} label="Sprint Board" to="/employee/board" active={pathname === '/employee/board'} collapsed={collapsed} />
+              </div>
+            </div>
+
+            <div>
+              {!collapsed && <div className="px-3 pb-1.5 pt-1 text-[10px] font-extrabold uppercase text-slate-400 tracking-wider border-t border-slate-100">Tracking</div>}
+              <div className="space-y-1">
+                <SidebarItem icon={<Send className="w-4 h-4" />} label="Daily Standup" to="/employee/standups" active={pathname === '/employee/standups'} collapsed={collapsed} />
+                <SidebarItem icon={<Clock className="w-4 h-4" />} label="Time Logs" to="/employee/time-logs" active={pathname === '/employee/time-logs'} collapsed={collapsed} />
+                <SidebarItem icon={<Bug className="w-4 h-4" />} label="Bug Management" to="/employee/bugs" active={pathname === '/employee/bugs'} collapsed={collapsed} />
+              </div>
+            </div>
+
+            <div>
+              {!collapsed && <div className="px-3 pb-1.5 pt-1 text-[10px] font-extrabold uppercase text-slate-400 tracking-wider border-t border-slate-100">Personal</div>}
+              <div className="space-y-1">
+                <SidebarItem icon={<CalendarIcon className="w-4 h-4" />} label="Calendar" to="/employee/calendar" active={pathname === '/employee/calendar'} collapsed={collapsed} />
+                <SidebarItem icon={<BarChart3 className="w-4 h-4" />} label="My Reports" to="/employee/reports" active={pathname === '/employee/reports'} collapsed={collapsed} />
+                <SidebarItem icon={<User className="w-4 h-4" />} label="My Profile" to="/employee/profile" active={pathname === '/employee/profile'} collapsed={collapsed} />
+              </div>
+            </div>
+          </div>
         ) : (
           /* Admin Navigation */
-          <>
-            {!collapsed && <div className="px-3 py-1 text-[10px] font-bold uppercase text-slate-400 tracking-wider">Admin Control</div>}
-            <SidebarItem icon={<LayoutDashboard className="w-4 h-4" />} label="Overview" to="/admin/dashboard" active={pathname === '/admin/dashboard'} collapsed={collapsed} />
-            <SidebarItem icon={<Users className="w-4 h-4" />} label="Employees" to="/admin/employees" active={pathname.startsWith('/admin/employees')} collapsed={collapsed} />
-            <SidebarItem icon={<Briefcase className="w-4 h-4" />} label="Projects" to="/admin/projects" active={pathname.startsWith('/admin/projects')} collapsed={collapsed} />
-            <SidebarItem icon={<CheckSquare className="w-4 h-4" />} label="Task Management" to="/admin/tasks" active={pathname.startsWith('/admin/tasks')} collapsed={collapsed} />
-            <SidebarItem icon={<Users className="w-4 h-4" />} label="Workload" to="/admin/workload" active={pathname === '/admin/workload'} collapsed={collapsed} />
-            <SidebarItem icon={<Clock className="w-4 h-4" />} label="Daily Standups" to="/admin/standups" active={pathname === '/admin/standups'} collapsed={collapsed} />
-            <SidebarItem icon={<Bug className="w-4 h-4" />} label="Bug Management" to="/admin/bugs" active={pathname === '/admin/bugs'} collapsed={collapsed} />
-            <SidebarItem icon={<CalendarIcon className="w-4 h-4" />} label="Calendar" to="/admin/calendar" active={pathname === '/admin/calendar'} collapsed={collapsed} />
-            <SidebarItem icon={<CalendarIcon className="w-4 h-4" />} label="Timeline" to="/admin/timeline" active={pathname === '/admin/timeline'} collapsed={collapsed} />
-            <SidebarItem icon={<ShieldCheck className="w-4 h-4" />} label="Approvals" to="/admin/approvals" active={pathname === '/admin/approvals'} collapsed={collapsed} />
-            <SidebarItem icon={<FileText className="w-4 h-4" />} label="Reports" to="/admin/reports" active={pathname === '/admin/reports'} collapsed={collapsed} />
-            <SidebarItem icon={<Sliders className="w-4 h-4" />} label="Settings" to="/admin/settings" active={pathname === '/admin/settings'} collapsed={collapsed} />
-            <SidebarItem icon={<Activity className="w-4 h-4" />} label="Audit Logs" to="/admin/audit-logs" active={pathname === '/admin/audit-logs'} collapsed={collapsed} />
-          </>
+          <div className="space-y-4">
+            <div>
+              {!collapsed && <div className="px-3 pb-1.5 text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">Core</div>}
+              <div className="space-y-1">
+                <SidebarItem icon={<LayoutDashboard className="w-4 h-4" />} label="Overview" to="/admin/dashboard" active={pathname === '/admin/dashboard'} collapsed={collapsed} />
+                <SidebarItem icon={<Users className="w-4 h-4" />} label="Employees" to="/admin/employees" active={pathname.startsWith('/admin/employees')} collapsed={collapsed} />
+                <SidebarItem icon={<Briefcase className="w-4 h-4" />} label="Projects" to="/admin/projects" active={pathname.startsWith('/admin/projects')} collapsed={collapsed} />
+              </div>
+            </div>
+
+            <div>
+              {!collapsed && <div className="px-3 pb-1.5 pt-1 text-[10px] font-extrabold uppercase text-slate-400 tracking-wider border-t border-slate-100">Execution</div>}
+              <div className="space-y-1">
+                <SidebarItem icon={<CheckSquare className="w-4 h-4" />} label="Task Management" to="/admin/tasks" active={pathname.startsWith('/admin/tasks')} collapsed={collapsed} />
+                <SidebarItem icon={<Users className="w-4 h-4" />} label="Workload" to="/admin/workload" active={pathname === '/admin/workload'} collapsed={collapsed} />
+                <SidebarItem icon={<Clock className="w-4 h-4" />} label="Daily Standups" to="/admin/standups" active={pathname === '/admin/standups'} collapsed={collapsed} />
+                <SidebarItem icon={<Bug className="w-4 h-4" />} label="Bug Management" to="/admin/bugs" active={pathname === '/admin/bugs'} collapsed={collapsed} />
+              </div>
+            </div>
+
+            <div>
+              {!collapsed && <div className="px-3 pb-1.5 pt-1 text-[10px] font-extrabold uppercase text-slate-400 tracking-wider border-t border-slate-100">Governance</div>}
+              <div className="space-y-1">
+                <SidebarItem icon={<CalendarIcon className="w-4 h-4" />} label="Calendar" to="/admin/calendar" active={pathname === '/admin/calendar'} collapsed={collapsed} />
+                <SidebarItem icon={<CalendarIcon className="w-4 h-4" />} label="Timeline" to="/admin/timeline" active={pathname === '/admin/timeline'} collapsed={collapsed} />
+                <SidebarItem icon={<ShieldCheck className="w-4 h-4" />} label="Approvals" to="/admin/approvals" active={pathname === '/admin/approvals'} collapsed={collapsed} />
+                <SidebarItem icon={<FileText className="w-4 h-4" />} label="Reports" to="/admin/reports" active={pathname === '/admin/reports'} collapsed={collapsed} />
+              </div>
+            </div>
+
+            <div>
+              {!collapsed && <div className="px-3 pb-1.5 pt-1 text-[10px] font-extrabold uppercase text-slate-400 tracking-wider border-t border-slate-100">System</div>}
+              <div className="space-y-1">
+                <SidebarItem icon={<Sliders className="w-4 h-4" />} label="Settings" to="/admin/settings" active={pathname === '/admin/settings'} collapsed={collapsed} />
+                <SidebarItem icon={<Activity className="w-4 h-4" />} label="Audit Logs" to="/admin/audit-logs" active={pathname === '/admin/audit-logs'} collapsed={collapsed} />
+              </div>
+            </div>
+          </div>
         )}
       </nav>
 

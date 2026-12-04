@@ -42,7 +42,7 @@ export default function SprintReportView({ tasks, bugs, sprints }) {
             <span className="text-xs font-semibold text-slate-400 uppercase">Sprint Velocity</span>
             <TrendingUp className="w-5 h-5 text-indigo-400" />
           </div>
-          <div className="text-3xl font-bold text-slate-100">{completedStoryPoints} pts</div>
+          <div className="text-2xl sm:text-3xl font-extrabold text-slate-100 tracking-tight">{completedStoryPoints} pts</div>
           <p className="text-xs text-indigo-300 mt-1">Out of {totalStoryPoints} committed</p>
         </div>
 
@@ -51,7 +51,7 @@ export default function SprintReportView({ tasks, bugs, sprints }) {
             <span className="text-xs font-semibold text-slate-400 uppercase">Completion Rate</span>
             <CheckCircle className="w-5 h-5 text-emerald-400" />
           </div>
-          <div className="text-3xl font-bold text-slate-100">{completionRate}%</div>
+          <div className="text-2xl sm:text-3xl font-extrabold text-slate-100 tracking-tight">{completionRate}%</div>
           <p className="text-xs text-emerald-300 mt-1">{completedTasks.length} of {tasks.length} tasks completed</p>
         </div>
 
@@ -60,7 +60,7 @@ export default function SprintReportView({ tasks, bugs, sprints }) {
             <span className="text-xs font-semibold text-slate-400 uppercase">Bugs Resolved</span>
             <AlertCircle className="w-5 h-5 text-amber-400" />
           </div>
-          <div className="text-3xl font-bold text-slate-100">{bugs.filter(b => b.status === 'resolved' || b.status === 'closed').length} / {bugs.length}</div>
+          <div className="text-2xl sm:text-3xl font-extrabold text-slate-100 tracking-tight">{bugs.filter(b => b.status === 'resolved' || b.status === 'closed').length} / {bugs.length}</div>
           <p className="text-xs text-amber-300 mt-1">QA Verification Pass</p>
         </div>
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Sparkles, AlertCircle, ArrowRight, Lock, Mail, Eye, EyeOff, CheckCircle2, Kanban, Circle, ShieldCheck } from 'lucide-react';
+import { Sparkles, AlertCircle, ArrowRight, Lock, Mail, Eye, EyeOff, CheckCircle2, Kanban, Circle, ShieldCheck, Loader2 } from 'lucide-react';
 import toast from './utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
@@ -147,19 +147,16 @@ export default function Login({ setToken, setCurrentUser }) {
             </div>
             <span className="text-xl font-extrabold tracking-tight text-white">KAIZENSPRINT</span>
           </div>
-          <span className="text-[11px] font-semibold bg-white/10 text-blue-200 px-3 py-1 rounded-full border border-white/15 backdrop-blur-md">
-            Enterprise OS v2.5
-          </span>
         </div>
 
         {/* Center Content & Sprint Board Illustration */}
         <div className="relative z-10 my-auto py-8 space-y-6 max-w-xl">
           <div className="space-y-3">
             <h2 className="text-3xl xl:text-4xl font-extrabold text-white leading-tight tracking-tight">
-              Deliver High-Impact Software Sprints Faster with KaizenSprint.
+              Deliver High-Impact Sprints at Scale.
             </h2>
             <p className="text-sm text-blue-100/80 leading-relaxed font-normal">
-              The enterprise-grade agile operating system with real-time sprint boards, workload capacity heatmaps, and automated approval workflows.
+              The enterprise-grade agile operating system with real-time sprint boards, workload capacity heatmaps, and streamlined review & approval workflows.
             </p>
           </div>
 
@@ -183,15 +180,15 @@ export default function Login({ setToken, setCurrentUser }) {
                 { title: 'In progress', tone: 'text-indigo-200', icon: Kanban, tasks: ['Build the workflow', 'Review changes'] },
                 { title: 'Ready', tone: 'text-emerald-200', icon: CheckCircle2, tasks: ['Release with clarity', 'Share the outcome'] },
               ].map(({ title, tone, icon: StatusIcon, tasks }) => (
-                <div key={title} className="bg-[#172554]/35 border border-white/10 p-3 rounded-xl space-y-2.5 min-w-0">
+                <div key={title} className="bg-[#172554]/35 border border-white/10 p-3 rounded-xl space-y-2.5 min-w-0 transition-all duration-300 hover:bg-[#172554]/50 hover:border-white/20">
                   <div className={`flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider ${tone}`}>
                     <StatusIcon className="w-3 h-3 shrink-0" />
                     <span className="truncate">{title}</span>
                   </div>
                   {tasks.map((task, index) => (
-                    <div key={task} className="bg-white/10 p-2.5 rounded-lg border border-white/10 space-y-1.5">
+                    <div key={task} className="bg-white/10 p-2.5 rounded-lg border border-white/10 space-y-1.5 transition-all duration-300 hover:bg-white/20 hover:-translate-y-1 hover:border-white/25 hover:shadow-lg cursor-pointer group">
                       <div className={`h-1.5 rounded-full ${index === 0 ? 'w-2/3 bg-blue-300/60' : 'w-1/2 bg-indigo-300/45'}`} />
-                      <p className="text-[10px] leading-4 font-medium text-white/90">{task}</p>
+                      <p className="text-[10px] leading-4 font-medium text-white/90 group-hover:text-white">{task}</p>
                     </div>
                   ))}
                 </div>
@@ -201,7 +198,7 @@ export default function Login({ setToken, setCurrentUser }) {
         </div>
 
         {/* Footer info */}
-        <div className="relative z-10 text-xs text-blue-200/70 font-medium flex justify-between items-center">
+        <div className="relative z-10 text-xs text-blue-100 font-semibold flex justify-between items-center">
           <span>KaizenSprint workspace</span>
           <span className="flex items-center space-x-1">
             <ShieldCheck className="w-4 h-4 text-blue-300" />
@@ -212,14 +209,14 @@ export default function Login({ setToken, setCurrentUser }) {
 
       {/* RIGHT SECTION: CLEAN ENTERPRISE LOGIN FORM */}
       <div className="w-full lg:w-1/2 xl:w-5/12 flex items-center justify-center p-6 sm:p-12 bg-slate-50/60 min-h-screen">
-        <div className="w-full max-w-md bg-white p-10 rounded-2xl border border-slate-200 shadow-xl space-y-6 relative">
+        <div className="w-full max-w-md bg-white p-10 rounded-2xl border border-slate-200/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-6 relative">
           {/* Form Header */}
           <div className="space-y-1.5 text-center lg:text-left">
             <h1 className="text-2xl font-extrabold text-[#172554] tracking-tight">
               Sign In to Workspace
             </h1>
             <p className="text-xs text-slate-500 font-medium">
-              Enter your corporate email and password to access KaizenSprint.
+              Enter your email and password to access KaizenSprint.
             </p>
           </div>
 
@@ -236,7 +233,7 @@ export default function Login({ setToken, setCurrentUser }) {
             {/* Email Field */}
             <div className="space-y-1.5">
               <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                Corporate Email Address
+                Email Address
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
@@ -246,7 +243,7 @@ export default function Login({ setToken, setCurrentUser }) {
                   placeholder="name@company.com"
                   value={loginEmail}
                   onChange={e => setLoginEmail(e.target.value)}
-                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl h-11 pl-11 pr-4 text-sm font-medium focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 transition-all placeholder:text-slate-400"
+                  className="w-full bg-white text-slate-900 border border-slate-300 hover:border-slate-400 rounded-xl h-11 pl-11 pr-4 text-sm font-medium focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-slate-900/10 transition-all placeholder:text-slate-400"
                 />
               </div>
             </div>
@@ -289,10 +286,19 @@ export default function Login({ setToken, setCurrentUser }) {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full bg-[#2563EB] hover:bg-[#1d4ed8] text-white font-semibold text-sm h-11 rounded-xl shadow-md shadow-[#2563EB]/25 flex items-center justify-center space-x-2 transition-all cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
+              className="w-full bg-[#2563EB] hover:bg-[#1d4ed8] text-white font-semibold text-sm h-11 rounded-xl shadow-md shadow-[#2563EB]/25 hover:shadow-lg hover:shadow-[#2563EB]/40 active:scale-[0.99] flex items-center justify-center space-x-2 transition-all cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed disabled:hover:bg-[#2563EB] disabled:hover:shadow-md disabled:active:scale-100"
             >
-              <span>{submitting ? 'Signing in...' : 'Sign In to Workspace'}</span>
-              {!submitting && <ArrowRight className="w-4 h-4" />}
+              {submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  <span>Signing in...</span>
+                </>
+              ) : (
+                <>
+                  <span>Sign In to Workspace</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </button>
           </form>
 
@@ -308,28 +314,37 @@ export default function Login({ setToken, setCurrentUser }) {
             type="button"
             onClick={handleGoogleSignIn}
             disabled={submitting}
-            className="w-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-semibold text-sm h-11 rounded-xl shadow-sm flex items-center justify-center space-x-3 transition-all cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
+            className="w-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-semibold text-sm h-11 rounded-xl shadow-sm hover:shadow-md active:scale-[0.99] flex items-center justify-center space-x-3 transition-all cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed disabled:hover:bg-white disabled:active:scale-100"
           >
-            <svg className="w-4 h-4" viewBox="0 0 24 24">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-            </svg>
-            <span>Continue with Google</span>
+            {submitting ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin text-slate-500 shrink-0" />
+                <span>Connecting...</span>
+              </>
+            ) : (
+              <>
+                <svg className="w-4 h-4" viewBox="0 0 24 24">
+                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                </svg>
+                <span>Continue with Google</span>
+              </>
+            )}
           </button>
 
           {/* Account Activation Footer Link */}
-          <div className="pt-2 border-t border-slate-100 text-center">
-            <p className="text-xs text-slate-500">
-              Have an admin invitation code?{' '}
-              <Link
-                to="/activate-account"
-                className="text-[#2563EB] hover:underline font-semibold"
-              >
-                Activate Employee Account
-              </Link>
+          <div className="pt-5 mt-4 border-t border-slate-100 text-center space-y-1">
+            <p className="text-xs text-slate-700 font-semibold">
+              Have an admin invitation code?
             </p>
+            <Link
+              to="/activate-account"
+              className="inline-block text-xs font-bold text-[#2563EB] hover:text-[#1d4ed8] hover:underline transition-colors"
+            >
+              Activate Employee Account →
+            </Link>
           </div>
         </div>
       </div>

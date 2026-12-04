@@ -1,8 +1,8 @@
 const jwt = require('jsonwebtoken');
 const { JWT_SECRET } = require('../../middleware/auth');
-const User = require('../../../models/User');
-const Project = require('../../../models/Project');
-const Sprint = require('../../../models/Sprint');
+const User = require('../../models/User');
+const Project = require('../../models/Project');
+const Sprint = require('../../models/Sprint');
 const Logger = require('../../utils/logger');
 
 class SocketService {

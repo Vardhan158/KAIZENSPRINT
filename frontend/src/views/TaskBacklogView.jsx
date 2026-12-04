@@ -124,7 +124,7 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
                   const sprintObj = t.sprintId;
                   const sprintName = sprintObj?.name || safeSprints.find(s => String(s._id) === String(sprintObj))?.name || 'No Sprint';
                   return (
-                    <tr key={t._id} className="hover:bg-blue-50/40 transition-colors">
+                    <tr key={t._id} tabIndex={0} className="hover:bg-blue-50/50 focus-within:bg-blue-50/60 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-inset">
                       <td className="px-6 py-4">
                         <Link to={`/admin/tasks/${t._id}`} className="group block">
                           <span className="text-[10px] text-[#2563EB] font-mono block font-bold mb-0.5 group-hover:underline">{t.taskId || t.epicName || 'TASK'}</span>

@@ -118,7 +118,7 @@ export default function ResetPasswordView() {
                   placeholder="Paste token if not loaded from link"
                   value={resetToken}
                   onChange={e => setResetToken(e.target.value)}
-                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl h-11 px-4 text-sm font-medium focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                  className="w-full bg-white text-slate-900 border border-slate-300 hover:border-slate-400 rounded-xl h-11 px-4 text-sm font-medium focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-slate-900/10 transition-all placeholder:text-slate-400"
                 />
               </div>
             )}
@@ -133,7 +133,7 @@ export default function ResetPasswordView() {
                   placeholder="••••••••"
                   value={newPassword}
                   onChange={e => setNewPassword(e.target.value)}
-                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl h-11 pl-11 pr-12 text-sm font-medium focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                  className="w-full bg-white text-slate-900 border border-slate-300 hover:border-slate-400 rounded-xl h-11 pl-11 pr-12 text-sm font-medium focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-slate-900/10 transition-all placeholder:text-slate-400"
                 />
                 <button
                   type="button"
@@ -156,7 +156,7 @@ export default function ResetPasswordView() {
                   placeholder="••••••••"
                   value={confirmPassword}
                   onChange={e => setConfirmPassword(e.target.value)}
-                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl h-11 pl-11 pr-12 text-sm font-medium focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                  className="w-full bg-white text-slate-900 border border-slate-300 hover:border-slate-400 rounded-xl h-11 pl-11 pr-12 text-sm font-medium focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-slate-900/10 transition-all placeholder:text-slate-400"
                 />
                 <button
                   type="button"
