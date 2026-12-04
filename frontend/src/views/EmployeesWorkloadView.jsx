@@ -35,8 +35,8 @@ function WorkloadMetricCard({ label, value, icon: Icon, iconClass, statusFilterV
       onClick={() => setStatusFilter(statusFilterValue)}
       role="button"
       tabIndex={0}
-      className={`p-5 rounded-2xl border bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300 cursor-pointer group relative overflow-hidden ${
-        isActive ? 'border-[#2563EB] ring-2 ring-blue-100 bg-blue-50/20 shadow-md' : 'border-slate-200 hover:border-blue-300'
+      className={`p-5 rounded-2xl border bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300 cursor-pointer group relative overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 ${
+        isActive ? 'border-[#2563EB] bg-blue-50/40 shadow-xs' : 'border-slate-200 hover:border-blue-300'
       }`}
     >
       <div className="flex items-center justify-between">
@@ -48,9 +48,6 @@ function WorkloadMetricCard({ label, value, icon: Icon, iconClass, statusFilterV
           <Icon className="w-5 h-5" />
         </div>
       </div>
-      {isActive && (
-        <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#2563EB] transition-all duration-300" />
-      )}
     </div>
   );
 }
@@ -326,7 +323,7 @@ export default function EmployeesWorkloadView({ users = [], workloadData = [], t
                       {emp.employeeId || 'Not assigned'}
                     </span>
                     <h3 className="font-bold text-sm text-[#0F172A] mt-0.5">{emp.name}</h3>
-                    <p className="text-[11px] text-[#475569]">{emp.designation || 'Software Engineer'}</p>
+                    {emp.designation && <p className="text-[11px] text-[#475569]">{emp.designation}</p>}
                   </div>
                 </div>
 

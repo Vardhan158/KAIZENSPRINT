@@ -184,9 +184,6 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
           <h2 className="text-2xl font-extrabold tracking-tight text-[#0F172A]">Employee Directory</h2>
           <p className="mt-1 text-sm text-[#475569]">Manage employee accounts, roles and access permissions.</p>
         </div>
-        <button type="button" onClick={onAddEmployee} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-indigo-700 active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-blue-100 cursor-pointer">
-          <UserPlus className="h-4 w-4" /> Add Employee
-        </button>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -370,7 +367,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
                           )}
                           <div>
                             <div className="text-sm font-bold text-[#0F172A] group-hover:text-[#2563EB] transition-colors">{employee.name || 'Unnamed employee'}</div>
-                            <div className="text-[11px] text-slate-400 font-medium">{employee.designation || 'Software Engineer'}</div>
+                            {employee.designation && <div className="text-[11px] text-slate-400 font-medium">{employee.designation}</div>}
                           </div>
                         </div>
                       </td>
@@ -498,8 +495,8 @@ function MetricCardItem({ label, value, icon: Icon, iconClass, filterValue, stat
       onClick={() => setStatus(filterValue)}
       role="button"
       tabIndex={0}
-      className={`rounded-2xl border bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-400 cursor-pointer group relative overflow-hidden ${
-        isActive ? 'border-[#2563EB] ring-2 ring-blue-100 bg-blue-50/20 shadow-md' : 'border-slate-200 hover:border-blue-300'
+      className={`rounded-2xl border bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300 cursor-pointer group relative overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 ${
+        isActive ? 'border-[#2563EB] bg-blue-50/40 shadow-xs' : 'border-slate-200 hover:border-blue-300'
       }`}
     >
       <div className="flex items-center justify-between">
@@ -513,9 +510,6 @@ function MetricCardItem({ label, value, icon: Icon, iconClass, filterValue, stat
           <Icon className="h-5 w-5" />
         </span>
       </div>
-      {isActive && (
-        <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#2563EB] transition-all duration-300" />
-      )}
     </article>
   );
 }

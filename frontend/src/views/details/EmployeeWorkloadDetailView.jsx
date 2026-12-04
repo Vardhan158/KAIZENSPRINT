@@ -147,7 +147,7 @@ export default function EmployeeWorkloadDetailView({ token }) {
               </span>
             </div>
             <h2 className="text-2xl font-extrabold text-[#0F172A] mt-1">{employee.name}</h2>
-            <p className="text-xs text-[#475569]">{employee.designation || 'Software Engineer'}</p>
+            {employee.designation && <p className="text-xs text-[#475569]">{employee.designation}</p>}
           </div>
         </div>
 
