@@ -37,7 +37,13 @@ app.use(requestIdMiddleware);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(mongoSanitize());
 
-app.use(cors());
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  credentials: true
+}));
+app.options('*', cors());
 app.use(express.json());
 
 // Auth Endpoint Rate Limiting
