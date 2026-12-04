@@ -53,4 +53,42 @@ async function sendEmployeeInvitation({ email, name, token, employeeId }) {
   }
 }
 
-module.exports = { sendEmployeeInvitation };
+async function sendPasswordResetEmail({ email, name, token }) {
+  const host = process.env.SMTP_HOST || 'smtp-relay.brevo.com';
+  const port = Number(process.env.SMTP_PORT || 587);
+  const user = process.env.BREVO_USER || process.env.SMTP_USER;
+  const pass = process.env.BREVO_PASS || process.env.SMTP_PASS;
+  const senderName = process.env.EMAIL_FROM_NAME || 'KaizenSprint Admin';
+  const senderEmail = process.env.BREVO_FROM_EMAIL || 'harshavardhandevang@gmail.com';
+  const fromHeader = process.env.SMTP_FROM || `"${senderName}" <${senderEmail}>`;
+
+  const frontendUrl = String(process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
+  const resetUrl = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
+  const subject = 'Password Reset Request — KaizenSprint';
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; padding: 24px; background-color: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0;">
+      <h2 style="color: #2563EB; margin-top: 0;">Password Reset Request</h2>
+      <p style="font-size: 14px; color: #1e293b;">Hello <strong>${name}</strong>,</p>
+      <p style="font-size: 14px; color: #475569;">We received a request to reset your password. Click the button below to set a new password:</p>
+      <p style="margin: 24px 0;">
+        <a href="${resetUrl}" style="background-color: #2563EB; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-block;">Reset Password</a>
+      </p>
+      <p style="font-size: 12px; color: #94a3b8; margin-top: 24px;">This password reset link expires in 1 hour and can only be used once.</p>
+    </div>
+  `;
+
+  if (!user || !pass) {
+    console.warn('[Brevo SMTP Warning] SMTP credentials not configured.');
+    return { delivered: false, resetUrl, error: 'SMTP credentials not configured' };
+  }
+
+  try {
+    const transporter = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
+    const info = await transporter.sendMail({ from: fromHeader, to: email, subject, html: htmlBody });
+    return { delivered: true, messageId: info.messageId, resetUrl };
+  } catch (err) {
+    return { delivered: false, resetUrl, error: err.message };
+  }
+}
+
+module.exports = { sendEmployeeInvitation, sendPasswordResetEmail };
