@@ -212,7 +212,9 @@ export default function EmployeeDetailView({ token, fetchAllData }) {
         </article>
         <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300">
           <p className="text-xs font-medium text-[#475569] uppercase">Workload Utilization</p>
-          <p className="mt-2 text-2xl font-extrabold text-indigo-600">{workload?.workloadPercentage || 0}%</p>
+          <p className="mt-2 text-2xl font-extrabold text-indigo-600">
+            {workload?.workloadPercentage !== null && workload?.workloadPercentage !== undefined ? `${workload.workloadPercentage}%` : 'Not Calculated'}
+          </p>
         </article>
       </div>
 
@@ -249,7 +251,11 @@ export default function EmployeeDetailView({ token, fetchAllData }) {
               <Clock className="w-4 h-4 text-emerald-600 shrink-0" />
               <div className="min-w-0">
                 <span className="block text-[10px] uppercase font-bold text-slate-400">Working Hours / Capacity</span>
-                <span className="font-semibold text-[#0F172A]">{employee.workingHoursPerDay || 8} hrs/day ({workload?.capacityHours || 40} hrs/week)</span>
+                <span className="font-semibold text-[#0F172A]">
+                  {workload?.workingHoursPerDay && workload?.capacityHours
+                    ? `${workload.workingHoursPerDay} hrs/day (${workload.capacityHours} hrs/week)`
+                    : 'Not Calculated'}
+                </span>
               </div>
             </div>
           </div>

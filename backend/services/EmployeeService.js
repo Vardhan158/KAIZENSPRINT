@@ -149,16 +149,29 @@ class EmployeeService {
 
   static async getEmployeeWorkload(employeeId) {
     const user = await User.findById(employeeId);
+    const settings = await Setting.findOne().lean();
+    const standardHoursPerDay = Number(settings?.workingDays?.standardHoursPerDay);
     const tasks = await Task.find({ assigneeId: employeeId, status: { $ne: 'done' } });
     const allocatedHours = tasks.reduce((sum, t) => sum + (t.estimatedHours || (t.storyPoints || 3) * 6), 0);
+
     const configuredCapacity = Number(user?.workloadCapacity);
-    const capacityHours = Number.isFinite(configuredCapacity) && configuredCapacity > 0 ? configuredCapacity : null;
-    const workloadPercentage = capacityHours === null ? null : Math.round((allocatedHours / capacityHours) * 100);
+    const userHoursPerDay = Number(user?.workingHoursPerDay);
+
+    const hoursPerDay = Number.isFinite(userHoursPerDay) && userHoursPerDay > 0
+      ? userHoursPerDay
+      : (Number.isFinite(standardHoursPerDay) && standardHoursPerDay > 0 ? standardHoursPerDay : null);
+
+    const capacityHours = Number.isFinite(configuredCapacity) && configuredCapacity > 0
+      ? configuredCapacity
+      : (hoursPerDay !== null ? hoursPerDay * 5 : null);
+
+    const workloadPercentage = (capacityHours === null || capacityHours <= 0) ? null : Math.round((allocatedHours / capacityHours) * 100);
 
     return {
       employeeId,
       allocatedHours,
       capacityHours,
+      workingHoursPerDay: hoursPerDay,
       workloadPercentage,
       activeTasksCount: tasks.length
     };
