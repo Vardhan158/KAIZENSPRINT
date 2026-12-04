@@ -3,11 +3,9 @@ const nodemailer = require('nodemailer');
 async function sendEmployeeInvitation({ email, name, token, employeeId }) {
   const host = process.env.SMTP_HOST || 'smtp-relay.brevo.com';
   const port = Number(process.env.SMTP_PORT || 587);
-  const user = process.env.BREVO_USER || process.env.SMTP_USER;
-  const pass = process.env.BREVO_PASS || process.env.SMTP_PASS;
-  const senderName = process.env.BREVO_SENDER_NAME || process.env.EMAIL_FROM_NAME || 'Kaizen Sprint';
-  const senderEmail = process.env.BREVO_SENDER_EMAIL || process.env.BREVO_FROM_EMAIL || 'harshavardhandevang@gmail.com';
-  const fromHeader = process.env.SMTP_FROM || `"${senderName}" <${senderEmail}>`;
+  const user = process.env.SMTP_USER || process.env.BREVO_USER;
+  const pass = process.env.SMTP_PASS || process.env.BREVO_PASS;
+  const fromHeader = process.env.SMTP_FROM || '"Kaizen Sprint" <harshavardhandevang@gmail.com>';
 
   const frontendUrl = String(process.env.FRONTEND_URL || 'https://kaizensprint.onrender.com').replace(/\/$/, '');
   const activationUrl = `${frontendUrl}/activate-account?token=${encodeURIComponent(token)}`;
@@ -26,7 +24,7 @@ async function sendEmployeeInvitation({ email, name, token, employeeId }) {
   `;
 
   if (!user || !pass) {
-    console.warn('[Brevo SMTP Warning] BREVO_USER or BREVO_PASS not set.');
+    console.warn('[Brevo SMTP Warning] SMTP credentials not set.');
     return { delivered: false, messageId: null, activationUrl, error: 'SMTP credentials not configured in .env' };
   }
 
@@ -56,11 +54,9 @@ async function sendEmployeeInvitation({ email, name, token, employeeId }) {
 async function sendPasswordResetEmail({ email, name, token }) {
   const host = process.env.SMTP_HOST || 'smtp-relay.brevo.com';
   const port = Number(process.env.SMTP_PORT || 587);
-  const user = process.env.BREVO_USER || process.env.SMTP_USER;
-  const pass = process.env.BREVO_PASS || process.env.SMTP_PASS;
-  const senderName = process.env.BREVO_SENDER_NAME || process.env.EMAIL_FROM_NAME || 'Kaizen Sprint';
-  const senderEmail = process.env.BREVO_SENDER_EMAIL || process.env.BREVO_FROM_EMAIL || 'harshavardhandevang@gmail.com';
-  const fromHeader = process.env.SMTP_FROM || `"${senderName}" <${senderEmail}>`;
+  const user = process.env.SMTP_USER || process.env.BREVO_USER;
+  const pass = process.env.SMTP_PASS || process.env.BREVO_PASS;
+  const fromHeader = process.env.SMTP_FROM || '"Kaizen Sprint" <harshavardhandevang@gmail.com>';
 
   const frontendUrl = String(process.env.FRONTEND_URL || 'https://kaizensprint.onrender.com').replace(/\/$/, '');
   const resetUrl = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
