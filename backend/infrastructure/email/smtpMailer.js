@@ -33,7 +33,10 @@ async function sendEmployeeInvitation({ email, name, token, employeeId }) {
       host,
       port,
       secure: port === 465,
-      auth: { user, pass }
+      auth: { user, pass },
+      connectionTimeout: 5000,
+      greetingTimeout: 5000,
+      socketTimeout: 5000
     });
 
     const info = await transporter.sendMail({
@@ -79,7 +82,15 @@ async function sendPasswordResetEmail({ email, name, token }) {
   }
 
   try {
-    const transporter = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
+    const transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: { user, pass },
+      connectionTimeout: 5000,
+      greetingTimeout: 5000,
+      socketTimeout: 5000
+    });
     const info = await transporter.sendMail({ from: fromHeader, to: email, subject, html: htmlBody });
     return { delivered: true, messageId: info.messageId, resetUrl };
   } catch (err) {

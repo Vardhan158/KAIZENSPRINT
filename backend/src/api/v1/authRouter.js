@@ -259,7 +259,7 @@ router.post('/refresh', async (req, res) => {
   }
 });
 
-// POST /auth/forgot-password (Secure, single-use, expiring reset token & email delivery with hashed storage)
+// POST /auth/forgot-password (Secure, single-use, expiring reset token & instant non-blocking email dispatch)
 router.post('/forgot-password', async (req, res) => {
   try {
     const { email } = req.body;
@@ -270,37 +270,37 @@ router.post('/forgot-password', async (req, res) => {
     const normalizedEmail = String(email).toLowerCase().trim();
     const user = await User.findOne({ email: normalizedEmail });
 
-    // Always respond with identical success message to prevent user enumeration
-    if (!user) {
-      return res.json({ message: 'If your email is registered, a password reset link has been dispatched.' });
+    // Always respond immediately with success message to prevent user enumeration
+    res.json({ message: 'If your email is registered, a password reset link has been dispatched.' });
+
+    if (user) {
+      // Remove any existing password reset tokens for this user
+      await AccountToken.deleteMany({ userId: user._id, type: 'PASSWORD_RESET' });
+
+      const resetToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = hashToken(resetToken);
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour expiration
+
+      await AccountToken.create({
+        userId: user._id,
+        token: tokenHash,
+        type: 'PASSWORD_RESET',
+        expiresAt
+      });
+
+      // Dispatch email asynchronously in the background to ensure zero request latency / hanging
+      sendPasswordResetEmail({
+        email: user.email,
+        name: user.name,
+        token: resetToken
+      }).catch(err => {
+        console.error('[Background Email Dispatch Error]', err.message);
+      });
     }
-
-    // Remove any existing password reset tokens for this user
-    await AccountToken.deleteMany({ userId: user._id, type: 'PASSWORD_RESET' });
-
-    const resetToken = crypto.randomBytes(32).toString('hex');
-    const tokenHash = hashToken(resetToken);
-    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour expiration
-
-    await AccountToken.create({
-      userId: user._id,
-      token: tokenHash,
-      type: 'PASSWORD_RESET',
-      expiresAt
-    });
-
-    const emailResult = await sendPasswordResetEmail({
-      email: user.email,
-      name: user.name,
-      token: resetToken
-    });
-
-    res.json({
-      message: 'If your email is registered, a password reset link has been dispatched.',
-      emailDelivery: emailResult.delivered
-    });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (!res.headersSent) {
+      res.status(500).json({ error: err.message });
+    }
   }
 });
 
