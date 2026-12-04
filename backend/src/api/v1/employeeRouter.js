@@ -95,4 +95,21 @@ router.get('/:id/tasks', authenticateToken, async (req, res) => {
   }
 });
 
+// GET /employees/:id/projects
+router.get('/:id/projects', authenticateToken, async (req, res) => {
+  try {
+    const employeeId = req.params.id;
+    const Project = require('../../../models/Project');
+    const projects = await Project.find({
+      $or: [
+        { members: employeeId },
+        { lead: employeeId }
+      ]
+    }).populate('lead members');
+    res.json(projects);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;

@@ -1,11 +1,18 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Mail, Phone, Calendar, Pencil, Briefcase, CheckSquare, Clock, ShieldCheck, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Mail, Phone, Calendar, Pencil, Briefcase, CheckSquare, CheckCircle2, Clock, BarChart3, ShieldCheck, AlertCircle } from 'lucide-react';
 import EditUserModal from '../../modals/EditUserModal';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
 
 const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
+
+const formatDate = (dateStr) => {
+  if (!dateStr) return 'Not available';
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
 
 const statusStyle = {
   todo: 'bg-slate-100 text-slate-700 border-slate-200',
@@ -21,6 +28,7 @@ export default function EmployeeDetailView({ token }) {
   const [employee, setEmployee] = useState(null);
   const [workload, setWorkload] = useState(null);
   const [tasks, setTasks] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
@@ -29,21 +37,24 @@ export default function EmployeeDetailView({ token }) {
     setLoading(true);
     setError('');
     try {
-      const [empRes, workRes, taskRes] = await Promise.all([
+      const [empRes, workRes, taskRes, projRes] = await Promise.all([
         fetch(`${API_BASE}/v1/employees/${id}`, { headers: { Authorization: `Bearer ${token}` }, signal }),
         fetch(`${API_BASE}/v1/employees/${id}/workload`, { headers: { Authorization: `Bearer ${token}` }, signal }),
-        fetch(`${API_BASE}/v1/employees/${id}/tasks`, { headers: { Authorization: `Bearer ${token}` }, signal })
+        fetch(`${API_BASE}/v1/employees/${id}/tasks`, { headers: { Authorization: `Bearer ${token}` }, signal }),
+        fetch(`${API_BASE}/v1/employees/${id}/projects`, { headers: { Authorization: `Bearer ${token}` }, signal })
       ]);
 
       const empData = await empRes.json();
       const workData = await workRes.json();
       const taskData = await taskRes.json();
+      const projData = await projRes.json();
 
       if (!empRes.ok) throw new Error(empData.error || 'Failed to load employee details.');
 
       setEmployee(empData);
       if (workRes.ok) setWorkload(workData);
       if (taskRes.ok) setTasks(taskData || []);
+      if (projRes.ok) setProjects(projData || []);
     } catch (err) {
       if (err.name !== 'AbortError') {
         setError(err.message || 'Unable to retrieve employee details.');
@@ -74,7 +85,6 @@ export default function EmployeeDetailView({ token }) {
           </div>
           <div className="flex items-center gap-3">
             <div className="w-28 h-10 bg-slate-200 rounded-xl" />
-            <div className="w-32 h-10 bg-slate-200 rounded-xl" />
           </div>
         </div>
 
@@ -140,18 +150,19 @@ export default function EmployeeDetailView({ token }) {
   const inProgressTasks = assignedTasks.filter(t => t.status === 'in_progress');
   const reviewTasks = assignedTasks.filter(t => t.status === 'review');
 
-  // Extract unique assigned projects from tasks
-  const assignedProjectsMap = new Map();
+  // Combine projects from actual project membership and task references (deduplicated)
+  const projectsMap = new Map();
+  projects.forEach(p => projectsMap.set(p._id, p));
   assignedTasks.forEach(t => {
-    if (t.projectId && typeof t.projectId === 'object') {
-      assignedProjectsMap.set(t.projectId._id, t.projectId);
+    if (t.projectId && typeof t.projectId === 'object' && t.projectId._id) {
+      projectsMap.set(t.projectId._id, t.projectId);
     }
   });
-  const assignedProjects = Array.from(assignedProjectsMap.values());
+  const assignedProjects = Array.from(projectsMap.values());
 
   const employeeStatus = employee.accountStatus === 'Inactive' ? 'Inactive' : 'Active';
   const roleLabel = String(employee.role || 'employee').toLowerCase() === 'admin' ? 'Admin' : 'Employee';
-  const joiningDateFormatted = employee.joiningDate || (employee.createdAt ? new Date(employee.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : 'Not provided');
+  const joiningDateFormatted = formatDate(employee.joiningDate || employee.createdAt);
 
   return (
     <div className="space-y-6 pb-12 font-sans">
@@ -209,34 +220,48 @@ export default function EmployeeDetailView({ token }) {
           >
             <Pencil className="w-4 h-4" /> Edit Employee
           </button>
-          <Link
-            to="/admin/employees"
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-          >
-            Back to Directory
-          </Link>
         </div>
       </div>
 
-      {/* KPI Stats Bar */}
+      {/* KPI Stats Bar with Consistent Icons & Subtle Hover Effects */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300">
-          <p className="text-xs font-medium text-[#475569] uppercase">Assigned Tasks</p>
-          <p className="mt-2 text-2xl font-extrabold text-[#0F172A]">{assignedTasks.length}</p>
+        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-[#475569] uppercase">Assigned Tasks</p>
+            <p className="mt-2 text-2xl font-extrabold text-[#0F172A]">{assignedTasks.length}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-blue-50 text-[#2563EB] border border-blue-100 shadow-xs">
+            <CheckSquare className="w-5 h-5" />
+          </div>
         </article>
-        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300">
-          <p className="text-xs font-medium text-[#475569] uppercase">Completed Tasks</p>
-          <p className="mt-2 text-2xl font-extrabold text-emerald-600">{completedTasks.length}</p>
+        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-[#475569] uppercase">Completed Tasks</p>
+            <p className="mt-2 text-2xl font-extrabold text-emerald-600">{completedTasks.length}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 shadow-xs">
+            <CheckCircle2 className="w-5 h-5" />
+          </div>
         </article>
-        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300">
-          <p className="text-xs font-medium text-[#475569] uppercase">In Progress / Review</p>
-          <p className="mt-2 text-2xl font-extrabold text-[#2563EB]">{inProgressTasks.length + reviewTasks.length}</p>
+        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-[#475569] uppercase">In Progress / Review</p>
+            <p className="mt-2 text-2xl font-extrabold text-[#2563EB]">{inProgressTasks.length + reviewTasks.length}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 shadow-xs">
+            <Clock className="w-5 h-5" />
+          </div>
         </article>
-        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300">
-          <p className="text-xs font-medium text-[#475569] uppercase">Workload Utilization</p>
-          <p className="mt-2 text-2xl font-extrabold text-indigo-600">
-            {workload?.workloadPercentage !== null && workload?.workloadPercentage !== undefined ? `${workload.workloadPercentage}%` : 'Not Calculated'}
-          </p>
+        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-[#475569] uppercase">Workload Utilization</p>
+            <p className="mt-2 text-2xl font-extrabold text-indigo-600">
+              {workload?.workloadPercentage !== null && workload?.workloadPercentage !== undefined ? `${workload.workloadPercentage}%` : 'Not Calculated'}
+            </p>
+          </div>
+          <div className="p-3 rounded-xl bg-purple-50 text-purple-600 border border-purple-100 shadow-xs">
+            <BarChart3 className="w-5 h-5" />
+          </div>
         </article>
       </div>
 
@@ -292,7 +317,7 @@ export default function EmployeeDetailView({ token }) {
           </div>
 
           {assignedProjects.length === 0 ? (
-            <p className="text-xs text-[#475569] py-4">No specific projects currently associated with this employee's assigned tasks.</p>
+            <p className="text-xs text-[#475569] py-4">No specific projects currently associated with this employee.</p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {assignedProjects.map(proj => (
