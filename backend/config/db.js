@@ -20,7 +20,11 @@ const connectDB = async (onConnected) => {
   const MONGODB_URI = getDbUri();
 
   try {
-    await mongoose.connect(MONGODB_URI);
+    await mongoose.connect(MONGODB_URI, {
+      serverSelectionTimeoutMS: 10000,
+      socketTimeoutMS: 45000,
+      family: 4
+    });
     console.log(`Successfully connected to MongoDB (${process.env.NODE_ENV || 'development'} environment database: ${mongoose.connection.name})!`);
     if (onConnected) onConnected(true);
   } catch (err) {
