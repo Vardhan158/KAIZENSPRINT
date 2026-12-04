@@ -30,51 +30,6 @@ router.get('/directory', authenticateToken, requireAdmin, async (req, res) => {
   }
 });
 
-// GET /employees
-router.get('/', authenticateToken, async (req, res) => {
-  try {
-    const { page, limit, skip, search } = getPaginationAndFilters(req);
-    const filter = { role: { $in: ['employee', 'EMPLOYEE'] } };
-    if (search) {
-      filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { designation: { $regex: search, $options: 'i' } }
-      ];
-    }
-
-    const employees = await User.find(filter).select('-password -passwordHash').skip(skip).limit(limit);
-    res.json(employees);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// POST /employees (Direct Admin Creation)
-router.post('/', authenticateToken, requireAdmin, upload.single('profilePhoto'), createUser);
-
-// GET /employees/:id
-router.get('/:id', authenticateToken, async (req, res) => {
-  try {
-    const mongoose = require('mongoose');
-    const paramId = req.params.id;
-    const query = mongoose.isValidObjectId(paramId)
-      ? { $or: [{ _id: paramId }, { employeeId: paramId }] }
-      : { employeeId: paramId };
-    const emp = await User.findOne(query).select('-password -passwordHash');
-    if (!emp) return res.status(404).json({ error: 'Employee not found' });
-    res.json(emp);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// PATCH /employees/:id
-router.patch('/:id', authenticateToken, requireAdmin, upload.single('profilePhoto'), updateUser);
-
-// PATCH /employees/:id/status
-router.patch('/:id/status', authenticateToken, requireAdmin, updateEmployeeStatus);
-
 // GET /employees/:id/workload
 router.get('/:id/workload', authenticateToken, async (req, res) => {
   try {
@@ -111,5 +66,50 @@ router.get('/:id/projects', authenticateToken, async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// GET /employees/:id
+router.get('/:id', authenticateToken, async (req, res) => {
+  try {
+    const mongoose = require('mongoose');
+    const paramId = req.params.id;
+    const query = mongoose.isValidObjectId(paramId)
+      ? { $or: [{ _id: paramId }, { employeeId: paramId }] }
+      : { employeeId: paramId };
+    const emp = await User.findOne(query).select('-password -passwordHash');
+    if (!emp) return res.status(404).json({ error: 'Employee not found' });
+    res.json(emp);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH /employees/:id
+router.patch('/:id', authenticateToken, requireAdmin, upload.single('profilePhoto'), updateUser);
+
+// PATCH /employees/:id/status
+router.patch('/:id/status', authenticateToken, requireAdmin, updateEmployeeStatus);
+
+// GET /employees
+router.get('/', authenticateToken, async (req, res) => {
+  try {
+    const { page, limit, skip, search } = getPaginationAndFilters(req);
+    const filter = { role: { $in: ['employee', 'EMPLOYEE'] } };
+    if (search) {
+      filter.$or = [
+        { name: { $regex: search, $options: 'i' } },
+        { email: { $regex: search, $options: 'i' } },
+        { designation: { $regex: search, $options: 'i' } }
+      ];
+    }
+
+    const employees = await User.find(filter).select('-password -passwordHash').skip(skip).limit(limit);
+    res.json(employees);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /employees (Direct Admin Creation)
+router.post('/', authenticateToken, requireAdmin, upload.single('profilePhoto'), createUser);
 
 module.exports = router;
