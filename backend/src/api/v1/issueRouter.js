@@ -15,7 +15,7 @@ const requireAdmin = (req, res, next) => {
   next();
 };
 
-// GET /issues (Record-level authorization: employees see only assigned/reported tasks)
+// GET /issues (Record-level authorization: employees see ONLY assigned tasks - no reporter-based bypass)
 router.get('/', authenticateToken, async (req, res) => {
   try {
     const { page, limit, skip, search } = getPaginationAndFilters(req);
@@ -23,7 +23,7 @@ router.get('/', authenticateToken, async (req, res) => {
     const userRole = String(req.user?.role || '').toLowerCase();
 
     if (userRole !== 'admin') {
-      filter.$or = [{ assigneeId: req.user.id }, { reporterId: req.user.id }];
+      filter.assigneeId = req.user.id;
     }
 
     if (req.query.status) filter.status = req.query.status;
@@ -45,9 +45,9 @@ router.get('/', authenticateToken, async (req, res) => {
     }
     if (req.query.sprintId) filter.sprintId = req.query.sprintId === 'null' ? null : req.query.sprintId;
     if (search) {
-      const existingOr = filter.$or;
+      const existingAssignee = filter.assigneeId;
       filter.$and = [
-        existingOr ? { $or: existingOr } : {},
+        existingAssignee ? { assigneeId: existingAssignee } : {},
         {
           $or: [
             { title: { $regex: search, $options: 'i' } },
@@ -56,7 +56,7 @@ router.get('/', authenticateToken, async (req, res) => {
           ]
         }
       ];
-      delete filter.$or;
+      delete filter.assigneeId;
     }
 
     const tasks = await Task.find(filter)
@@ -110,7 +110,7 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
   }
 });
 
-// GET /issues/:id (Record-level authorization)
+// GET /issues/:id (Record-level authorization: assignee only for employees)
 router.get('/:id', authenticateToken, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id)
@@ -127,8 +127,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
     const userRole = String(req.user?.role || '').toLowerCase();
     if (userRole !== 'admin') {
       const isAssignee = task.assigneeId && String(task.assigneeId._id || task.assigneeId) === String(req.user.id);
-      const isReporter = task.reporterId && String(task.reporterId._id || task.reporterId) === String(req.user.id);
-      if (!isAssignee && !isReporter) {
+      if (!isAssignee) {
         return res.status(403).json({ error: 'Access denied. You do not have permission to view this task.' });
       }
     }
