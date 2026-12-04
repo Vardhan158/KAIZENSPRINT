@@ -4,9 +4,10 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 
-const User = require('../../models/User');
+const User = require('../../database/models/User');
 const AccountToken = require('../../database/models/AccountToken');
 const RefreshToken = require('../../database/models/RefreshToken');
+const Setting = require('../../../models/Setting');
 const { authenticateToken } = require('../../../middleware/auth');
 const { sendPasswordResetEmail } = require('../../../infrastructure/email/smtpMailer');
 
@@ -15,6 +16,42 @@ const getJwtSecret = () => {
     throw new Error('FATAL: JWT_SECRET environment variable is required.');
   }
   return process.env.JWT_SECRET;
+};
+
+// Helper for hashing tokens (SHA-256 for hashed token storage)
+const hashToken = (token) => {
+  return crypto.createHash('sha256').update(token).digest('hex');
+};
+
+// Password Complexity Validation (configured password complexity requirement)
+const validatePasswordComplexity = (password) => {
+  if (!password || password.length < 8) {
+    return 'Password must be at least 8 characters long.';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'Password must contain at least one uppercase letter.';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'Password must contain at least one lowercase letter.';
+  }
+  if (!/[0-9]/.test(password)) {
+    return 'Password must contain at least one number.';
+  }
+  if (!/[^A-Za-z0-9]/.test(password)) {
+    return 'Password must contain at least one special character.';
+  }
+  return null;
+};
+
+// Admin-configured Session Timeout Lookup
+const getSessionTimeout = async () => {
+  try {
+    const setting = await Setting.findOne().lean();
+    const hours = Number(setting?.accountSecurity?.sessionTimeoutHours || process.env.SESSION_TIMEOUT_HOURS || 24);
+    return `${hours}h`;
+  } catch {
+    return process.env.SESSION_TIMEOUT || '24h';
+  }
 };
 
 // POST /auth/login
@@ -46,16 +83,18 @@ router.post('/login', async (req, res) => {
     await user.save();
 
     const secret = getJwtSecret();
+    const expiresIn = await getSessionTimeout();
     const token = jwt.sign(
       { id: user._id, email: user.email, role, name: user.name },
       secret,
-      { expiresIn: '1d' }
+      { expiresIn }
     );
 
-    // Generate Refresh Token & rotate/save
+    // Generate Refresh Token & rotate/save with hashed storage
     const refreshTokenValue = crypto.randomBytes(40).toString('hex');
+    const refreshHash = hashToken(refreshTokenValue);
     const refreshExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
-    await RefreshToken.create({ userId: user._id, token: refreshTokenValue, expiresAt: refreshExpiresAt });
+    await RefreshToken.create({ userId: user._id, token: refreshHash, expiresAt: refreshExpiresAt });
 
     res.json({
       token,
@@ -84,7 +123,7 @@ router.post('/logout', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /auth/refresh (Token Rotation)
+// POST /auth/refresh (Token Rotation & Direct Expiration Enforcement)
 router.post('/refresh', async (req, res) => {
   try {
     const { refreshToken } = req.body;
@@ -92,7 +131,10 @@ router.post('/refresh', async (req, res) => {
       return res.status(400).json({ error: 'Refresh token is required.' });
     }
 
-    const storedToken = await RefreshToken.findOne({ token: refreshToken });
+    const refreshHash = hashToken(refreshToken);
+    const storedToken = await RefreshToken.findOne({ token: refreshHash });
+
+    // Enforce token expiration directly in code, not only through MongoDB TTL indexes
     if (!storedToken || storedToken.expiresAt < new Date()) {
       if (storedToken) await RefreshToken.deleteOne({ _id: storedToken._id });
       return res.status(401).json({ error: 'Invalid or expired refresh token.' });
@@ -104,19 +146,21 @@ router.post('/refresh', async (req, res) => {
       return res.status(401).json({ error: 'User inactive or no longer exists.' });
     }
 
-    // Rotate refresh token
+    // Rotate refresh token (single-use enforcement for refresh tokens)
     await RefreshToken.deleteOne({ _id: storedToken._id });
 
     const secret = getJwtSecret();
     const role = String(user.role || 'employee').toLowerCase();
+    const expiresIn = await getSessionTimeout();
     const newAccessToken = jwt.sign(
       { id: user._id, email: user.email, role, name: user.name },
       secret,
-      { expiresIn: '1d' }
+      { expiresIn }
     );
     const newRefreshToken = crypto.randomBytes(40).toString('hex');
+    const newRefreshHash = hashToken(newRefreshToken);
     const refreshExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    await RefreshToken.create({ userId: user._id, token: newRefreshToken, expiresAt: refreshExpiresAt });
+    await RefreshToken.create({ userId: user._id, token: newRefreshHash, expiresAt: refreshExpiresAt });
 
     res.json({
       token: newAccessToken,
@@ -127,7 +171,7 @@ router.post('/refresh', async (req, res) => {
   }
 });
 
-// POST /auth/forgot-password (Secure, single-use, expiring reset token & email delivery)
+// POST /auth/forgot-password (Secure, single-use, expiring reset token & email delivery with hashed storage)
 router.post('/forgot-password', async (req, res) => {
   try {
     const { email } = req.body;
@@ -147,28 +191,32 @@ router.post('/forgot-password', async (req, res) => {
     await AccountToken.deleteMany({ userId: user._id, type: 'PASSWORD_RESET' });
 
     const resetToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashToken(resetToken);
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour expiration
 
     await AccountToken.create({
       userId: user._id,
-      token: resetToken,
+      token: tokenHash,
       type: 'PASSWORD_RESET',
       expiresAt
     });
 
-    await sendPasswordResetEmail({
+    const emailResult = await sendPasswordResetEmail({
       email: user.email,
       name: user.name,
       token: resetToken
     });
 
-    res.json({ message: 'If your email is registered, a password reset link has been dispatched.' });
+    res.json({
+      message: 'If your email is registered, a password reset link has been dispatched.',
+      emailDelivery: emailResult.delivered
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// POST /auth/reset-password (Single-use token validation, bcrypt hash & session revocation)
+// POST /auth/reset-password (Single-use token validation, direct expiration check, password complexity validation, bcrypt hash & session revocation)
 router.post('/reset-password', async (req, res) => {
   try {
     const { token, newPassword } = req.body;
@@ -176,11 +224,16 @@ router.post('/reset-password', async (req, res) => {
       return res.status(400).json({ error: 'Token and new password are required.' });
     }
 
-    if (newPassword.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
+    // Password complexity validation
+    const complexityError = validatePasswordComplexity(newPassword);
+    if (complexityError) {
+      return res.status(400).json({ error: complexityError });
     }
 
-    const resetRecord = await AccountToken.findOne({ token, type: 'PASSWORD_RESET' });
+    const tokenHash = hashToken(token);
+    const resetRecord = await AccountToken.findOne({ token: tokenHash, type: 'PASSWORD_RESET' });
+
+    // Enforce token expiration directly in code, not only through MongoDB TTL indexes
     if (!resetRecord || resetRecord.expiresAt < new Date()) {
       if (resetRecord) await AccountToken.deleteOne({ _id: resetRecord._id });
       return res.status(400).json({ error: 'Password reset link is invalid or has expired.' });
@@ -197,7 +250,7 @@ router.post('/reset-password', async (req, res) => {
     user.passwordHash = hashedPassword;
     await user.save();
 
-    // Single-use token deletion
+    // Single-use token enforcement: delete token immediately upon use
     await AccountToken.deleteOne({ _id: resetRecord._id });
 
     // Revoke all active sessions / refresh tokens on password reset
@@ -220,6 +273,12 @@ router.patch('/change-password', authenticateToken, async (req, res) => {
     const { currentPassword, newPassword } = req.body;
     if (!currentPassword || !newPassword) {
       return res.status(400).json({ error: 'Current and new passwords are required.' });
+    }
+
+    // Password complexity validation
+    const complexityError = validatePasswordComplexity(newPassword);
+    if (complexityError) {
+      return res.status(400).json({ error: complexityError });
     }
 
     const user = await User.findById(req.user.id);
