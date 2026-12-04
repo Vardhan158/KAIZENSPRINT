@@ -15,21 +15,48 @@ const requireAdmin = (req, res, next) => {
   next();
 };
 
-// GET /issues
+// GET /issues (Record-level authorization: employees see only assigned/reported tasks)
 router.get('/', authenticateToken, async (req, res) => {
   try {
     const { page, limit, skip, search } = getPaginationAndFilters(req);
     const filter = {};
+    const userRole = String(req.user?.role || '').toLowerCase();
+
+    if (userRole !== 'admin') {
+      filter.$or = [{ assigneeId: req.user.id }, { reporterId: req.user.id }];
+    }
+
     if (req.query.status) filter.status = req.query.status;
-    if (req.query.assigneeId) filter.assigneeId = req.query.assigneeId;
-    if (req.query.projectId) filter.projectId = req.query.projectId;
+    if (req.query.assigneeId) {
+      if (userRole !== 'admin' && String(req.query.assigneeId) !== String(req.user.id)) {
+        return res.status(403).json({ error: 'Access denied. You can only view your own assigned tasks.' });
+      }
+      filter.assigneeId = req.query.assigneeId;
+    }
+    if (req.query.projectId) {
+      if (userRole !== 'admin') {
+        const project = await Project.findById(req.query.projectId);
+        const isMember = project && (String(project.lead) === String(req.user.id) || (project.members && project.members.some(m => String(m) === String(req.user.id))));
+        if (!isMember) {
+          return res.status(403).json({ error: 'Access denied. You are not a member of this project.' });
+        }
+      }
+      filter.projectId = req.query.projectId;
+    }
     if (req.query.sprintId) filter.sprintId = req.query.sprintId === 'null' ? null : req.query.sprintId;
     if (search) {
-      filter.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { taskId: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
+      const existingOr = filter.$or;
+      filter.$and = [
+        existingOr ? { $or: existingOr } : {},
+        {
+          $or: [
+            { title: { $regex: search, $options: 'i' } },
+            { taskId: { $regex: search, $options: 'i' } },
+            { description: { $regex: search, $options: 'i' } }
+          ]
+        }
       ];
+      delete filter.$or;
     }
 
     const tasks = await Task.find(filter)
@@ -83,7 +110,7 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
   }
 });
 
-// GET /issues/:id
+// GET /issues/:id (Record-level authorization)
 router.get('/:id', authenticateToken, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id)
@@ -96,6 +123,16 @@ router.get('/:id', authenticateToken, async (req, res) => {
       .populate('workLogs.author', 'name email avatar');
 
     if (!task) return res.status(404).json({ error: 'Issue not found' });
+
+    const userRole = String(req.user?.role || '').toLowerCase();
+    if (userRole !== 'admin') {
+      const isAssignee = task.assigneeId && String(task.assigneeId._id || task.assigneeId) === String(req.user.id);
+      const isReporter = task.reporterId && String(task.reporterId._id || task.reporterId) === String(req.user.id);
+      if (!isAssignee && !isReporter) {
+        return res.status(403).json({ error: 'Access denied. You do not have permission to view this task.' });
+      }
+    }
+
     res.json(task);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -195,7 +232,7 @@ router.patch('/:id/assign', authenticateToken, requireAdmin, async (req, res) =>
 });
 
 // PATCH /issues/:id/rank
-router.patch('/:id/rank', authenticateToken, async (req, res) => {
+router.patch('/:id/rank', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { orderIndex } = req.body;
     const task = await Task.findByIdAndUpdate(req.params.id, { orderIndex: Number(orderIndex) || 0 }, { new: true });
@@ -256,7 +293,7 @@ router.post('/:id/comments', authenticateToken, async (req, res) => {
 router.get('/:id/comments', authenticateToken, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id).populate('comments.author', 'name email avatar');
-    if (!task) return res.status(404).json({ error: 'Task not found' });
+    if (!task) return res.status(404).json({ error: 'Issue not found' });
     res.json(task.comments);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -281,7 +318,7 @@ router.post('/:id/attachments', authenticateToken, authorizeIssueModification, a
 router.get('/:id/activity', authenticateToken, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
-    if (!task) return res.status(404).json({ error: 'Task not found' });
+    if (!task) return res.status(404).json({ error: 'Issue not found' });
     res.json(task.auditHistory || []);
   } catch (err) {
     res.status(500).json({ error: err.message });
