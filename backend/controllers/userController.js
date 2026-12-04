@@ -78,7 +78,6 @@ const getEmployeeFormOptions = async (req, res) => {
 };
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const mobilePattern = /^\d{8,15}$/;
 
 const createEmployeeId = async (userId) => {
   const base = `EMP-${new Date().getFullYear()}-${String(userId).slice(-6).toUpperCase()}`;
@@ -97,45 +96,27 @@ const ensureEmployeeId = async (user) => {
 
 const createUser = async (req, res) => {
   try {
-    const { name, email, password, mobileNumber, designation, department, joiningDate, workingHoursPerDay, role, accountStatus } = req.body;
+    const { name, email, password, role } = req.body;
     const normalizedEmail = String(email || '').trim().toLowerCase();
-    const normalizedMobile = String(mobileNumber || '').replace(/[\s()-]/g, '');
-    const hours = Number(workingHoursPerDay) || 8;
     const rawPassword = String(password || '').trim();
+    const assignedRole = String(role || 'employee').trim().toLowerCase();
 
-    if (!req.file && !req.body.avatar) {
-      return res.status(400).json({ error: 'Profile photo is mandatory. Please upload a valid image file.' });
+    if (!String(name || '').trim() || !normalizedEmail || !rawPassword) {
+      return res.status(400).json({ error: 'Username, email and password are required.' });
     }
 
-    if (!String(name || '').trim() || !normalizedEmail || !rawPassword || !String(designation || '').trim()) {
-      return res.status(400).json({ error: 'Name, email, password, designation and profile photo are required.' });
+    if (!emailPattern.test(normalizedEmail)) {
+      return res.status(400).json({ error: 'Enter a valid email address.' });
     }
 
-    const settings = await Setting.findOne().lean();
-    const sec = settings?.accountSecurity || { minPasswordLength: 8, requireSpecialChar: true, requireNumber: true };
-
-    if (rawPassword.length < (sec.minPasswordLength || 8)) {
-      return res.status(400).json({ error: `Password must be at least ${sec.minPasswordLength || 8} characters long.` });
-    }
-    if (sec.requireSpecialChar && !/[!@#$%^&*(),.?":{}|<>]/.test(rawPassword)) {
-      return res.status(400).json({ error: 'Password must contain at least one special character.' });
-    }
-    if (sec.requireNumber && !/\d/.test(rawPassword)) {
-      return res.status(400).json({ error: 'Password must contain at least one number.' });
+    if (rawPassword.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
     }
 
-    if (!emailPattern.test(normalizedEmail)) return res.status(400).json({ error: 'Enter a valid email address.' });
-    if (normalizedMobile && !mobilePattern.test(normalizedMobile)) return res.status(400).json({ error: 'Enter a valid mobile number with 8 to 15 digits.' });
-    if (!Number.isFinite(hours) || hours < 1 || hours > 24) return res.status(400).json({ error: 'Working hours must be between 1 and 24.' });
-
+    // Prevent duplicate accounts
     const existing = await User.findOne({ email: normalizedEmail });
     if (existing) {
-      return res.status(400).json({ error: 'Email address is already registered in the system.' });
-    }
-
-    let avatarUrl = req.body.avatar || '';
-    if (req.file) {
-      avatarUrl = await uploadToCloudinary(req.file.path);
+      return res.status(400).json({ error: 'An account with this email address already exists.' });
     }
 
     const hashedPassword = await bcrypt.hash(rawPassword, 10);
@@ -145,18 +126,15 @@ const createUser = async (req, res) => {
       email: normalizedEmail,
       password: hashedPassword,
       passwordHash: hashedPassword,
-      mobileNumber: normalizedMobile,
-      designation: String(designation).trim(),
-      department: String(department || 'Engineering').trim(),
-      joiningDate: joiningDate || new Date().toISOString().slice(0, 10),
-      workingHoursPerDay: hours,
-      role: role || 'employee',
-      accountStatus: accountStatus || 'Active',
-      avatar: avatarUrl
+      role: assignedRole,
+      accountStatus: 'Active',
+      status: 'ACTIVE'
     });
 
-    newUser.employeeId = await createEmployeeId(newUser._id);
-    await newUser.save();
+    if (assignedRole === 'employee') {
+      newUser.employeeId = await createEmployeeId(newUser._id);
+      await newUser.save();
+    }
 
     const safeUser = newUser.toObject();
     delete safeUser.password;
@@ -167,7 +145,7 @@ const createUser = async (req, res) => {
       req.user ? req.user.name : 'Admin',
       'USER_CREATED',
       'Employees',
-      `Created employee profile for ${safeUser.name} (${safeUser.email})`
+      `Created employee account for ${safeUser.name} (${safeUser.email})`
     );
 
     if (req.io) {
@@ -184,9 +162,6 @@ const updateUser = async (req, res) => {
   try {
     const { id } = req.params;
     const updates = { ...req.body };
-    if (req.file) {
-      updates.avatar = await uploadToCloudinary(req.file.path);
-    }
     if (updates.email) {
       updates.email = String(updates.email).trim().toLowerCase();
     }
@@ -244,8 +219,6 @@ const updateProfile = async (req, res) => {
     delete updates.accountStatus;
     delete updates.email;
     delete updates.employeeId;
-
-    if (req.file) updates.avatar = await uploadToCloudinary(req.file.path);
 
     const updated = await User.findByIdAndUpdate(req.user.id, updates, { new: true }).select('-password -passwordHash');
     res.json(updated);
