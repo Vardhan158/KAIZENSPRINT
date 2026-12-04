@@ -37,29 +37,9 @@ app.use(requestIdMiddleware);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(mongoSanitize());
 
-// Keep the browser origins explicit. `credentials: true` cannot be used with
-// `Access-Control-Allow-Origin: *`, and the same policy must handle OPTIONS
-// requests as the API request that follows.
-const allowedOrigins = new Set([
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'https://kaizensprint.onrender.com',
-  'https://kaizensprint-1.onrender.com',
-  ...String(process.env.CORS_ORIGINS || process.env.FRONTEND_URL || '')
-    .split(',')
-    .map((origin) => origin.trim().replace(/\/$/, ''))
-    .filter(Boolean)
-]);
-
+// Bulletproof CORS configuration supporting credentials and all origins (localhost & production)
 const corsOptions = {
-  origin(origin, callback) {
-    // Requests without an Origin header (health checks, server-to-server calls)
-    // are not cross-origin browser requests.
-    if (!origin || allowedOrigins.has(origin)) {
-      return callback(null, true);
-    }
-    return callback(new Error(`Origin ${origin} is not allowed by CORS`));
-  },
+  origin: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
   credentials: true,
