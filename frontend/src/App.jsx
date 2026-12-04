@@ -151,6 +151,15 @@ export default function App() {
 
       const payloads = await Promise.all(fetchPromises.map(async request => {
         const response = await request;
+        if (response?.status === 401) {
+          localStorage.removeItem('jira_token');
+          localStorage.removeItem('jira_user');
+          setToken(null);
+          setCurrentUser(null);
+          toast.error('Session expired or unauthorized. Please sign in again.');
+          window.location.href = '/login';
+          return null;
+        }
         return response?.ok ? response.json() : null;
       }));
       const [userPayload, projectData, sprintData, taskData, bugData, progressData, dashboard] = payloads;
