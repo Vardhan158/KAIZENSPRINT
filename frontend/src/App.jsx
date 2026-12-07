@@ -53,6 +53,7 @@ const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'https://kaizensprint.onre
 const filterDeletedUsers = users => (Array.isArray(users) ? users : []).filter(user =>
   !user.deletedAt && String(user.accountStatus || '').toLowerCase() !== 'archived' && String(user.status || '').toLowerCase() !== 'archived'
 );
+const extractUsers = payload => filterDeletedUsers(Array.isArray(payload) ? payload : payload?.users);
 
 export default function App() {
   const [token, setToken] = useState(localStorage.getItem('jira_token') || '');
@@ -170,7 +171,7 @@ export default function App() {
       }));
       const [userPayload, projectData, sprintData, taskData, bugData, progressData, dashboard] = payloads;
       const nextData = {
-        users: filterDeletedUsers(Array.isArray(userPayload) ? userPayload : (userPayload?.users || [])).filter(user => !deletedUserIdsRef.current.has(String(user._id))),
+        users: extractUsers(userPayload).filter(user => !deletedUserIdsRef.current.has(String(user._id))),
         projects: projectData || [],
         sprints: sprintData || [],
         tasks: taskData || [],
@@ -218,7 +219,7 @@ export default function App() {
         if (dashRes?.ok) setDashboardData(await dashRes.json());
       } else if (path.includes('/employees')) {
         const userRes = await fetch(`${API_BASE}/users`, { headers });
-        if (userRes.ok) setUsers(await userRes.json());
+        if (userRes.ok) setUsers(extractUsers(await userRes.json()));
       } else if (path.includes('/projects')) {
         const [projRes, taskRes, sprintRes] = await Promise.all([
           fetch(`${API_BASE}/projects`, { headers }),
@@ -238,7 +239,7 @@ export default function App() {
         if (taskRes.ok) setTasks(await taskRes.json());
         if (projRes.ok) setProjects(await projRes.json());
         if (sprintRes.ok) setSprints(await sprintRes.json());
-        if (userRes.ok) setUsers(await userRes.json());
+        if (userRes.ok) setUsers(extractUsers(await userRes.json()));
       } else if (path.includes('/bugs')) {
         const [bugRes, projRes, userRes] = await Promise.all([
           fetch(`${API_BASE}/bugs`, { headers }),
@@ -247,7 +248,7 @@ export default function App() {
         ]);
         if (bugRes.ok) setBugs(await bugRes.json());
         if (projRes.ok) setProjects(await projRes.json());
-        if (userRes.ok) setUsers(await userRes.json());
+        if (userRes.ok) setUsers(extractUsers(await userRes.json()));
       } else if (path.includes('/standups')) {
         const [progRes, taskRes, projRes, sprintRes, userRes] = await Promise.all([
           fetch(`${API_BASE}/progress`, { headers }),
@@ -260,7 +261,7 @@ export default function App() {
         if (taskRes.ok) setTasks(await taskRes.json());
         if (projRes.ok) setProjects(await projRes.json());
         if (sprintRes.ok) setSprints(await sprintRes.json());
-        if (userRes.ok) setUsers(await userRes.json());
+        if (userRes.ok) setUsers(extractUsers(await userRes.json()));
       } else {
         await fetchAllData();
       }
@@ -336,7 +337,7 @@ export default function App() {
     const removeDeletedUser = ({ _id } = {}) => {
       if (!_id) return;
       deletedUserIdsRef.current.add(String(_id));
-      setUsers(prev => prev.filter(user => String(user._id) !== String(_id)));
+      setUsers(prev => extractUsers(prev).filter(user => String(user._id) !== String(_id)));
       try {
         const cached = JSON.parse(sessionStorage.getItem(bootstrapCacheKey) || 'null');
         if (cached) {
