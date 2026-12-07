@@ -59,7 +59,14 @@ const updateUser = async (req, res) => {
 
 const updateEmployeeStatus = async (req, res) => {
   try {
-    const updated = await EmployeeService.updateEmployeeStatus(req.params.id, req.body.isInactive);
+    const isInactive = req.body.isInactive !== undefined
+      ? Boolean(req.body.isInactive)
+      : (String(req.body.accountStatus).toLowerCase() === 'inactive');
+    const updated = await EmployeeService.updateEmployeeStatus(req.params.id, isInactive);
+    if (req.io) {
+      req.io.emit('user_updated', updated);
+      req.io.emit('employee_updated', updated);
+    }
     res.json(updated);
   } catch (err) {
     const status = err.message.includes('not found') ? 404 : 500;
