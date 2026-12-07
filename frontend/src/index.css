@@ -228,3 +228,15 @@ input:checked + .cinematic-toggle-slider:before {
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+/* Suppress browser native password reveal / autofill icons */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none !important;
+}
+input[type="password"]::-webkit-credentials-auto-fill-button {
+  visibility: hidden;
+  display: none !important;
+  pointer-events: none;
+}
+

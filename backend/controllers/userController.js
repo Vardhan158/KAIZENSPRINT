@@ -3,6 +3,7 @@ const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const { logAudit } = require('../utils/notifier');
 const SocketService = require('../src/sockets/socketService');
+const { uploadToCloudinary } = require('../infrastructure/storage/cloudinaryService');
 
 const getUsers = async (req, res) => {
   try {
@@ -48,10 +49,10 @@ const createUser = async (req, res) => {
 
 const updateUser = async (req, res) => {
   try {
-    const updated = await EmployeeService.updateUser(req.params.id, req.body, req.user, req.io);
+    const updated = await EmployeeService.updateUser(req.params.id, req.body, req.user, req.io, req.file);
     res.json(updated);
   } catch (err) {
-    const status = err.message.includes('Password') ? 400 : (err.message.includes('not found') ? 404 : 500);
+    const status = err.message.includes('Password') || err.message.includes('upload failed') || err.message.includes('image') ? 400 : (err.message.includes('not found') ? 404 : 500);
     res.status(status).json({ error: err.message });
   }
 };
@@ -74,7 +75,23 @@ const updateProfile = async (req, res) => {
     delete updates.email;
     delete updates.employeeId;
 
+    if (req.file) {
+      try {
+        const cloudinaryResult = await uploadToCloudinary(req.file.path, 'kaizensprint_avatars');
+        if (cloudinaryResult) {
+          updates.avatar = `${cloudinaryResult}?v=${Date.now()}`;
+        }
+      } catch (uploadErr) {
+        return res.status(400).json({ error: `Profile photo upload failed: ${uploadErr.message}` });
+      }
+    }
+
     const updated = await User.findByIdAndUpdate(req.user.id, updates, { new: true }).select('-password -passwordHash');
+    if (!updated) return res.status(404).json({ error: 'User not found' });
+    if (req.io) {
+      req.io.emit('user_updated', updated);
+      req.io.emit('employee_updated', updated);
+    }
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });

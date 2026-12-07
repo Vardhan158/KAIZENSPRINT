@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Mail, Phone, Calendar, Pencil, Briefcase, CheckSquare, CheckCircle2, Clock, BarChart3, ShieldCheck, AlertCircle } from 'lucide-react';
 import EditUserModal from '../../modals/EditUserModal';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 
 const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
 
@@ -37,24 +37,44 @@ export default function EmployeeDetailView({ token }) {
     setLoading(true);
     setError('');
     try {
-      const [empRes, workRes, taskRes, projRes] = await Promise.all([
-        fetch(`${API_BASE}/v1/employees/${id}`, { headers: { Authorization: `Bearer ${token}` }, signal }),
-        fetch(`${API_BASE}/v1/employees/${id}/workload`, { headers: { Authorization: `Bearer ${token}` }, signal }),
-        fetch(`${API_BASE}/v1/employees/${id}/tasks`, { headers: { Authorization: `Bearer ${token}` }, signal }),
-        fetch(`${API_BASE}/v1/employees/${id}/projects`, { headers: { Authorization: `Bearer ${token}` }, signal })
-      ]);
+      let empData = null;
+      const empRes = await fetch(`${API_BASE}/v1/employees/${id}`, { headers: { Authorization: `Bearer ${token}` }, signal });
+      if (empRes.ok) {
+        empData = await empRes.json();
+      } else {
+        // Fallback: check directory or list to resolve employee by _id or employeeId
+        const dirRes = await fetch(`${API_BASE}/v1/employees/directory`, { headers: { Authorization: `Bearer ${token}` }, signal });
+        if (dirRes.ok) {
+          const dirPayload = await dirRes.json();
+          const found = (dirPayload.employees || []).find(e => String(e._id) === String(id) || String(e.employeeId) === String(id));
+          if (found) empData = found;
+        }
+        if (!empData) {
+          const listRes = await fetch(`${API_BASE}/v1/employees`, { headers: { Authorization: `Bearer ${token}` }, signal });
+          if (listRes.ok) {
+            const listData = await listRes.json();
+            const found = (listData || []).find(e => String(e._id) === String(id) || String(e.employeeId) === String(id));
+            if (found) empData = found;
+          }
+        }
+      }
 
-      const empData = await empRes.json();
-      const workData = await workRes.json();
-      const taskData = await taskRes.json();
-      const projData = await projRes.json();
-
-      if (!empRes.ok) throw new Error(empData.error || 'Failed to load employee details.');
+      if (!empData) {
+        throw new Error('Employee not found in the directory.');
+      }
 
       setEmployee(empData);
-      if (workRes.ok) setWorkload(workData);
-      if (taskRes.ok) setTasks(taskData || []);
-      if (projRes.ok) setProjects(projData || []);
+      const targetId = empData._id || id;
+
+      const [workRes, taskRes, projRes] = await Promise.all([
+        fetch(`${API_BASE}/v1/employees/${targetId}/workload`, { headers: { Authorization: `Bearer ${token}` }, signal }),
+        fetch(`${API_BASE}/v1/employees/${targetId}/tasks`, { headers: { Authorization: `Bearer ${token}` }, signal }),
+        fetch(`${API_BASE}/v1/employees/${targetId}/projects`, { headers: { Authorization: `Bearer ${token}` }, signal })
+      ]);
+
+      if (workRes.ok) setWorkload(await workRes.json());
+      if (taskRes.ok) setTasks(await taskRes.json() || []);
+      if (projRes.ok) setProjects(await projRes.json() || []);
     } catch (err) {
       if (err.name !== 'AbortError') {
         setError(err.message || 'Unable to retrieve employee details.');
@@ -349,7 +369,7 @@ export default function EmployeeDetailView({ token }) {
                   <thead className="bg-slate-50 font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200">
                     <tr>
                       <th className="px-4 py-3">Task ID</th>
-                      <th className="px-4 py-3">Title</th>
+                      <th className="px-4 py-3">Task Title</th>
                       <th className="px-4 py-3">Priority</th>
                       <th className="px-4 py-3">Story Points</th>
                       <th className="px-4 py-3">Status</th>

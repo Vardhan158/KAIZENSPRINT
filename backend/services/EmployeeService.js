@@ -4,6 +4,7 @@ const Setting = require('../models/Setting');
 const bcrypt = require('bcryptjs');
 const { logAudit } = require('../utils/notifier');
 const SocketService = require('../src/sockets/socketService');
+const { uploadToCloudinary } = require('../infrastructure/storage/cloudinaryService');
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -237,7 +238,7 @@ class EmployeeService {
     return safeUser;
   }
 
-  static async updateUser(id, body, reqUser, io) {
+  static async updateUser(id, body, reqUser, io, file) {
     const updates = { ...body };
     if (updates.email) {
       updates.email = String(updates.email).trim().toLowerCase();
@@ -254,6 +255,18 @@ class EmployeeService {
       delete updates.passwordHash;
     }
 
+    if (file) {
+      try {
+        const cloudinaryResult = await uploadToCloudinary(file.path, 'kaizensprint_avatars');
+        if (cloudinaryResult) {
+          updates.avatar = `${cloudinaryResult}?v=${Date.now()}`;
+        }
+      } catch (uploadErr) {
+        console.error('[Profile Photo Upload Error]', uploadErr.message);
+        throw new Error(`Profile photo upload failed: ${uploadErr.message}`);
+      }
+    }
+
     const updated = await User.findByIdAndUpdate(id, updates, { new: true }).select('-password -passwordHash');
     if (!updated) throw new Error('User not found');
 
@@ -267,6 +280,7 @@ class EmployeeService {
 
     if (io) {
       io.emit('user_updated', updated);
+      io.emit('employee_updated', updated);
     }
     return updated;
   }
