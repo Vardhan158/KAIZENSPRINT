@@ -385,6 +385,7 @@ export default function App() {
   }, [location.pathname]);
 
   const isEmployee = currentUser?.role === 'employee' || currentUser?.role === 'EMPLOYEE';
+  const isProjectOverviewRoute = /^\/admin\/projects\/[^/]+\/?$/.test(location.pathname);
 
   return (
     <Routes>
@@ -430,7 +431,7 @@ export default function App() {
 
                 <div className="flex-1 overflow-y-auto p-8 max-w-7xl w-full mx-auto space-y-8 font-sans">
                   <Suspense fallback={<LoadingState label="Loading view…" fullPage />}>
-                    {initialDataLoading ? <LoadingState label="Loading workspace data…" fullPage /> : <Routes>
+                    {initialDataLoading && !isProjectOverviewRoute ? <LoadingState label="Loading workspace data…" fullPage /> : <Routes>
                       <Route
                         path="/"
                         element={
@@ -452,7 +453,7 @@ export default function App() {
                                 <Route path="/employees" element={<EmployeeDirectoryView token={token} onAddEmployee={() => setShowUserModal(true)} refreshKey={employeeDirectoryVersion} />} />
                                 <Route path="/employees/:id" element={<EmployeeDetailView users={users} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/projects" element={<ProjectsView projects={projects} users={users} tasks={tasks} sprints={sprints} currentUser={currentUser} token={token} fetchAllData={fetchAllData} />} />
-                                <Route path="/projects/:id" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="overview" />} />
+                                <Route path="/projects/:id" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="overview" loading={initialDataLoading} />} />
                                 <Route path="/projects/:id/backlog" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="backlog" />} />
                                 <Route path="/projects/:id/sprints" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="sprints" />} />
                                 <Route path="/projects/:projectId/sprints/:sprintId" element={<SprintDetailView token={token} currentUser={currentUser} fetchAllData={fetchAllData} users={users} />} />

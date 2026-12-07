@@ -1,10 +1,34 @@
 import { useParams, Link } from 'react-router-dom';
-import { Briefcase, Kanban, CheckSquare, Zap, ArrowLeft } from 'lucide-react';
+import { Briefcase, Kanban, CheckSquare, Zap, ArrowLeft, ListTodo, CircleCheck, Users, Rocket, CalendarDays, Gauge, Mail, Hash } from 'lucide-react';
 import KanbanBoardView from '../KanbanBoardView';
 import TaskBacklogView from '../TaskBacklogView';
 import { formatDate } from '../../utils/dateFormatter';
 
 const getInitials = (name = '') => String(name).split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
+
+function ProjectOverviewSkeleton() {
+  return (
+    <div className="space-y-5 animate-pulse" aria-label="Loading project overview" role="status">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[...Array(4)].map((_, index) => <div key={index} className="h-28 rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-100 to-white" />)}
+      </div>
+      <div className="h-32 rounded-2xl border border-slate-200 bg-white p-6"><div className="h-4 w-40 rounded bg-slate-100" /><div className="mt-5 h-3 rounded-full bg-slate-100" /></div>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3"><div className="h-64 rounded-2xl border border-slate-200 bg-white xl:col-span-2" /><div className="h-64 rounded-2xl border border-slate-200 bg-white" /></div>
+    </div>
+  );
+}
+
+function InfoItem({ icon: Icon, label, value }) {
+  return (
+    <div className="flex min-w-0 items-start gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+      <span className="mt-0.5 rounded-lg bg-white p-2 text-[#2563EB] shadow-sm ring-1 ring-slate-100"><Icon className="h-4 w-4" /></span>
+      <div className="min-w-0">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+        <p className="mt-1 break-words text-xs font-semibold text-slate-800">{value || 'Not specified'}</p>
+      </div>
+    </div>
+  );
+}
 
 const statusStyle = {
   Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -12,10 +36,19 @@ const statusStyle = {
   'On Hold': 'bg-amber-50 text-amber-700 border-amber-200',
   Planning: 'bg-purple-50 text-purple-700 border-purple-200'
 };
+const priorityStyle = {
+  Low: 'bg-slate-50 text-slate-600 border-slate-200',
+  Medium: 'bg-blue-50 text-blue-700 border-blue-200',
+  High: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  Critical: 'bg-violet-50 text-violet-700 border-violet-200',
+  'Not set': 'bg-slate-50 text-slate-600 border-slate-200'
+};
 
-export default function ProjectDetailView({ projects = [], tasks = [], sprints = [], users = [], currentUser, fetchAllData, token, subTab = 'overview' }) {
+export default function ProjectDetailView({ projects = [], tasks = [], sprints = [], users = [], currentUser, fetchAllData, token, subTab = 'overview', loading = false }) {
   const { id } = useParams();
   const project = projects.find(p => p._id === id || p.key === id) || projects[0];
+
+  if (loading && subTab === 'overview') return <ProjectOverviewSkeleton />;
 
   if (!project) {
     return (
@@ -26,8 +59,28 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
     );
   }
 
-  const projectTasks = tasks.filter(t => t.projectId?._id === project._id || t.projectId === project._id);
-  const projectSprints = sprints.filter(s => s.projectId?._id === project._id || s.projectId === project._id);
+  const projectTasks = tasks.filter(t => String(t.projectId?._id || t.projectId) === String(project._id));
+  const projectSprints = sprints.filter(s => String(s.projectId?._id || s.projectId) === String(project._id));
+  const completedTasks = projectTasks.filter(task => String(task.status || '').toLowerCase() === 'done').length;
+  const progress = projectTasks.length ? Math.round((completedTasks / projectTasks.length) * 100) : 0;
+  const activeSprints = projectSprints.filter(sprint => String(sprint.status || '').toLowerCase() === 'active').length;
+  const projectMembers = (Array.isArray(project.members) ? project.members : []).map(member => {
+    if (member && typeof member === 'object') return member;
+    return users.find(user => String(user._id) === String(member)) || null;
+  }).filter(Boolean);
+  const leadId = String(project.lead?._id || project.lead || '');
+  const projectLead = project.lead && typeof project.lead === 'object'
+    ? project.lead
+    : users.find(user => String(user._id) === leadId);
+  const teamMembers = projectLead && !projectMembers.some(member => String(member._id) === leadId)
+    ? [projectLead, ...projectMembers]
+    : projectMembers;
+  const projectMetrics = [
+    { label: 'Total Tasks', value: projectTasks.length, icon: ListTodo, tone: 'text-blue-600 bg-blue-50', accent: 'from-blue-50/80' },
+    { label: 'Completed Tasks', value: completedTasks, icon: CircleCheck, tone: 'text-emerald-600 bg-emerald-50', accent: 'from-emerald-50/80' },
+    { label: 'Active Sprints', value: activeSprints, icon: Rocket, tone: 'text-indigo-600 bg-indigo-50', accent: 'from-indigo-50/80' },
+    { label: 'Team Members', value: teamMembers.length, icon: Users, tone: 'text-violet-600 bg-violet-50', accent: 'from-violet-50/80' }
+  ];
 
   return (
     <div className="space-y-6 pb-12 font-sans">
@@ -43,24 +96,26 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
             </span>
             <h2 className="text-2xl font-extrabold text-[#0F172A]">{project.name}</h2>
           </div>
-          <p className="text-xs text-[#475569] max-w-2xl">{project.description}</p>
         </div>
 
-        <div className="flex items-center space-x-3">
-          <span className={`text-xs border px-3 py-1 rounded-full font-bold ${statusStyle[project.status] || statusStyle.Active}`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${priorityStyle[project.priority] || priorityStyle['Not set']}`}>
+            {project.priority || 'Not set'} Priority
+          </span>
+          <span className={`rounded-full border px-3 py-1 text-xs font-bold ${statusStyle[project.status] || statusStyle.Active}`}>
             {project.status || 'Active'}
           </span>
         </div>
       </div>
 
       {/* Sub Tab Navigation */}
-      <div className="rounded-2xl p-2 flex items-center space-x-2 border border-slate-200 bg-white shadow-sm overflow-x-auto">
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
         <Link
           to={`/admin/projects/${project._id}`}
-          className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition ${
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${
             subTab === 'overview'
-              ? 'bg-blue-50 text-[#2563EB] border border-blue-200 font-bold'
-              : 'text-[#475569] hover:bg-slate-50 hover:text-[#0F172A]'
+              ? 'border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 text-[#2563EB] font-bold shadow-sm'
+              : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
           }`}
         >
           <Briefcase className="w-4 h-4" />
@@ -68,10 +123,10 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
         </Link>
         <Link
           to={`/admin/projects/${project._id}/backlog`}
-          className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition ${
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${
             subTab === 'backlog'
-              ? 'bg-blue-50 text-[#2563EB] border border-blue-200 font-bold'
-              : 'text-[#475569] hover:bg-slate-50 hover:text-[#0F172A]'
+              ? 'border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 text-[#2563EB] font-bold shadow-sm'
+              : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
           }`}
         >
           <CheckSquare className="w-4 h-4" />
@@ -79,10 +134,10 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
         </Link>
         <Link
           to={`/admin/projects/${project._id}/sprints`}
-          className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition ${
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${
             subTab === 'sprints'
-              ? 'bg-blue-50 text-[#2563EB] border border-blue-200 font-bold'
-              : 'text-[#475569] hover:bg-slate-50 hover:text-[#0F172A]'
+              ? 'border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 text-[#2563EB] font-bold shadow-sm'
+              : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
           }`}
         >
           <Zap className="w-4 h-4" />
@@ -90,10 +145,10 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
         </Link>
         <Link
           to={`/admin/projects/${project._id}/board`}
-          className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition ${
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${
             subTab === 'board'
-              ? 'bg-blue-50 text-[#2563EB] border border-blue-200 font-bold'
-              : 'text-[#475569] hover:bg-slate-50 hover:text-[#0F172A]'
+              ? 'border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 text-[#2563EB] font-bold shadow-sm'
+              : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
           }`}
         >
           <Kanban className="w-4 h-4" />
@@ -103,54 +158,88 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
 
       {/* View Switch */}
       {subTab === 'overview' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="md:col-span-2 rounded-2xl p-6 border border-slate-200 bg-white shadow-sm space-y-4">
-            <h3 className="font-bold text-[#0F172A] text-sm">Project Details</h3>
-            <p className="text-xs text-[#475569] leading-relaxed">{project.description}</p>
-
-            <div className="grid grid-cols-2 gap-4 pt-4 border-t border-slate-100 text-xs">
-              <div>
-                <span className="text-[#475569] block uppercase font-medium">Project Lead</span>
-                <span className="font-bold text-[#2563EB] mt-0.5 block">{project.lead?.name || 'Unassigned'}</span>
-                {project.lead?.email && <span className="mt-0.5 block text-[#475569]">{project.lead.email}</span>}
-              </div>
-              <div>
-                <span className="text-[#475569] block uppercase font-medium">Timeline</span>
-                <span className="font-bold text-[#0F172A] mt-0.5 block">{formatDate(project.startDate)} to {formatDate(project.endDate)}</span>
-              </div>
-              <div>
-                <span className="text-[#475569] block uppercase font-medium">Methodology</span>
-                <span className="font-bold text-[#0F172A] mt-0.5 block">{project.methodology || 'Not specified'}</span>
-              </div>
-              <div>
-                <span className="text-[#475569] block uppercase font-medium">Priority</span>
-                <span className="font-bold text-[#0F172A] mt-0.5 block">{project.priority || 'Not specified'}</span>
-              </div>
-            </div>
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {projectMetrics.map(({ label, value, icon: Icon, tone, accent }) => (
+              <article key={label} className={`group relative overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br ${accent} via-white to-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none`}>
+                <div aria-hidden="true" className="absolute -right-7 -top-8 h-24 w-24 rounded-full bg-white/70 blur-2xl" />
+                <div className="relative flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{label}</p>
+                    <p className="mt-3 text-3xl font-extrabold tabular-nums tracking-tight text-slate-900">{value}</p>
+                  </div>
+                  <span className={`rounded-xl p-2.5 ${tone} transition-transform duration-200 group-hover:scale-105 motion-reduce:transform-none`}><Icon className="h-5 w-5" /></span>
+                </div>
+              </article>
+            ))}
           </div>
 
-          <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm space-y-4">
-            <h3 className="font-bold text-[#0F172A] text-sm">Project Team Members</h3>
-            <div className="space-y-3">
-              {project.members && project.members.length > 0 ? (
-                project.members.map(m => (
-                  <div key={m._id} className="flex min-w-0 items-center space-x-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                    {m.avatar ? (
-                      <img src={m.avatar} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-slate-200" />
-                    ) : (
-                      <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[10px] font-bold text-[#2563EB] ring-1 ring-slate-200">{getInitials(m.name)}</span>
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-[#0F172A]">{m.name || 'Team Member'}</p>
-                      <p className="truncate text-[10px] text-[#475569]">{m.designation || 'Team Member'}{m.employeeId ? ` · ${m.employeeId}` : ''}</p>
-                      {m.email && <p className="truncate text-[10px] text-slate-500">{m.email}</p>}
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <p className="text-xs text-[#475569]">All engineering team assigned.</p>
-              )}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Delivery progress</p>
+                <h3 className="mt-1 text-base font-bold text-slate-900">Overall project progress</h3>
+              </div>
+              <div className="text-right">
+                <span className="text-2xl font-extrabold tabular-nums text-[#2563EB]">{progress}%</span>
+                <p className="text-xs text-slate-500">{completedTasks} of {projectTasks.length} tasks complete</p>
+              </div>
             </div>
+            <div className="mt-4 h-3 overflow-hidden rounded-full bg-slate-100 ring-1 ring-inset ring-slate-200/80">
+              <div className="h-full rounded-full bg-gradient-to-r from-[#2563EB] via-indigo-500 to-violet-500 transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${progress}%` }} />
+            </div>
+            {projectTasks.length === 0 && <p className="mt-3 text-xs text-slate-500">Progress will appear when tasks are added to this project.</p>}
+          </section>
+
+          <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-3">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 xl:col-span-2">
+              <div className="mb-5 flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#2563EB]">Workspace</p>
+                  <h3 className="mt-1 text-base font-bold text-slate-900">Project information</h3>
+                </div>
+                <span className={`rounded-full border px-3 py-1 text-[11px] font-semibold ${priorityStyle[project.priority] || priorityStyle['Not set']}`}>{project.priority || 'Not set'} priority</span>
+              </div>
+              <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{project.description || 'No project description has been added.'}</p>
+              <div className="mt-5 grid grid-cols-1 gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2">
+                <InfoItem icon={CalendarDays} label="Project timeline" value={`${formatDate(project.startDate)} – ${formatDate(project.endDate)}`} />
+                <InfoItem icon={Gauge} label="Methodology" value={project.methodology || 'Not specified'} />
+                <InfoItem icon={Briefcase} label="Project status" value={project.status || 'Active'} />
+                <InfoItem icon={Hash} label="Project key" value={project.key} />
+              </div>
+            </section>
+
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-violet-600">People</p>
+                  <h3 className="mt-1 text-base font-bold text-slate-900">Project team</h3>
+                </div>
+                <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-bold tabular-nums text-violet-700">{teamMembers.length}</span>
+              </div>
+              {teamMembers.length > 0 ? (
+                <div className="grid grid-cols-1 gap-3">
+                  {teamMembers.map((member, index) => {
+                    const isLead = String(member._id) === leadId;
+                    return (
+                      <article key={member._id || `${member.email || member.name}-${index}`} className={`group flex min-w-0 items-center gap-3 rounded-xl border p-3 transition duration-150 hover:-translate-y-px hover:shadow-sm motion-reduce:transform-none motion-reduce:transition-none ${isLead ? 'border-blue-200 bg-gradient-to-r from-blue-50/80 to-indigo-50/40' : 'border-slate-200 bg-slate-50/60 hover:border-slate-300'}`}>
+                        {member.avatar ? <img src={member.avatar} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-white shadow-sm" /> : <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-[#2563EB] ring-2 ring-white shadow-sm">{getInitials(member.name)}</span>}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <p className="max-w-full truncate text-xs font-bold text-slate-900">{member.name || 'Team Member'}</p>
+                            {isLead && <span className="inline-flex shrink-0 items-center rounded-full border border-blue-200 bg-white px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#2563EB]">Project Lead</span>}
+                          </div>
+                          <p className="mt-0.5 truncate text-[10px] text-slate-500">{member.designation || 'Team Member'}{member.employeeId ? ` · ${member.employeeId}` : ''}</p>
+                          {member.email && <p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[10px] text-slate-500"><Mail className="h-3 w-3 shrink-0" /><span className="truncate">{member.email}</span></p>}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-8 text-center text-xs text-slate-500">No team members are assigned yet.</div>
+              )}
+            </section>
           </div>
         </div>
       )}

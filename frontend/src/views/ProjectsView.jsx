@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Plus, Search, FolderPlus, Eye, Pencil, Trash2, CheckCircle2, Clock, Layers, FolderKanban } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
@@ -18,6 +18,35 @@ const statusStyle = {
 };
 
 const getInitials = (name = '') => String(name).split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
+
+function AnimatedCount({ value, loading }) {
+  const [displayValue, setDisplayValue] = useState(value);
+  const previousValue = useRef(value);
+
+  useEffect(() => {
+    if (loading) return undefined;
+    const from = previousValue.current;
+    const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
+    if (from === value) return undefined;
+
+    let frameId;
+    let startTime;
+    const animate = timestamp => {
+      if (startTime === undefined) startTime = timestamp;
+      const progress = duration === 0 ? 1 : Math.min((timestamp - startTime) / duration, 1);
+      const eased = 1 - ((1 - progress) ** 3);
+      setDisplayValue(Math.round(from + ((value - from) * eased)));
+      if (progress < 1) frameId = window.requestAnimationFrame(animate);
+      else previousValue.current = value;
+    };
+    frameId = window.requestAnimationFrame(animate);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [value, loading]);
+
+  return loading
+    ? <span className="mt-3 block h-8 w-12 animate-pulse rounded-lg bg-slate-200/80" />
+    : <span className="mt-2 block text-3xl font-extrabold tabular-nums tracking-tight text-[#0F172A]">{displayValue}</span>;
+}
 
 export default function ProjectsView({ projects = [], users = [], tasks = [], currentUser, token, fetchAllData, loading = false }) {
   const navigate = useNavigate();
@@ -91,10 +120,10 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
   };
 
   const metrics = [
-    { label: 'Total Projects', value: totalProjects, icon: FolderKanban, iconClass: 'bg-blue-50 text-[#2563EB]', filterValue: 'All' },
-    { label: 'Active', value: activeProjects, icon: Layers, iconClass: 'bg-emerald-50 text-emerald-600', filterValue: 'Active' },
-    { label: 'Completed', value: completedProjects, icon: CheckCircle2, iconClass: 'bg-blue-50 text-blue-600', filterValue: 'Completed' },
-    { label: 'On Hold', value: onHoldProjects, icon: Clock, iconClass: 'bg-amber-50 text-amber-600', filterValue: 'On Hold' }
+    { label: 'Total Projects', value: totalProjects, icon: FolderKanban, iconClass: 'bg-blue-50 text-[#2563EB]', cardTint: 'from-blue-50/70 via-white to-white', filterValue: 'All' },
+    { label: 'Active', value: activeProjects, icon: Layers, iconClass: 'bg-emerald-50 text-emerald-600', cardTint: 'from-emerald-50/70 via-white to-white', filterValue: 'Active' },
+    { label: 'Completed', value: completedProjects, icon: CheckCircle2, iconClass: 'bg-indigo-50 text-indigo-600', cardTint: 'from-indigo-50/70 via-white to-white', filterValue: 'Completed' },
+    { label: 'On Hold', value: onHoldProjects, icon: Clock, iconClass: 'bg-violet-50 text-violet-600', cardTint: 'from-violet-50/70 via-white to-white', filterValue: 'On Hold' }
   ];
 
   return (
@@ -109,39 +138,38 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
           <button
             type="button"
             onClick={() => setShowCreateProjectModal(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-blue-100 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2563EB] to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-200/70 transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-blue-100 cursor-pointer motion-reduce:transform-none motion-reduce:transition-none"
           >
             <Plus className="h-4 w-4" /> Create Project
           </button>
         )}
       </div>
 
-      {/* Clickable KPI Cards Grid with Active Filter Indicators & Hover Effects */}
+      {/* Clickable KPI Cards Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map(({ label, value, icon: Icon, iconClass, filterValue }) => {
+        {metrics.map(({ label, value, icon: Icon, iconClass, cardTint, filterValue }) => {
           const isActive = statusFilter === filterValue;
           return (
-            <article
+            <button
+              type="button"
               key={label}
               onClick={() => setStatusFilter(filterValue)}
-              role="button"
-              tabIndex={0}
-              className={`rounded-2xl border bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md cursor-pointer group relative overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
-                isActive ? 'border-[#2563EB] bg-blue-50/40 shadow-xs' : 'border-slate-200 hover:border-blue-300'
+              aria-pressed={isActive}
+              className={`group relative overflow-hidden rounded-2xl border bg-gradient-to-br p-5 text-left shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] motion-reduce:transform-none motion-reduce:transition-none ${cardTint} ${
+                isActive ? 'border-blue-300 shadow-blue-100/70 ring-1 ring-blue-100' : 'border-slate-200 hover:border-blue-200'
               }`}
             >
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#475569] group-hover:text-[#0F172A] transition-colors">{label}</p>
-                  <p className="mt-2 text-3xl font-extrabold text-[#0F172A]">
-                    {loading ? '—' : value}
-                  </p>
-                </div>
-                <span className={`rounded-xl p-3 transition-transform duration-300 group-hover:scale-110 shadow-xs ${iconClass}`}>
+              <span aria-hidden="true" className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-gradient-to-br from-white/80 to-transparent blur-2xl transition-opacity duration-200 group-hover:opacity-80 motion-reduce:transition-none" />
+              <span className="relative flex items-center justify-between gap-3">
+                <span>
+                  <span className="block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500 transition-colors group-hover:text-slate-700">{label}</span>
+                  <AnimatedCount value={value} loading={loading} />
+                </span>
+                <span className={`rounded-xl p-3 shadow-sm transition-transform duration-200 group-hover:scale-105 motion-reduce:transform-none ${iconClass}`}>
                   <Icon className="h-5 w-5" />
                 </span>
-              </div>
-            </article>
+              </span>
+            </button>
           );
         })}
       </div>
@@ -149,7 +177,7 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
       {/* Main Table Container */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {/* Controls Bar */}
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-5 md:flex-row md:items-center">
+        <div className="flex flex-col gap-3 border-b border-slate-100 bg-gradient-to-r from-white via-white to-blue-50/40 p-5 md:flex-row md:items-center">
           <label className="relative flex-1">
             <span className="sr-only">Search projects</span>
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -158,7 +186,7 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
               placeholder="Search by project name, key, lead or description..."
-              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#2563EB] focus:outline-none focus:ring-4 focus:ring-blue-100"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-4 text-sm text-[#0F172A] transition-colors placeholder:text-slate-400 hover:border-slate-300 focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-100"
             />
           </label>
           <label>
@@ -166,7 +194,7 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
             <select
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value)}
-              className="w-full min-w-48 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-[#0F172A] focus:border-indigo-600 focus:outline-none focus:ring-4 focus:ring-indigo-100"
+              className="w-full min-w-48 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-sm text-[#0F172A] transition-colors hover:border-slate-300 focus:border-indigo-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-100"
             >
               <option value="All">All Statuses</option>
               <option value="Active">Active</option>
@@ -179,20 +207,19 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
 
         {/* Skeleton Loading State */}
         {loading && (
-          <div className="p-6 space-y-4 animate-pulse">
-            <div className="h-10 bg-slate-100 rounded-xl w-full" />
-            {[...Array(4)].map((_, i) => (
-              <div key={i} className="flex items-center justify-between py-4 border-b border-slate-100">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-full bg-slate-200" />
-                  <div className="space-y-2">
-                    <div className="h-4 bg-slate-200 rounded w-36" />
-                    <div className="h-3 bg-slate-100 rounded w-24" />
-                  </div>
-                </div>
-                <div className="h-4 bg-slate-200 rounded w-28" />
-                <div className="h-6 bg-slate-200 rounded-full w-20" />
-                <div className="h-8 bg-slate-200 rounded-xl w-24" />
+          <div className="animate-pulse p-4 sm:p-5">
+            <div className="mb-3 grid grid-cols-7 gap-3 border-b border-slate-100 px-2 pb-3">
+              {[...Array(7)].map((_, index) => <div key={index} className="h-3 rounded bg-slate-100" />)}
+            </div>
+            {[...Array(4)].map((_, row) => (
+              <div key={row} className="grid h-[68px] grid-cols-7 items-center gap-3 border-b border-slate-100 px-2">
+                <div className="h-6 w-12 rounded-lg bg-blue-100/80" />
+                <div className="h-4 w-4/5 rounded bg-slate-200" />
+                <div className="flex min-w-0 items-center gap-2"><div className="h-7 w-7 shrink-0 rounded-full bg-slate-200" /><div className="h-3 w-3/4 rounded bg-slate-100" /></div>
+                <div className="flex -space-x-2"><div className="h-7 w-7 rounded-full border-2 border-white bg-blue-100" /><div className="h-7 w-7 rounded-full border-2 border-white bg-indigo-100" /><div className="h-7 w-7 rounded-full border-2 border-white bg-violet-100" /></div>
+                <div className="space-y-2"><div className="h-3 w-full rounded bg-slate-100" /><div className="h-1.5 w-full rounded bg-slate-200" /></div>
+                <div className="h-6 w-4/5 rounded-full bg-emerald-100" />
+                <div className="ml-auto flex gap-2"><div className="h-7 w-7 rounded-lg bg-slate-100" /><div className="h-7 w-7 rounded-lg bg-slate-100" /></div>
               </div>
             ))}
           </div>
@@ -253,7 +280,7 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                 <col className="w-[11%]" />
                 <col className="w-[13%]" />
               </colgroup>
-              <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-[#475569]">
+              <thead className="bg-gradient-to-r from-slate-50 via-slate-50 to-blue-50/60 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
                 <tr>
                   <th className="px-2 py-3">Project Key</th>
                   <th className="px-2 py-3">Project Name</th>
@@ -277,14 +304,16 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                   }).filter(Boolean);
                   const visibleMembers = memberDetails.slice(0, 3);
                   return (
-                    <tr key={project._id} tabIndex={0} className="h-[68px] hover:bg-blue-50/50 focus-within:bg-blue-50/60 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-inset">
+                    <tr key={project._id} className="group h-[68px] transition-colors duration-150 hover:bg-blue-50/40 motion-reduce:transition-none">
                       <td className="px-2 py-3 align-middle">
-                        <span className="inline-flex w-fit max-w-full items-center whitespace-nowrap rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 font-mono text-xs font-bold uppercase text-[#2563EB]">
+                        <span className="inline-flex w-fit max-w-full items-center whitespace-nowrap rounded-lg border border-blue-200 bg-gradient-to-br from-blue-50 to-indigo-50/70 px-2.5 py-1 font-mono text-xs font-bold uppercase text-[#2563EB] shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
                           {project.key}
                         </span>
                       </td>
                       <td className="px-2 py-3 align-middle">
-                        <span className="block truncate text-sm font-semibold text-[#0F172A]" title={project.name}>{project.name}</span>
+                        <button type="button" onClick={() => navigate(`/admin/projects/${project._id}`)} className="block max-w-full truncate text-left text-sm font-semibold text-[#0F172A] transition-colors hover:text-[#2563EB] hover:underline hover:decoration-blue-300 hover:underline-offset-4 focus:outline-none focus-visible:rounded focus-visible:ring-2 focus-visible:ring-blue-300 motion-reduce:transition-none" title={project.name}>
+                          {project.name}
+                        </button>
                       </td>
                       <td className="px-2 py-3 align-middle">
                         <div className="flex min-w-0 items-center gap-2">
@@ -324,18 +353,18 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                         </div>
                       </td>
                       <td className="px-2 py-3 align-middle">
-                        <div className="space-y-1">
-                          <div className="flex justify-between text-[11px] font-medium text-[#475569]">
+                        <div className="space-y-1.5" title={`${doneCount} of ${projTasks.length} tasks complete`}>
+                          <div className="flex justify-between gap-1 text-[10px] font-medium text-slate-500">
                             <span>{doneCount}/{projTasks.length} done</span>
-                            <span className="font-bold text-[#2563EB]">{ratio}%</span>
+                            <span className="font-bold tabular-nums text-[#2563EB]">{ratio}%</span>
                           </div>
-                          <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                            <div className="h-full bg-gradient-to-r from-[#2563EB] to-[#4F46E5] rounded-full" style={{ width: `${ratio}%` }} />
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 ring-1 ring-inset ring-slate-200/70">
+                            <div className="h-full rounded-full bg-gradient-to-r from-[#2563EB] via-indigo-500 to-violet-500 transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${ratio}%` }} />
                           </div>
                         </div>
                       </td>
                       <td className="px-2 py-3 align-middle">
-                        <span className={`inline-flex max-w-full truncate rounded-full border px-2 py-1 text-[11px] font-semibold ${statusStyle[projStatus] || statusStyle.Active}`} title={projStatus}>
+                        <span className={`inline-flex max-w-full truncate rounded-full border px-2.5 py-1 text-[10px] font-semibold tracking-wide shadow-sm ${statusStyle[projStatus] || statusStyle.Active}`} title={projStatus}>
                           {projStatus}
                         </span>
                       </td>
@@ -343,9 +372,10 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                         <div className="flex justify-end gap-1">
                           <button
                             type="button"
-                            title="View project workspace"
+                            title={`View details for ${project.name}`}
+                            aria-label={`View ${project.name} details`}
                             onClick={() => navigate(`/admin/projects/${project._id}`)}
-                            className="rounded-lg p-1.5 text-[#2563EB] hover:bg-blue-50 cursor-pointer"
+                            className="rounded-lg p-1.5 text-[#2563EB] transition duration-150 hover:scale-105 hover:bg-blue-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 cursor-pointer motion-reduce:transform-none motion-reduce:transition-none"
                           >
                             <Eye className="h-4 w-4" />
                           </button>
@@ -353,17 +383,19 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                             <>
                               <button
                                 type="button"
-                                title="Edit project"
+                                title={`Edit ${project.name}`}
+                                aria-label={`Edit ${project.name}`}
                                 onClick={() => setEditingProject(project)}
-                                className="rounded-lg p-1.5 text-indigo-600 hover:bg-indigo-50 cursor-pointer"
+                                className="rounded-lg p-1.5 text-indigo-600 transition duration-150 hover:scale-105 hover:bg-indigo-50 hover:text-indigo-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 cursor-pointer motion-reduce:transform-none motion-reduce:transition-none"
                               >
                                 <Pencil className="h-4 w-4" />
                               </button>
                               <button
                                 type="button"
-                                title="Delete project"
+                                title={`Delete ${project.name}`}
+                                aria-label={`Delete ${project.name}`}
                                 onClick={() => setDeletingProject(project)}
-                                className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                className="rounded-lg p-1.5 text-rose-600 transition duration-150 hover:scale-105 hover:bg-rose-50 hover:text-rose-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 cursor-pointer motion-reduce:transform-none motion-reduce:transition-none"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
