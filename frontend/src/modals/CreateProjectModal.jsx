@@ -14,7 +14,7 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
   const [members, setMembers] = useState([]);
   const [memberSearch, setMemberSearch] = useState('');
   const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
-  const [endDate, setEndDate] = useState(new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0]);
+  const [endDate, setEndDate] = useState('');
   const [priority, setPriority] = useState('High');
   const [methodology, setMethodology] = useState('Scrum');
   const [status, setStatus] = useState('Active');
@@ -72,8 +72,8 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
     e.preventDefault();
     setError('');
 
-    if (!name.trim() || !key.trim() || !description.trim() || !lead) {
-      const msg = 'Complete all required fields (Name, Key, Description, Project Lead).';
+    if (!name.trim() || !key.trim() || !description.trim() || !lead || !startDate || !endDate) {
+      const msg = 'Complete all required fields (Name, Key, Description, Project Lead, Start Date, End Date).';
       setError(msg);
       toast.warning(msg);
       return;
