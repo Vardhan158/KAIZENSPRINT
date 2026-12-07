@@ -83,6 +83,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
   const [deactivatingEmployee, setDeactivatingEmployee] = useState(null);
   const [deactivating, setDeactivating] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
+  const cacheRef = useRef(new Map());
 
   const [deletingEmployee, setDeletingEmployee] = useState(null);
   const [deleting, setDeleting] = useState(false);
