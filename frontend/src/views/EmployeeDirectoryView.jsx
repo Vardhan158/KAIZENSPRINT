@@ -84,6 +84,8 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
   const [deactivating, setDeactivating] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
   const cacheRef = useRef(new Map());
+  const requestVersionRef = useRef(0);
+  const deletedIdsRef = useRef(new Set());
 
   const [deletingEmployee, setDeletingEmployee] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -102,15 +104,11 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Unable to delete employee.');
 
+      deletedIdsRef.current.add(String(deletingEmployee._id));
+      requestVersionRef.current += 1;
       cacheRef.current.clear();
-      setEmployees(prev => {
-        const updated = prev.filter(emp => emp._id !== deletingEmployee._id);
-        const activeCount = updated.filter(e => (e.accountStatus || 'Active') === 'Active').length;
-        const inactiveCount = updated.filter(e => (e.accountStatus || 'Active') === 'Inactive').length;
-        setSummary(s => ({ ...s, total: updated.length, active: activeCount, inactive: inactiveCount }));
-        return updated;
-      });
-
+      setEmployees(prev => prev.filter(emp => String(emp._id) !== String(deletingEmployee._id)));
+      setSummary(prev => ({ ...prev, total: Math.max(0, prev.total - 1), active: Math.max(0, prev.active - (deletingEmployee.accountStatus === 'Inactive' ? 0 : 1)), inactive: Math.max(0, prev.inactive - (deletingEmployee.accountStatus === 'Inactive' ? 1 : 0)) }));
       toast.success(`${deletingEmployee.name} archived/deleted successfully.`);
       setDeletingEmployee(null);
       await loadDirectory();
@@ -123,12 +121,13 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
   };
 
   const loadDirectory = useCallback(async (signal) => {
+    const requestVersion = ++requestVersionRef.current;
     setError('');
     const cacheKey = `search:${search.trim()}|status:${status}|role:${roleFilter}`;
     const cached = cacheRef.current.get(cacheKey);
 
     if (cached) {
-      setEmployees(cached.employees || []);
+      setEmployees((cached.employees || []).filter(emp => !deletedIdsRef.current.has(String(emp._id))));
       setSummary(cached.summary || emptySummary);
       setState('ready');
       return;
@@ -153,9 +152,10 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
       if (!response.ok) throw new Error(payload.error || 'Unable to load the employee directory.');
 
       const resultData = {
-        employees: payload.employees || [],
+        employees: (payload.employees || []).filter(emp => !deletedIdsRef.current.has(String(emp._id))),
         summary: payload.summary || emptySummary
       };
+      if (requestVersion !== requestVersionRef.current) return;
       cacheRef.current.set(cacheKey, resultData);
 
       setEmployees(resultData.employees);
@@ -169,11 +169,29 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
     } finally {
       setIsFetching(false);
     }
-  }, [search, status, token, employees.length]);
+  }, [search, status, roleFilter, token, employees.length]);
 
   useEffect(() => {
     cacheRef.current.clear();
   }, [refreshKey]);
+
+  useEffect(() => {
+    if (!token) return;
+    const socket = io(SOCKET_URL, { auth: { token } });
+    const handleDeleted = ({ _id } = {}) => {
+      if (!_id) return;
+      if (deletedIdsRef.current.has(String(_id))) return;
+      deletedIdsRef.current.add(String(_id));
+      requestVersionRef.current += 1;
+      cacheRef.current.clear();
+      setEmployees(prev => prev.filter(emp => String(emp._id) !== String(_id)));
+      setSummary(prev => ({ ...prev, total: Math.max(0, prev.total - 1) }));
+      loadDirectory();
+    };
+    socket.on('user_deleted', handleDeleted);
+    socket.on('employee_deleted', handleDeleted);
+    return () => socket.disconnect();
+  }, [token, loadDirectory]);
 
   useEffect(() => {
     const controller = new AbortController();

@@ -20,7 +20,7 @@ router.get('/admin', authenticateToken, async (req, res) => {
     }
     const [tasks, users, bugs, projects, sprints, recentAuditLogs, settings, approvedLeaves] = await Promise.all([
       Task.find().select('status assigneeId sprintId estimatedHours storyPoints dueDate createdAt').lean(),
-      User.find({ role: { $in: ['employee', 'EMPLOYEE'] }, accountStatus: { $ne: 'Archived' }, status: { $ne: 'ARCHIVED' } }).select('-password -passwordHash').lean(),
+      User.find({ role: { $in: ['employee', 'EMPLOYEE'] }, accountStatus: { $nin: ['Archived', 'ARCHIVED'] }, status: { $nin: ['ARCHIVED', 'Archived'] }, deletedAt: null }).select('-password -passwordHash').lean(),
       Bug.find().select('workflowStatus createdAt').lean(),
       Project.find().select('name key status createdAt').lean(),
       Sprint.find().select('name status startDate endDate projectId createdAt').sort({ createdAt: -1 }).lean(),

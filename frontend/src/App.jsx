@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { io } from 'socket.io-client';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
@@ -50,6 +50,9 @@ const TaskDetailModal = lazy(() => import('./modals/TaskDetailModal'));
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'https://kaizensprint.onrender.com';
+const filterDeletedUsers = users => (Array.isArray(users) ? users : []).filter(user =>
+  !user.deletedAt && String(user.accountStatus || '').toLowerCase() !== 'archived' && String(user.status || '').toLowerCase() !== 'archived'
+);
 
 export default function App() {
   const [token, setToken] = useState(localStorage.getItem('jira_token') || '');
@@ -81,6 +84,7 @@ export default function App() {
   const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
   const [showUserModal, setShowUserModal] = useState(false);
   const [employeeDirectoryVersion, setEmployeeDirectoryVersion] = useState(0);
+  const deletedUserIdsRef = useRef(new Set());
   const [showBugModal, setShowBugModal] = useState(false);
   const [showSprintModal, setShowSprintModal] = useState(false);
   const [selectedTaskDetail, setSelectedTaskDetail] = useState(null);
@@ -96,7 +100,7 @@ export default function App() {
     setGlobalSearchState('loading');
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`${API_BASE}/search?q=${encodeURIComponent(query)}`, {
+        const res = await fetch(`${API_BASE}/search?query=${encodeURIComponent(query)}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (res.ok) {
@@ -124,7 +128,7 @@ export default function App() {
       try {
         const cached = JSON.parse(sessionStorage.getItem(bootstrapCacheKey) || 'null');
         if (cached) {
-          setUsers(cached.users || []);
+          setUsers(filterDeletedUsers(cached.users).filter(user => !deletedUserIdsRef.current.has(String(user._id))));
           setProjects(cached.projects || []);
           setSprints(cached.sprints || []);
           setTasks(cached.tasks || []);
@@ -166,7 +170,7 @@ export default function App() {
       }));
       const [userPayload, projectData, sprintData, taskData, bugData, progressData, dashboard] = payloads;
       const nextData = {
-        users: Array.isArray(userPayload) ? userPayload : (userPayload?.users || []),
+        users: filterDeletedUsers(Array.isArray(userPayload) ? userPayload : (userPayload?.users || [])).filter(user => !deletedUserIdsRef.current.has(String(user._id))),
         projects: projectData || [],
         sprints: sprintData || [],
         tasks: taskData || [],
@@ -175,7 +179,7 @@ export default function App() {
         workloadData: [],
         dashboardData: dashboard || null
       };
-      setUsers(nextData.users);
+      setUsers(nextData.users.filter(user => !deletedUserIdsRef.current.has(String(user._id))));
       setProjects(nextData.projects);
       setSprints(nextData.sprints);
       setTasks(nextData.tasks);
@@ -329,9 +333,23 @@ export default function App() {
     socket.on('bug_created', refreshBugs);
     socket.on('bug_updated', refreshBugs);
     socket.on('progress_logged', refreshProgress);
+    const removeDeletedUser = ({ _id } = {}) => {
+      if (!_id) return;
+      deletedUserIdsRef.current.add(String(_id));
+      setUsers(prev => prev.filter(user => String(user._id) !== String(_id)));
+      try {
+        const cached = JSON.parse(sessionStorage.getItem(bootstrapCacheKey) || 'null');
+        if (cached) {
+          cached.users = filterDeletedUsers(cached.users).filter(user => String(user._id) !== String(_id));
+          sessionStorage.setItem(bootstrapCacheKey, JSON.stringify(cached));
+        }
+      } catch { /* Ignore unavailable browser cache. */ }
+    };
+    socket.on('user_deleted', removeDeletedUser);
+    socket.on('employee_deleted', removeDeletedUser);
 
     return () => socket.disconnect();
-  }, [token, refreshTasks, refreshSprints, refreshBugs, refreshProgress]);
+  }, [token, refreshTasks, refreshSprints, refreshBugs, refreshProgress, bootstrapCacheKey]);
 
   const handleLogout = () => {
     localStorage.removeItem('jira_token');

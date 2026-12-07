@@ -60,7 +60,7 @@ class EmployeeService {
 
   static async getUsersAndOptions() {
     const adminEmail = process.env.ADMIN_EMAIL || 'admin@kaizensprint.io';
-    const users = await User.find({ email: { $ne: adminEmail }, role: { $in: ['employee', 'EMPLOYEE'] }, accountStatus: { $ne: 'Archived' }, status: { $ne: 'ARCHIVED' } })
+    const users = await User.find({ email: { $ne: adminEmail }, role: { $in: ['employee', 'EMPLOYEE'] }, accountStatus: { $nin: ['Archived', 'ARCHIVED'] }, status: { $nin: ['ARCHIVED', 'Archived'] }, deletedAt: null })
       .select('-password -passwordHash')
       .sort({ createdAt: -1 });
 
@@ -95,8 +95,9 @@ class EmployeeService {
     const adminEmail = (process.env.ADMIN_EMAIL || 'admin@kaizensprint.io').toLowerCase().trim();
 
     const allUsers = await User.find({
-      accountStatus: { $ne: 'Archived' },
-      status: { $ne: 'ARCHIVED' }
+      accountStatus: { $nin: ['Archived', 'ARCHIVED'] },
+      status: { $nin: ['ARCHIVED', 'Archived'] },
+      deletedAt: null
     })
       .select('employeeId name email role designation mobileNumber workingHoursPerDay accountStatus status avatar createdAt updatedAt')
       .sort({ name: 1 })
@@ -299,13 +300,13 @@ class EmployeeService {
     ).select('-password -passwordHash');
 
     if (!updated) throw new Error('User not found');
-    SocketService.disconnectUser(id);
+    if (io) io.in(`user_${id}`).disconnectSockets(true);
     return updated;
   }
 
   static async deleteEmployee(id, reqUser, io) {
     const user = await User.findById(id);
-    if (!user) throw new Error('Employee not found.');
+    if (!user || user.deletedAt || ['archived'].includes(String(user.accountStatus || '').toLowerCase()) || String(user.status || '').toLowerCase() === 'archived') throw new Error('Employee not found.');
 
     const assignedTasksCount = await Task.countDocuments({ assigneeId: id, status: { $ne: 'done' } });
     const ledProjectsCount = await Project.countDocuments({ lead: id });
@@ -321,6 +322,7 @@ class EmployeeService {
 
     user.accountStatus = 'Archived';
     user.status = 'ARCHIVED';
+    user.deletedAt = new Date();
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
 
@@ -336,6 +338,8 @@ class EmployeeService {
       io.emit('user_deleted', { _id: id });
       io.emit('employee_deleted', { _id: id });
     }
+
+    SocketService.disconnectUser(id);
 
     return { message: 'Employee archived successfully', _id: id };
   }

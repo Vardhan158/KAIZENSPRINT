@@ -23,7 +23,11 @@ const login = async (req, res) => {
       return res.status(400).json({ error: 'Invalid email or password.' });
     }
 
-    if (String(user.accountStatus || user.status || '').toLowerCase().includes('inactive')) {
+    const accountStatus = String(user.accountStatus || user.status || '').toLowerCase();
+    if (user.deletedAt || accountStatus === 'archived' || String(user.status || '').toLowerCase() === 'archived') {
+      return res.status(403).json({ error: 'Account archived. Please contact your administrator.' });
+    }
+    if (accountStatus.includes('inactive')) {
       return res.status(403).json({ error: 'Account deactivated. Please contact your administrator.' });
     }
 

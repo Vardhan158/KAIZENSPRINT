@@ -39,8 +39,11 @@ const authenticateToken = async (req, res, next) => {
       }
 
       // Reject deleted or inactive users
-      const isInactive = String(user.accountStatus || user.status || '').toLowerCase().includes('inactive');
-      if (isInactive) {
+      const accountStatus = String(user.accountStatus || user.status || '').toLowerCase();
+      if (user.deletedAt || accountStatus === 'archived' || String(user.status || '').toLowerCase() === 'archived') {
+        return res.status(403).json({ error: 'Account archived. Access revoked.' });
+      }
+      if (accountStatus.includes('inactive')) {
         return res.status(403).json({ error: 'Account deactivated. Access revoked.' });
       }
 

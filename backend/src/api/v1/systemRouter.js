@@ -34,7 +34,7 @@ router.get('/search', authenticateToken, async (req, res) => {
 
     const employeeQuery = isEmployee
       ? { _id: req.user.id, $or: [{ name: pattern }, { email: pattern }, { designation: pattern }] }
-      : { role: { $in: ['employee', 'EMPLOYEE'] }, $or: [{ name: pattern }, { email: pattern }, { designation: pattern }] };
+      : { role: { $in: ['employee', 'EMPLOYEE'] }, accountStatus: { $nin: ['Archived', 'ARCHIVED'] }, status: { $nin: ['Archived', 'ARCHIVED'] }, deletedAt: null, $or: [{ name: pattern }, { email: pattern }, { designation: pattern }] };
 
     const bugQuery = isEmployee
       ? { assignedTo: req.user.id, $or: [{ title: pattern }, { bugId: pattern }, { description: pattern }] }

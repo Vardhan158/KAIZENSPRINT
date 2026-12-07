@@ -21,6 +21,7 @@ const userSchema = new mongoose.Schema({
   avatar: { type: String, default: '' },
   accountStatus: { type: String, default: 'Active' },
   status: { type: String, default: 'ACTIVE' },
+  deletedAt: { type: Date, default: null },
   emailVerified: { type: Boolean, default: true },
   tokenVersion: { type: Number, default: 0 },
   activationTokenHash: { type: String, default: null, select: false },
@@ -38,6 +39,12 @@ userSchema.pre('save', function (next) {
   }
   if (this.role) {
     this.role = this.role.toLowerCase();
+  }
+  if (String(this.accountStatus || this.status || '').toLowerCase() === 'archived' || String(this.status || '').toLowerCase() === 'archived') {
+    this.accountStatus = 'Archived';
+    this.status = 'ARCHIVED';
+    next();
+    return;
   }
   const statusStr = String(this.accountStatus || this.status || 'Active').toLowerCase();
   if (statusStr.includes('inactive')) {

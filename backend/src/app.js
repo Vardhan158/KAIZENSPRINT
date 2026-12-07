@@ -99,6 +99,13 @@ app.use('/api/auth', authLimiter);
 
 app.use('/uploads', express.static(uploadsDir));
 
+// Socket.IO is initialized before the server starts accepting requests.
+// Attach it before the API routers so mutations can publish their events.
+app.use((req, res, next) => {
+  req.io = require('../infrastructure/sockets/SocketService').io;
+  next();
+});
+
 // V1 API Endpoints
 app.use('/api/v1', v1ApiRouter);
 

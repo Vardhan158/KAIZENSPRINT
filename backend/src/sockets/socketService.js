@@ -31,7 +31,11 @@ class SocketService {
           return next(new Error('Authentication error: User no longer exists.'));
         }
 
-        const isInactive = String(user.accountStatus || user.status || '').toLowerCase().includes('inactive');
+        const status = String(user.accountStatus || user.status || '').toLowerCase();
+        if (user.deletedAt || status === 'archived' || String(user.status || '').toLowerCase() === 'archived') {
+          return next(new Error('Authentication error: Archived account.'));
+        }
+        const isInactive = status.includes('inactive');
         if (isInactive) {
           return next(new Error('Authentication error: Account deactivated.'));
         }
