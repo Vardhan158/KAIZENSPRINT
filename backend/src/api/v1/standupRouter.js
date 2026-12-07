@@ -21,7 +21,7 @@ router.get('/admin-feed', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { employeeId, projectId, sprintId, date } = req.query;
     const [employees, projects, sprints] = await Promise.all([
-      User.find({ role: { $in: ['employee', 'EMPLOYEE'] } }).select('_id employeeId name email role designation avatar').sort({ name: 1 }).lean(),
+      User.find({ role: { $in: ['employee', 'EMPLOYEE'] }, accountStatus: { $ne: 'Archived' }, status: { $ne: 'ARCHIVED' } }).select('_id employeeId name email role designation avatar').sort({ name: 1 }).lean(),
       Project.find().select('_id name key status').sort({ name: 1 }).lean(),
       Sprint.find().select('_id name projectId status').sort({ startDate: -1, name: 1 }).lean()
     ]);

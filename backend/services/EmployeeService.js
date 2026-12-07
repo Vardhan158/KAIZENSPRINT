@@ -60,7 +60,7 @@ class EmployeeService {
 
   static async getUsersAndOptions() {
     const adminEmail = process.env.ADMIN_EMAIL || 'admin@kaizensprint.io';
-    const users = await User.find({ email: { $ne: adminEmail }, role: { $in: ['employee', 'EMPLOYEE'] } })
+    const users = await User.find({ email: { $ne: adminEmail }, role: { $in: ['employee', 'EMPLOYEE'] }, accountStatus: { $ne: 'Archived' }, status: { $ne: 'ARCHIVED' } })
       .select('-password -passwordHash')
       .sort({ createdAt: -1 });
 
@@ -94,7 +94,10 @@ class EmployeeService {
     const status = String(query.status || '').trim();
     const adminEmail = (process.env.ADMIN_EMAIL || 'admin@kaizensprint.io').toLowerCase().trim();
 
-    const allUsers = await User.find({})
+    const allUsers = await User.find({
+      accountStatus: { $ne: 'Archived' },
+      status: { $ne: 'ARCHIVED' }
+    })
       .select('employeeId name email role designation mobileNumber workingHoursPerDay accountStatus status avatar createdAt updatedAt')
       .sort({ name: 1 })
       .lean();

@@ -93,7 +93,7 @@ router.patch('/:id/status', authenticateToken, requireAdmin, updateEmployeeStatu
 router.get('/', authenticateToken, async (req, res) => {
   try {
     const { page, limit, skip, search } = getPaginationAndFilters(req);
-    const filter = { role: { $in: ['employee', 'EMPLOYEE'] } };
+    const filter = { role: { $in: ['employee', 'EMPLOYEE'] }, accountStatus: { $ne: 'Archived' }, status: { $ne: 'ARCHIVED' } };
     if (search) {
       filter.$or = [
         { name: { $regex: search, $options: 'i' } },
