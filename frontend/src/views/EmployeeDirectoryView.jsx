@@ -150,16 +150,19 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
     if (!deactivatingEmployee) return;
     setDeactivating(true);
 
+    const isCurrentlyInactive = deactivatingEmployee.accountStatus === 'Inactive';
+    const newStatus = isCurrentlyInactive ? 'Active' : 'Inactive';
+
     try {
       const response = await fetch(`${API_BASE}/users/${deactivatingEmployee._id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ accountStatus: 'Inactive' })
+        body: JSON.stringify({ accountStatus: newStatus, isInactive: newStatus === 'Inactive' })
       });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || 'Unable to deactivate employee.');
+      if (!response.ok) throw new Error(payload.error || 'Unable to update employee status.');
 
-      toast.success(`${deactivatingEmployee.name} deactivated successfully.`);
+      toast.success(`${deactivatingEmployee.name} account ${newStatus === 'Inactive' ? 'deactivated' : 'reactivated'} successfully.`);
       setDeactivatingEmployee(null);
       await loadDirectory();
     } catch (requestError) {
@@ -384,7 +387,19 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
                         <div className="flex justify-end gap-1.5 opacity-90 group-hover:opacity-100 transition-opacity">
                           <button type="button" title="View employee profile & details" aria-label="View employee profile & details" onClick={() => navigate(`/admin/employees/${employee._id}`)} className="rounded-xl p-2 text-[#2563EB] hover:bg-blue-100/80 transition-all active:scale-95 cursor-pointer"><Eye className="h-4 w-4" /></button>
                           <button type="button" title="Edit employee account settings" aria-label="Edit employee account settings" onClick={() => setEditingEmployee(employee)} className="rounded-xl p-2 text-indigo-600 hover:bg-indigo-100/80 transition-all active:scale-95 cursor-pointer"><Pencil className="h-4 w-4" /></button>
-                          <button type="button" title={employeeStatus === 'Inactive' ? 'Account is already inactive' : 'Deactivate employee account'} aria-label={employeeStatus === 'Inactive' ? 'Account is already inactive' : 'Deactivate employee account'} disabled={employeeStatus === 'Inactive'} onClick={() => setDeactivatingEmployee(employee)} className="rounded-xl p-2 text-rose-600 hover:bg-rose-100/80 disabled:cursor-not-allowed disabled:opacity-30 transition-all active:scale-95 cursor-pointer"><UserMinus className="h-4 w-4" /></button>
+                          <button
+                            type="button"
+                            title={employeeStatus === 'Inactive' ? 'Reactivate employee account' : 'Deactivate employee account'}
+                            aria-label={employeeStatus === 'Inactive' ? 'Reactivate employee account' : 'Deactivate employee account'}
+                            onClick={() => setDeactivatingEmployee(employee)}
+                            className={`rounded-xl p-2 transition-all active:scale-95 cursor-pointer ${
+                              employeeStatus === 'Inactive'
+                                ? 'text-emerald-600 hover:bg-emerald-100/80 bg-emerald-50/50'
+                                : 'text-rose-600 hover:bg-rose-100/80'
+                            }`}
+                          >
+                            {employeeStatus === 'Inactive' ? <UserCheck className="h-4 w-4" /> : <UserMinus className="h-4 w-4" />}
+                          </button>
                         </div>
                       </td>
                     </tr>;
@@ -450,13 +465,13 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
       {deactivatingEmployee && (
         <ConfirmModal
           isOpen={Boolean(deactivatingEmployee)}
-          title="Deactivate Employee Account"
+          title={deactivatingEmployee.accountStatus === 'Inactive' ? 'Reactivate Employee Account' : 'Deactivate Employee Account'}
           itemName={deactivatingEmployee.name}
-          message={`Are you sure you want to deactivate ${deactivatingEmployee.name}'s account?`}
-          warning="They will no longer be able to sign in to their account."
-          confirmLabel="Deactivate"
+          message={`Are you sure you want to ${deactivatingEmployee.accountStatus === 'Inactive' ? 'reactivate' : 'deactivate'} ${deactivatingEmployee.name}'s account?`}
+          warning={deactivatingEmployee.accountStatus === 'Inactive' ? 'They will regain sign-in access to their account.' : 'They will no longer be able to sign in to their account.'}
+          confirmLabel={deactivatingEmployee.accountStatus === 'Inactive' ? 'Reactivate' : 'Deactivate'}
           cancelLabel="Cancel"
-          confirmVariant="danger"
+          confirmVariant={deactivatingEmployee.accountStatus === 'Inactive' ? 'primary' : 'danger'}
           loading={deactivating}
           onConfirm={handleConfirmDeactivate}
           onClose={() => setDeactivatingEmployee(null)}
