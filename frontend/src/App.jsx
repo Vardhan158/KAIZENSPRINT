@@ -431,13 +431,15 @@ export default function App() {
                       </>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => setShowTaskModal(true)}
-                      className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-4 py-1.5 text-xs font-semibold shadow-sm cursor-pointer"
-                    >
-                      <span>Create Task</span>
-                    </button>
+                    {currentUser?.role === 'admin' && (
+                      <button
+                        type="button"
+                        onClick={() => setShowTaskModal(true)}
+                        className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-4 py-1.5 text-xs font-semibold shadow-sm cursor-pointer"
+                      >
+                        <span>Create Task</span>
+                      </button>
+                    )}
                   </div>
                 </header>
 
