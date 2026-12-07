@@ -277,16 +277,16 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                   }).filter(Boolean);
                   const visibleMembers = memberDetails.slice(0, 3);
                   return (
-                    <tr key={project._id} tabIndex={0} className="hover:bg-blue-50/50 focus-within:bg-blue-50/60 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-inset">
-                      <td className="px-2 py-4">
-                        <span className="font-mono text-xs font-bold text-[#2563EB] bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200 uppercase">
-                          <span className="block truncate">{project.key}</span>
+                    <tr key={project._id} tabIndex={0} className="h-[68px] hover:bg-blue-50/50 focus-within:bg-blue-50/60 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-inset">
+                      <td className="px-2 py-3 align-middle">
+                        <span className="inline-flex w-fit max-w-full items-center whitespace-nowrap rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 font-mono text-xs font-bold uppercase text-[#2563EB]">
+                          {project.key}
                         </span>
                       </td>
-                      <td className="px-2 py-4">
+                      <td className="px-2 py-3 align-middle">
                         <span className="block truncate text-sm font-semibold text-[#0F172A]" title={project.name}>{project.name}</span>
                       </td>
-                      <td className="px-2 py-4">
+                      <td className="px-2 py-3 align-middle">
                         <div className="flex min-w-0 items-center gap-2">
                           {project.lead?.avatar ? (
                             <img src={project.lead.avatar} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-slate-200" />
@@ -298,7 +298,7 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                           </span>
                         </div>
                       </td>
-                      <td className="px-2 py-4">
+                      <td className="px-2 py-3 align-middle">
                         <div className="flex min-w-0 items-center gap-2">
                           <div className="flex shrink-0 items-center pl-1">
                             {visibleMembers.map((member, index) => (
@@ -323,7 +323,7 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                           <span className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-blue-50 px-1.5 text-[10px] font-bold text-[#2563EB]" title={`${projectMembers.length} team ${projectMembers.length === 1 ? 'member' : 'members'}`} aria-label={`${projectMembers.length} team ${projectMembers.length === 1 ? 'member' : 'members'}`}>{projectMembers.length}</span>
                         </div>
                       </td>
-                      <td className="px-2 py-4">
+                      <td className="px-2 py-3 align-middle">
                         <div className="space-y-1">
                           <div className="flex justify-between text-[11px] font-medium text-[#475569]">
                             <span>{doneCount}/{projTasks.length} done</span>
@@ -334,18 +334,18 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                           </div>
                         </div>
                       </td>
-                      <td className="px-2 py-4">
+                      <td className="px-2 py-3 align-middle">
                         <span className={`inline-flex max-w-full truncate rounded-full border px-2 py-1 text-[11px] font-semibold ${statusStyle[projStatus] || statusStyle.Active}`} title={projStatus}>
                           {projStatus}
                         </span>
                       </td>
-                      <td className="px-1 py-4 text-right">
-                        <div className="flex justify-end gap-0">
+                      <td className="px-1 py-3 align-middle text-right">
+                        <div className="flex justify-end gap-1">
                           <button
                             type="button"
                             title="View project workspace"
                             onClick={() => navigate(`/admin/projects/${project._id}`)}
-                            className="rounded-lg p-1 text-[#2563EB] hover:bg-blue-50 cursor-pointer"
+                            className="rounded-lg p-1.5 text-[#2563EB] hover:bg-blue-50 cursor-pointer"
                           >
                             <Eye className="h-4 w-4" />
                           </button>
@@ -355,7 +355,7 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                                 type="button"
                                 title="Edit project"
                                 onClick={() => setEditingProject(project)}
-                                className="rounded-lg p-1 text-indigo-600 hover:bg-indigo-50 cursor-pointer"
+                                className="rounded-lg p-1.5 text-indigo-600 hover:bg-indigo-50 cursor-pointer"
                               >
                                 <Pencil className="h-4 w-4" />
                               </button>
@@ -363,7 +363,7 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                                 type="button"
                                 title="Delete project"
                                 onClick={() => setDeletingProject(project)}
-                                className="rounded-lg p-1 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 cursor-pointer"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
