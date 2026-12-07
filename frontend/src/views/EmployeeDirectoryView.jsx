@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { Eye, Pencil, Search, UserMinus, UserPlus, Users, UserCheck, UserX, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { io } from 'socket.io-client';
 import EditUserModal from '../modals/EditUserModal';
 import ConfirmModal from '../modals/ConfirmModal';
 import toast from '../utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'https://kaizensprint.onrender.com';
 const emptySummary = { total: 0, active: 0, inactive: 0 };
 
 const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
@@ -146,8 +148,25 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
     };
   }, [loadDirectory, refreshKey]);
 
+  useEffect(() => {
+    if (!token) return;
+    const socket = io(SOCKET_URL, { auth: { token } });
+    socket.on('user_updated', () => {
+      cacheRef.current.clear();
+      loadDirectory();
+    });
+    socket.on('employee_updated', () => {
+      cacheRef.current.clear();
+      loadDirectory();
+    });
+    return () => socket.disconnect();
+  }, [token, loadDirectory]);
+
+  const deactivatingRef = useRef(false);
+
   const handleConfirmDeactivate = async () => {
-    if (!deactivatingEmployee) return;
+    if (!deactivatingEmployee || deactivatingRef.current) return;
+    deactivatingRef.current = true;
     setDeactivating(true);
 
     const isCurrentlyInactive = deactivatingEmployee.accountStatus === 'Inactive';
@@ -162,6 +181,16 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Unable to update employee status.');
 
+      cacheRef.current.clear();
+
+      setEmployees(prev => {
+        const updated = prev.map(emp => emp._id === deactivatingEmployee._id ? { ...emp, accountStatus: newStatus } : emp);
+        const activeCount = updated.filter(e => (e.accountStatus || 'Active') === 'Active').length;
+        const inactiveCount = updated.filter(e => (e.accountStatus || 'Active') === 'Inactive').length;
+        setSummary(s => ({ ...s, active: activeCount, inactive: inactiveCount }));
+        return updated;
+      });
+
       toast.success(`${deactivatingEmployee.name} account ${newStatus === 'Inactive' ? 'deactivated' : 'reactivated'} successfully.`);
       setDeactivatingEmployee(null);
       await loadDirectory();
@@ -170,6 +199,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
       toast.error(requestError.message);
       setState('error');
     } finally {
+      deactivatingRef.current = false;
       setDeactivating(false);
     }
   };
