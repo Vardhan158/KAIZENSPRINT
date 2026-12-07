@@ -15,7 +15,7 @@ router.get('/', authenticateToken, getTasks);
 router.get('/:id', authenticateToken, getTaskById);
 router.post('/', authenticateToken, requireAdmin, createTask);
 router.patch('/:id/complete', authenticateToken, markTaskCompleted);
-router.patch('/:id', authenticateToken, requireAdmin, updateTask);
+router.patch('/:id', authenticateToken, updateTask);
 router.delete('/:id/attachments/:attachmentId', authenticateToken, deleteAttachment);
 router.delete('/:id', authenticateToken, requireAdmin, deleteTask);
 router.post('/:id/approval', authenticateToken, requireAdmin, handleApprovalAction);

@@ -93,10 +93,20 @@ const createTask = async (req, res) => {
 const updateTask = async (req, res) => {
   try {
     const { id } = req.params;
-    const updates = { ...req.body };
     const task = await Task.findById(id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
 
+    const isEmployee = String(req.user?.role).toLowerCase() === 'employee';
+    if (isEmployee) {
+      if (!task.assigneeId || String(task.assigneeId) !== String(req.user.id)) {
+        return res.status(403).json({ error: 'You are only authorized to update your assigned tasks.' });
+      }
+      delete req.body.assigneeId;
+      delete req.body.projectId;
+      delete req.body.reporterId;
+    }
+
+    const updates = { ...req.body };
     if (updates.status && updates.status !== task.status) {
       task.auditHistory = task.auditHistory || [];
       task.auditHistory.push({

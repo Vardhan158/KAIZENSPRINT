@@ -6,9 +6,8 @@
   <component name="ChangeListManager">
     <list default="true" id="bdb2c6d5-4d8e-4db7-971c-7f057d89f551" name="Changes" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/index.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/index.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/EditUserModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/EditUserModal.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/details/EmployeeDetailView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/details/EmployeeDetailView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/routes/taskRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/taskRoutes.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/layouts/EmployeeLayout.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/layouts/EmployeeLayout.jsx" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />

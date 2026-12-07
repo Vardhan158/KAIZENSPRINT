@@ -2,7 +2,7 @@ import React from 'react';
 import Sidebar from '../components/Sidebar';
 import NotificationDropdown from '../components/NotificationDropdown';
 
-export default function EmployeeLayout({ children, currentUser, handleLogout, token, onOpenTaskModal }) {
+export default function EmployeeLayout({ children, currentUser, handleLogout, token }) {
   return (
     <div className="min-h-screen cinematic-bg flex font-sans">
       <Sidebar
@@ -24,14 +24,6 @@ export default function EmployeeLayout({ children, currentUser, handleLogout, to
 
           <div className="flex items-center space-x-3">
             <NotificationDropdown currentUser={currentUser} token={token} />
-
-            <button
-              type="button"
-              onClick={onOpenTaskModal}
-              className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-4 py-2 text-sm font-semibold shadow-sm transition cursor-pointer"
-            >
-              <span>Create Task</span>
-            </button>
           </div>
         </header>
 

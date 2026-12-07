@@ -26,24 +26,35 @@ router.get('/search', authenticateToken, async (req, res) => {
 
     const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const pattern = new RegExp(escaped, 'i');
+    const isEmployee = String(req.user?.role).toLowerCase() === 'employee';
+
+    const taskQuery = isEmployee
+      ? { assigneeId: req.user.id, $or: [{ title: pattern }, { taskId: pattern }, { description: pattern }] }
+      : { $or: [{ title: pattern }, { taskId: pattern }, { description: pattern }] };
+
+    const employeeQuery = isEmployee
+      ? { _id: req.user.id, $or: [{ name: pattern }, { email: pattern }, { designation: pattern }] }
+      : { role: { $in: ['employee', 'EMPLOYEE'] }, $or: [{ name: pattern }, { email: pattern }, { designation: pattern }] };
+
+    const bugQuery = isEmployee
+      ? { assignedTo: req.user.id, $or: [{ title: pattern }, { bugId: pattern }, { description: pattern }] }
+      : { $or: [{ title: pattern }, { bugId: pattern }, { description: pattern }] };
+
     const [tasks, projects, employees, bugs] = await Promise.all([
-      Task.find({ $or: [{ title: pattern }, { taskId: pattern }, { description: pattern }] })
-        .select('taskId title status').limit(5).lean(),
-      Project.find({ $or: [{ name: pattern }, { key: pattern }, { description: pattern }] })
+      Task.find(taskQuery).select('taskId title status').limit(5).lean(),
+      Project.find(isEmployee ? { members: req.user.id, $or: [{ name: pattern }, { key: pattern }] } : { $or: [{ name: pattern }, { key: pattern }, { description: pattern }] })
         .select('name key status').limit(5).lean(),
-      User.find({ role: { $in: ['employee', 'EMPLOYEE'] }, $or: [{ name: pattern }, { email: pattern }, { designation: pattern }] })
-        .select('name email designation').limit(5).lean(),
-      Bug.find({ $or: [{ title: pattern }, { bugId: pattern }, { description: pattern }] })
-        .select('bugId title workflowStatus').limit(5).lean()
+      User.find(employeeQuery).select('name email designation').limit(5).lean(),
+      Bug.find(bugQuery).select('bugId title workflowStatus').limit(5).lean()
     ]);
 
     res.json({
       query,
       results: [
-        ...tasks.map(item => ({ id: item._id, type: 'task', primary: item.title, secondary: item.taskId, href: `/admin/tasks/${item._id}` })),
-        ...projects.map(item => ({ id: item._id, type: 'project', primary: item.name, secondary: item.key, href: `/admin/projects/${item._id}` })),
-        ...employees.map(item => ({ id: item._id, type: 'employee', primary: item.name, secondary: item.designation || item.email, href: `/admin/employees/${item._id}` })),
-        ...bugs.map(item => ({ id: item._id, type: 'bug', primary: item.title, secondary: item.bugId, href: '/admin/bugs' }))
+        ...tasks.map(item => ({ id: item._id, type: 'task', primary: item.title, secondary: item.taskId, href: isEmployee ? `/employee/tasks` : `/admin/tasks/${item._id}` })),
+        ...projects.map(item => ({ id: item._id, type: 'project', primary: item.name, secondary: item.key, href: isEmployee ? `/employee/projects` : `/admin/projects/${item._id}` })),
+        ...employees.map(item => ({ id: item._id, type: 'employee', primary: item.name, secondary: item.designation || item.email, href: isEmployee ? `/employee/profile` : `/admin/employees/${item._id}` })),
+        ...bugs.map(item => ({ id: item._id, type: 'bug', primary: item.title, secondary: item.bugId, href: isEmployee ? `/employee/bugs` : '/admin/bugs' }))
       ]
     });
   } catch (err) {
