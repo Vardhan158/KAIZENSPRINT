@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Plus, Search, FolderPlus, Eye, Pencil, Trash2, CheckCircle2, Clock, Layers, FolderKanban } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { io } from 'socket.io-client';
 import CreateProjectModal from '../modals/CreateProjectModal';
 import EditProjectModal from '../modals/EditProjectModal';
 import ConfirmModal from '../modals/ConfirmModal';
 import toast from '../utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'https://kaizensprint.onrender.com';
 
 const statusStyle = {
   Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -15,7 +17,7 @@ const statusStyle = {
   Planning: 'bg-purple-50 text-purple-700 border-purple-200'
 };
 
-export default function ProjectsView({ projects = [], users = [], tasks = [], currentUser, token, fetchAllData }) {
+export default function ProjectsView({ projects = [], users = [], tasks = [], currentUser, token, fetchAllData, loading = false }) {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -27,7 +29,17 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
   const safeProjects = Array.isArray(projects) ? projects : [];
   const safeUsers = Array.isArray(users) ? users : [];
 
-  // Compute KPI metrics dynamically from actual MongoDB project records
+  // Real-time Socket.io Sync for projects
+  useEffect(() => {
+    if (!token) return;
+    const socket = io(SOCKET_URL, { auth: { token } });
+    socket.on('project_created', fetchAllData);
+    socket.on('project_updated', fetchAllData);
+    socket.on('project_deleted', fetchAllData);
+    return () => socket.disconnect();
+  }, [token, fetchAllData]);
+
+  // Compute KPI metrics dynamically from MongoDB records
   const totalProjects = safeProjects.length;
   const activeProjects = safeProjects.filter(p => String(p.status || '').toLowerCase() === 'active').length;
   const completedProjects = safeProjects.filter(p => String(p.status || '').toLowerCase() === 'completed').length;
@@ -77,10 +89,10 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
   };
 
   const metrics = [
-    { label: 'Total Projects', value: totalProjects, icon: FolderKanban, iconClass: 'bg-blue-50 text-[#2563EB]' },
-    { label: 'Active', value: activeProjects, icon: Layers, iconClass: 'bg-emerald-50 text-emerald-600' },
-    { label: 'Completed', value: completedProjects, icon: CheckCircle2, iconClass: 'bg-blue-50 text-blue-600' },
-    { label: 'On Hold', value: onHoldProjects, icon: Clock, iconClass: 'bg-amber-50 text-amber-600' }
+    { label: 'Total Projects', value: totalProjects, icon: FolderKanban, iconClass: 'bg-blue-50 text-[#2563EB]', filterValue: 'All' },
+    { label: 'Active', value: activeProjects, icon: Layers, iconClass: 'bg-emerald-50 text-emerald-600', filterValue: 'Active' },
+    { label: 'Completed', value: completedProjects, icon: CheckCircle2, iconClass: 'bg-blue-50 text-blue-600', filterValue: 'Completed' },
+    { label: 'On Hold', value: onHoldProjects, icon: Clock, iconClass: 'bg-amber-50 text-amber-600', filterValue: 'On Hold' }
   ];
 
   return (
@@ -102,27 +114,40 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
         )}
       </div>
 
-      {/* KPI Cards Grid */}
+      {/* Clickable KPI Cards Grid with Active Filter Indicators & Hover Effects */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map(({ label, value, icon: Icon, iconClass }) => (
-          <article key={label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#475569]">{label}</p>
-                <p className="mt-2 text-3xl font-extrabold text-[#0F172A]">{value}</p>
+        {metrics.map(({ label, value, icon: Icon, iconClass, filterValue }) => {
+          const isActive = statusFilter === filterValue;
+          return (
+            <article
+              key={label}
+              onClick={() => setStatusFilter(filterValue)}
+              role="button"
+              tabIndex={0}
+              className={`rounded-2xl border bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md cursor-pointer group relative overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
+                isActive ? 'border-[#2563EB] bg-blue-50/40 shadow-xs' : 'border-slate-200 hover:border-blue-300'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#475569] group-hover:text-[#0F172A] transition-colors">{label}</p>
+                  <p className="mt-2 text-3xl font-extrabold text-[#0F172A]">
+                    {loading ? '—' : value}
+                  </p>
+                </div>
+                <span className={`rounded-xl p-3 transition-transform duration-300 group-hover:scale-110 shadow-xs ${iconClass}`}>
+                  <Icon className="h-5 w-5" />
+                </span>
               </div>
-              <span className={`rounded-xl p-3 ${iconClass}`}>
-                <Icon className="h-5 w-5" />
-              </span>
-            </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
 
       {/* Main Table Container */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {/* Controls Bar */}
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-5 md:flex-row">
+        <div className="flex flex-col gap-3 border-b border-slate-200 p-5 md:flex-row md:items-center">
           <label className="relative flex-1">
             <span className="sr-only">Search projects</span>
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -150,8 +175,29 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
           </label>
         </div>
 
+        {/* Skeleton Loading State */}
+        {loading && (
+          <div className="p-6 space-y-4 animate-pulse">
+            <div className="h-10 bg-slate-100 rounded-xl w-full" />
+            {[...Array(4)].map((_, i) => (
+              <div key={i} className="flex items-center justify-between py-4 border-b border-slate-100">
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 rounded-full bg-slate-200" />
+                  <div className="space-y-2">
+                    <div className="h-4 bg-slate-200 rounded w-36" />
+                    <div className="h-3 bg-slate-100 rounded w-24" />
+                  </div>
+                </div>
+                <div className="h-4 bg-slate-200 rounded w-28" />
+                <div className="h-6 bg-slate-200 rounded-full w-20" />
+                <div className="h-8 bg-slate-200 rounded-xl w-24" />
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Empty State */}
-        {safeProjects.length === 0 && (
+        {!loading && safeProjects.length === 0 && (
           <div className="px-6 py-16 text-center">
             <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-[#2563EB]">
               <FolderPlus className="h-6 w-6" />
@@ -172,8 +218,8 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
           </div>
         )}
 
-        {/* Search / Filter Empty State */}
-        {safeProjects.length > 0 && filteredProjects.length === 0 && (
+        {/* Search / Filter Empty State (No Results) */}
+        {!loading && safeProjects.length > 0 && filteredProjects.length === 0 && (
           <div className="px-6 py-16 text-center">
             <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-[#2563EB]">
               <FolderKanban className="h-6 w-6" />
@@ -182,11 +228,18 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
             <p className="mx-auto mt-2 max-w-md text-sm text-[#475569]">
               Adjust search or status filter to find another project.
             </p>
+            <button
+              type="button"
+              onClick={() => { setSearchTerm(''); setStatusFilter('All'); }}
+              className="mt-3 font-bold text-[#2563EB] hover:underline cursor-pointer text-xs"
+            >
+              Reset filters
+            </button>
           </div>
         )}
 
         {/* Project Records Table */}
-        {filteredProjects.length > 0 && (
+        {!loading && filteredProjects.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-left">
               <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-[#475569]">
