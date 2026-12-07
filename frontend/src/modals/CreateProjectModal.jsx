@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Briefcase, FolderPlus } from 'lucide-react';
+import { Briefcase, FolderPlus, Search } from 'lucide-react';
 import toast from '../utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
@@ -12,6 +12,7 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
   const [description, setDescription] = useState('');
   const [lead, setLead] = useState('');
   const [members, setMembers] = useState([]);
+  const [memberSearch, setMemberSearch] = useState('');
   const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
   const [endDate, setEndDate] = useState(new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0]);
   const [priority, setPriority] = useState('High');
@@ -44,13 +45,28 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
     setKeyManual(true);
   };
 
+  const handleLeadChange = (e) => {
+    const newLead = e.target.value;
+    setLead(newLead);
+    if (newLead && !members.includes(newLead)) {
+      setMembers(prev => [...prev, newLead]);
+    }
+  };
+
   const handleMemberToggle = (userId) => {
+    if (userId === lead) return;
     if (members.includes(userId)) {
       setMembers(members.filter(id => id !== userId));
     } else {
       setMembers([...members, userId]);
     }
   };
+
+  const filteredMembers = users.filter(u =>
+    String(u.name || '').toLowerCase().includes(memberSearch.toLowerCase()) ||
+    String(u.email || '').toLowerCase().includes(memberSearch.toLowerCase()) ||
+    String(u.designation || '').toLowerCase().includes(memberSearch.toLowerCase())
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -63,6 +79,8 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
       return;
     }
 
+    const finalMembers = lead && !members.includes(lead) ? [...members, lead] : members;
+
     setSubmitting(true);
     try {
       const res = await fetch(`${API_BASE}/projects`, {
@@ -73,7 +91,7 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
           key: key.toUpperCase().trim(),
           description: description.trim(),
           lead,
-          members,
+          members: finalMembers,
           startDate,
           endDate,
           priority,
@@ -93,7 +111,7 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
         setError(msg);
         toast.error(msg);
       }
-    } catch (e) {
+    } catch {
       const msg = 'Network error creating project. Please try again.';
       setError(msg);
       toast.error(msg);
@@ -174,7 +192,7 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
                 <select
                   required
                   value={lead}
-                  onChange={e => setLead(e.target.value)}
+                  onChange={handleLeadChange}
                   className={inputClass}
                 >
                   <option value="" disabled>Select Project Lead</option>
@@ -244,19 +262,40 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
           </div>
 
           <div>
-            <span className={labelClass}>Project Members (Multi-select)</span>
-            <div className="rounded-xl border border-slate-300 bg-slate-50/50 p-3 max-h-40 overflow-y-auto grid grid-cols-2 gap-2">
-              {users.map(u => (
-                <label key={u._id} className="flex items-center space-x-2 text-xs font-medium text-[#0F172A] cursor-pointer hover:text-[#2563EB]">
-                  <input
-                    type="checkbox"
-                    checked={members.includes(u._id)}
-                    onChange={() => handleMemberToggle(u._id)}
-                    className="rounded border-slate-300 text-[#2563EB] focus:ring-0"
-                  />
-                  <span className="truncate">{u.name}</span>
-                </label>
-              ))}
+            <div className="flex items-center justify-between mb-1.5">
+              <span className={labelClass}>Project Members (Multi-select)</span>
+              <span className="text-[11px] text-slate-400 font-medium">Project Lead is auto-included</span>
+            </div>
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={memberSearch}
+                  onChange={e => setMemberSearch(e.target.value)}
+                  placeholder="Search members by name, email or role..."
+                  className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                />
+              </div>
+              <div className="rounded-xl border border-slate-300 bg-slate-50/50 p-3 max-h-40 overflow-y-auto grid grid-cols-2 gap-2">
+                {filteredMembers.map(u => {
+                  const isLead = u._id === lead;
+                  return (
+                    <label key={u._id} className={`flex items-center space-x-2 text-xs font-medium text-[#0F172A] ${isLead ? 'opacity-85 cursor-not-allowed' : 'cursor-pointer hover:text-[#2563EB]'}`}>
+                      <input
+                        type="checkbox"
+                        checked={isLead || members.includes(u._id)}
+                        disabled={isLead}
+                        onChange={() => handleMemberToggle(u._id)}
+                        className="rounded border-slate-300 text-[#2563EB] focus:ring-0 disabled:opacity-60"
+                      />
+                      <span className="truncate">
+                        {u.name} {isLead && <span className="text-[10px] text-blue-600 font-bold ml-1">(Lead)</span>}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -273,8 +312,7 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
               disabled={submitting}
               className="flex items-center gap-2 rounded-xl bg-[#2563EB] px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 transition cursor-pointer shadow-sm"
             >
-              <FolderPlus className="h-4 w-4" />
-              <span>{submitting ? 'Creating Project…' : 'Create Project'}</span>
+              {submitting ? 'Creating Project…' : 'Create Project'}
             </button>
           </div>
         </form>
