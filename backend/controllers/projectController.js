@@ -4,8 +4,8 @@ const { sendNotification, logAudit } = require('../utils/notifier');
 const getProjects = async (req, res) => {
   try {
     const projects = await Project.find()
-      .populate('lead', 'name email avatar designation')
-      .populate('members', 'name email avatar designation')
+      .populate('lead', 'name email avatar designation employeeId role')
+      .populate('members', 'name email avatar designation employeeId role')
       .lean();
     res.json(projects);
   } catch (err) {
@@ -55,8 +55,8 @@ const createProject = async (req, res) => {
     });
 
     const populated = await Project.findById(created._id)
-      .populate('lead', 'name email avatar designation')
-      .populate('members', 'name email avatar designation');
+      .populate('lead', 'name email avatar designation employeeId role')
+      .populate('members', 'name email avatar designation employeeId role');
 
     if (populated.members && populated.members.length > 0) {
       for (const member of populated.members) {
@@ -111,8 +111,8 @@ const updateProject = async (req, res) => {
     }
 
     const updated = await Project.findByIdAndUpdate(id, req.body, { new: true })
-      .populate('lead', 'name email avatar designation')
-      .populate('members', 'name email avatar designation');
+      .populate('lead', 'name email avatar designation employeeId role')
+      .populate('members', 'name email avatar designation employeeId role');
 
     await logAudit(
       req.user.id,

@@ -26,8 +26,8 @@ router.get('/', authenticateToken, async (req, res) => {
       ];
     }
     const projects = await Project.find(filter)
-      .populate('lead', 'name email avatar designation')
-      .populate('members', 'name email avatar designation')
+      .populate('lead', 'name email avatar designation employeeId role')
+      .populate('members', 'name email avatar designation employeeId role')
       .skip(skip)
       .limit(limit);
 
@@ -51,8 +51,8 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
 router.get('/:id', authenticateToken, authorizeProjectAccess, async (req, res) => {
   try {
     const project = await Project.findById(req.params.id)
-      .populate('lead', 'name email avatar designation')
-      .populate('members', 'name email avatar designation');
+      .populate('lead', 'name email avatar designation employeeId role')
+      .populate('members', 'name email avatar designation employeeId role');
     if (!project) return res.status(404).json({ error: 'Project not found' });
     res.json(project);
   } catch (err) {
@@ -98,7 +98,7 @@ router.post('/:id/members', authenticateToken, requireAdmin, authorizeProjectAcc
 // GET /projects/:id/members
 router.get('/:id/members', authenticateToken, authorizeProjectAccess, async (req, res) => {
   try {
-    const project = await Project.findById(req.params.id).populate('members', 'name email avatar designation');
+    const project = await Project.findById(req.params.id).populate('members', 'name email avatar designation employeeId role');
     res.json(project ? project.members : []);
   } catch (err) {
     res.status(500).json({ error: err.message });

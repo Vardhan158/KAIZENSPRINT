@@ -4,6 +4,8 @@ import KanbanBoardView from '../KanbanBoardView';
 import TaskBacklogView from '../TaskBacklogView';
 import { formatDate } from '../../utils/dateFormatter';
 
+const getInitials = (name = '') => String(name).split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
+
 const statusStyle = {
   Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   Completed: 'bg-blue-50 text-blue-700 border-blue-200',
@@ -110,10 +112,19 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
               <div>
                 <span className="text-[#475569] block uppercase font-medium">Project Lead</span>
                 <span className="font-bold text-[#2563EB] mt-0.5 block">{project.lead?.name || 'Unassigned'}</span>
+                {project.lead?.email && <span className="mt-0.5 block text-[#475569]">{project.lead.email}</span>}
               </div>
               <div>
                 <span className="text-[#475569] block uppercase font-medium">Timeline</span>
                 <span className="font-bold text-[#0F172A] mt-0.5 block">{formatDate(project.startDate)} to {formatDate(project.endDate)}</span>
+              </div>
+              <div>
+                <span className="text-[#475569] block uppercase font-medium">Methodology</span>
+                <span className="font-bold text-[#0F172A] mt-0.5 block">{project.methodology || 'Not specified'}</span>
+              </div>
+              <div>
+                <span className="text-[#475569] block uppercase font-medium">Priority</span>
+                <span className="font-bold text-[#0F172A] mt-0.5 block">{project.priority || 'Not specified'}</span>
               </div>
             </div>
           </div>
@@ -123,11 +134,16 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
             <div className="space-y-3">
               {project.members && project.members.length > 0 ? (
                 project.members.map(m => (
-                  <div key={m._id} className="flex items-center space-x-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <img src={m.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'} alt={m.name} className="w-8 h-8 rounded-full object-cover ring-1 ring-slate-200" />
-                    <div>
-                      <p className="text-xs font-bold text-[#0F172A]">{m.name}</p>
-                      <p className="text-[10px] text-[#475569]">{m.designation || 'Team Member'}</p>
+                  <div key={m._id} className="flex min-w-0 items-center space-x-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    {m.avatar ? (
+                      <img src={m.avatar} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-slate-200" />
+                    ) : (
+                      <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[10px] font-bold text-[#2563EB] ring-1 ring-slate-200">{getInitials(m.name)}</span>
+                    )}
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-[#0F172A]">{m.name || 'Team Member'}</p>
+                      <p className="truncate text-[10px] text-[#475569]">{m.designation || 'Team Member'}{m.employeeId ? ` · ${m.employeeId}` : ''}</p>
+                      {m.email && <p className="truncate text-[10px] text-slate-500">{m.email}</p>}
                     </div>
                   </div>
                 ))

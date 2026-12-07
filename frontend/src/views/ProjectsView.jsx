@@ -6,7 +6,6 @@ import CreateProjectModal from '../modals/CreateProjectModal';
 import EditProjectModal from '../modals/EditProjectModal';
 import ConfirmModal from '../modals/ConfirmModal';
 import toast from '../utils/toast';
-import { formatDate } from '../utils/dateFormatter';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'https://kaizensprint.onrender.com';
@@ -17,6 +16,8 @@ const statusStyle = {
   'On Hold': 'bg-amber-50 text-amber-700 border-amber-200',
   Planning: 'bg-purple-50 text-purple-700 border-purple-200'
 };
+
+const getInitials = (name = '') => String(name).split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
 
 export default function ProjectsView({ projects = [], users = [], tasks = [], currentUser, token, fetchAllData, loading = false }) {
   const navigate = useNavigate();
@@ -241,18 +242,26 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
 
         {/* Project Records Table */}
         {!loading && filteredProjects.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left">
+          <div className="w-full">
+            <table className="w-full table-fixed text-left">
+              <colgroup>
+                <col className="w-[9%]" />
+                <col className="w-[19%]" />
+                <col className="w-[16%]" />
+                <col className="w-[19%]" />
+                <col className="w-[13%]" />
+                <col className="w-[11%]" />
+                <col className="w-[13%]" />
+              </colgroup>
               <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-[#475569]">
                 <tr>
-                  <th className="px-5 py-3">Key</th>
-                  <th className="px-5 py-3">Project Name</th>
-                  <th className="px-5 py-3">Project Lead</th>
-                  <th className="px-5 py-3">Progress</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3">Start Date</th>
-                  <th className="px-5 py-3">End Date</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
+                  <th className="px-2 py-3">Project Key</th>
+                  <th className="px-2 py-3">Project Name</th>
+                  <th className="px-2 py-3">Project Lead</th>
+                  <th className="px-2 py-3">Team Members</th>
+                  <th className="px-2 py-3">Progress</th>
+                  <th className="px-2 py-3">Status</th>
+                  <th className="px-2 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -261,34 +270,60 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                   const projTasks = Array.isArray(tasks) ? tasks.filter(t => String(t.projectId?._id || t.projectId) === String(project._id)) : [];
                   const doneCount = projTasks.filter(t => t.status === 'done').length;
                   const ratio = projTasks.length ? Math.round((doneCount / projTasks.length) * 100) : 0;
+                  const projectMembers = Array.isArray(project.members) ? project.members : [];
+                  const memberDetails = projectMembers.map(member => {
+                    if (member && typeof member === 'object') return member;
+                    return safeUsers.find(user => String(user._id) === String(member)) || null;
+                  }).filter(Boolean);
+                  const visibleMembers = memberDetails.slice(0, 3);
                   return (
                     <tr key={project._id} tabIndex={0} className="hover:bg-blue-50/50 focus-within:bg-blue-50/60 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-inset">
-                      <td className="px-5 py-4">
+                      <td className="px-2 py-4">
                         <span className="font-mono text-xs font-bold text-[#2563EB] bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200 uppercase">
-                          {project.key}
+                          <span className="block truncate">{project.key}</span>
                         </span>
                       </td>
-                      <td className="px-5 py-4">
-                        <div>
-                          <span className="text-sm font-semibold text-[#0F172A] block">{project.name}</span>
-                          {project.description && (
-                            <span className="text-xs text-[#475569] truncate max-w-xs block mt-0.5">{project.description}</span>
-                          )}
-                        </div>
+                      <td className="px-2 py-4">
+                        <span className="block truncate text-sm font-semibold text-[#0F172A]" title={project.name}>{project.name}</span>
                       </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2.5">
-                          <img
-                            src={project.lead?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}
-                            alt={project.lead?.name || 'Lead'}
-                            className="h-8 w-8 rounded-full object-cover ring-1 ring-slate-200"
-                          />
-                          <span className="text-sm font-medium text-[#0F172A]">
+                      <td className="px-2 py-4">
+                        <div className="flex min-w-0 items-center gap-2">
+                          {project.lead?.avatar ? (
+                            <img src={project.lead.avatar} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-slate-200" />
+                          ) : (
+                            <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[10px] font-bold text-[#2563EB] ring-1 ring-slate-200">{getInitials(project.lead?.name || 'Lead')}</span>
+                          )}
+                          <span className="truncate whitespace-nowrap text-sm font-medium text-[#0F172A]" title={project.lead?.name || 'Unassigned'}>
                             {project.lead?.name || 'Unassigned'}
                           </span>
                         </div>
                       </td>
-                      <td className="px-5 py-4 w-44">
+                      <td className="px-2 py-4">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex shrink-0 items-center pl-1">
+                            {visibleMembers.map((member, index) => (
+                              <span
+                                key={member._id || `${member.email || member.name}-${index}`}
+                                title={[member.name, member.email, member.designation].filter(Boolean).join(' · ')}
+                                className="relative -ml-2 flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-blue-50 text-[9px] font-bold text-[#2563EB] shadow-sm first:ml-0"
+                                style={{ zIndex: visibleMembers.length - index }}
+                              >
+                                {member.avatar ? <img src={member.avatar} alt="" className="h-full w-full object-cover" /> : getInitials(member.name)}
+                              </span>
+                            ))}
+                            {projectMembers.length > visibleMembers.length && (
+                              <span
+                                title={memberDetails.slice(3).map(member => [member.name, member.email].filter(Boolean).join(' · ')).join('\n') || `${projectMembers.length - visibleMembers.length} more team members`}
+                                className="relative -ml-2 flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full border-2 border-white bg-slate-100 px-1 text-[9px] font-bold text-slate-600 shadow-sm"
+                              >
+                                +{projectMembers.length - visibleMembers.length}
+                              </span>
+                            )}
+                          </div>
+                          <span className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-blue-50 px-1.5 text-[10px] font-bold text-[#2563EB]" title={`${projectMembers.length} team ${projectMembers.length === 1 ? 'member' : 'members'}`} aria-label={`${projectMembers.length} team ${projectMembers.length === 1 ? 'member' : 'members'}`}>{projectMembers.length}</span>
+                        </div>
+                      </td>
+                      <td className="px-2 py-4">
                         <div className="space-y-1">
                           <div className="flex justify-between text-[11px] font-medium text-[#475569]">
                             <span>{doneCount}/{projTasks.length} done</span>
@@ -299,20 +334,18 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                           </div>
                         </div>
                       </td>
-                      <td className="px-5 py-4">
-                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${statusStyle[projStatus] || statusStyle.Active}`}>
+                      <td className="px-2 py-4">
+                        <span className={`inline-flex max-w-full truncate rounded-full border px-2 py-1 text-[11px] font-semibold ${statusStyle[projStatus] || statusStyle.Active}`} title={projStatus}>
                           {projStatus}
                         </span>
                       </td>
-                      <td className="px-5 py-4 text-sm text-[#475569]">{formatDate(project.startDate)}</td>
-                      <td className="px-5 py-4 text-sm text-[#475569]">{formatDate(project.endDate)}</td>
-                      <td className="px-5 py-4 text-right">
-                        <div className="flex justify-end gap-1">
+                      <td className="px-1 py-4 text-right">
+                        <div className="flex justify-end gap-0">
                           <button
                             type="button"
                             title="View project workspace"
                             onClick={() => navigate(`/admin/projects/${project._id}`)}
-                            className="rounded-lg p-2 text-[#2563EB] hover:bg-blue-50 cursor-pointer"
+                            className="rounded-lg p-1 text-[#2563EB] hover:bg-blue-50 cursor-pointer"
                           >
                             <Eye className="h-4 w-4" />
                           </button>
@@ -322,7 +355,7 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                                 type="button"
                                 title="Edit project"
                                 onClick={() => setEditingProject(project)}
-                                className="rounded-lg p-2 text-indigo-600 hover:bg-indigo-50 cursor-pointer"
+                                className="rounded-lg p-1 text-indigo-600 hover:bg-indigo-50 cursor-pointer"
                               >
                                 <Pencil className="h-4 w-4" />
                               </button>
@@ -330,7 +363,7 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                                 type="button"
                                 title="Delete project"
                                 onClick={() => setDeletingProject(project)}
-                                className="rounded-lg p-2 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                className="rounded-lg p-1 text-rose-600 hover:bg-rose-50 cursor-pointer"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
