@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
-import { Eye, Pencil, Search, UserMinus, UserPlus, Users, UserCheck, UserX, X } from 'lucide-react';
+import { Eye, Pencil, Search, UserMinus, UserPlus, Users, UserCheck, UserX, X, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import EditUserModal from '../modals/EditUserModal';
@@ -84,7 +84,42 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
   const [deactivating, setDeactivating] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
 
-  const cacheRef = useRef(new Map());
+  const [deletingEmployee, setDeletingEmployee] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
+
+  const handleConfirmDelete = async () => {
+    if (!deletingEmployee || deletingRef.current) return;
+    deletingRef.current = true;
+    setDeleting(true);
+
+    try {
+      const response = await fetch(`${API_BASE}/users/${deletingEmployee._id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Unable to delete employee.');
+
+      cacheRef.current.clear();
+      setEmployees(prev => {
+        const updated = prev.filter(emp => emp._id !== deletingEmployee._id);
+        const activeCount = updated.filter(e => (e.accountStatus || 'Active') === 'Active').length;
+        const inactiveCount = updated.filter(e => (e.accountStatus || 'Active') === 'Inactive').length;
+        setSummary(s => ({ ...s, total: updated.length, active: activeCount, inactive: inactiveCount }));
+        return updated;
+      });
+
+      toast.success(`${deletingEmployee.name} archived/deleted successfully.`);
+      setDeletingEmployee(null);
+      await loadDirectory();
+    } catch (requestError) {
+      toast.error(requestError.message);
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
+    }
+  };
 
   const loadDirectory = useCallback(async (signal) => {
     setError('');
@@ -430,6 +465,15 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
                           >
                             {employeeStatus === 'Inactive' ? <UserCheck className="h-4 w-4" /> : <UserMinus className="h-4 w-4" />}
                           </button>
+                          <button
+                            type="button"
+                            title="Delete / Archive employee account"
+                            aria-label="Delete / Archive employee account"
+                            onClick={() => setDeletingEmployee(employee)}
+                            className="rounded-xl p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-100/80 transition-all active:scale-95 cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
                         </div>
                       </td>
                     </tr>;
@@ -505,6 +549,22 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
           loading={deactivating}
           onConfirm={handleConfirmDeactivate}
           onClose={() => setDeactivatingEmployee(null)}
+        />
+      )}
+
+      {deletingEmployee && (
+        <ConfirmModal
+          isOpen={Boolean(deletingEmployee)}
+          title="Delete / Archive Employee Account"
+          itemName={deletingEmployee.name}
+          message={`Are you sure you want to delete ${deletingEmployee.name}? The system will check for active assigned tasks, leading projects, and unresolved bugs before proceeding.`}
+          warning="Active dependencies (unresolved tasks or leading projects) will prevent deletion and display a clear explanation."
+          confirmLabel="Delete"
+          cancelLabel="Cancel"
+          confirmVariant="danger"
+          loading={deleting}
+          onConfirm={handleConfirmDelete}
+          onClose={() => setDeletingEmployee(null)}
         />
       )}
     </section>

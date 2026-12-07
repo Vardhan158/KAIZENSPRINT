@@ -142,4 +142,14 @@ const changePassword = async (req, res) => {
   }
 };
 
-module.exports = { getUsers, getProfile, getEmployeeFormOptions, createUser, updateUser, updateEmployeeStatus, updateProfile, changePassword, ensureEmployeeId: EmployeeService.ensureEmployeeId };
+const deleteEmployee = async (req, res) => {
+  try {
+    const result = await EmployeeService.deleteEmployee(req.params.id, req.user, req.io);
+    res.json(result);
+  } catch (err) {
+    const status = err.message.includes('Cannot delete') ? 400 : (err.message.includes('not found') ? 404 : 500);
+    res.status(status).json({ error: err.message });
+  }
+};
+
+module.exports = { getUsers, getProfile, getEmployeeFormOptions, createUser, updateUser, updateEmployeeStatus, updateProfile, changePassword, deleteEmployee, ensureEmployeeId: EmployeeService.ensureEmployeeId };

@@ -1,5 +1,7 @@
 const User = require('../models/User');
 const Task = require('../models/Task');
+const Project = require('../models/Project');
+const Bug = require('../models/Bug');
 const Setting = require('../models/Setting');
 const bcrypt = require('bcryptjs');
 const { logAudit } = require('../utils/notifier');
@@ -296,6 +298,43 @@ class EmployeeService {
     if (!updated) throw new Error('User not found');
     SocketService.disconnectUser(id);
     return updated;
+  }
+
+  static async deleteEmployee(id, reqUser, io) {
+    const user = await User.findById(id);
+    if (!user) throw new Error('Employee not found.');
+
+    const assignedTasksCount = await Task.countDocuments({ assigneeId: id, status: { $ne: 'done' } });
+    const ledProjectsCount = await Project.countDocuments({ lead: id });
+    const assignedBugsCount = await Bug.countDocuments({ assignedTo: id, workflowStatus: { $ne: 'closed' } });
+
+    if (assignedTasksCount > 0 || ledProjectsCount > 0 || assignedBugsCount > 0) {
+      const reasons = [];
+      if (assignedTasksCount > 0) reasons.push(`${assignedTasksCount} active assigned task(s)`);
+      if (ledProjectsCount > 0) reasons.push(`leading ${ledProjectsCount} active project(s)`);
+      if (assignedBugsCount > 0) reasons.push(`${assignedBugsCount} unresolved bug(s)`);
+      throw new Error(`Cannot delete employee: User has unresolved dependencies (${reasons.join(', ')}). Please reassign or close their tasks/projects/bugs first, or deactivate the account instead.`);
+    }
+
+    user.accountStatus = 'Archived';
+    user.status = 'ARCHIVED';
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    await user.save();
+
+    await logAudit(
+      reqUser ? reqUser.id : id,
+      reqUser ? reqUser.name : 'Admin',
+      'USER_DELETED',
+      'Employees',
+      `Archived employee record for ${user.name}`
+    );
+
+    if (io) {
+      io.emit('user_deleted', { _id: id });
+      io.emit('employee_deleted', { _id: id });
+    }
+
+    return { message: 'Employee archived successfully', _id: id };
   }
 }
 
