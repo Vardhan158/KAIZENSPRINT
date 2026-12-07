@@ -20,6 +20,29 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
   const [projectColor] = useState('from-indigo-500 to-purple-500');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [keyManual, setKeyManual] = useState(false);
+
+  const generateKeyFromName = (projectName) => {
+    if (!projectName.trim()) return '';
+    const words = projectName.trim().split(/\s+/);
+    if (words.length >= 2) {
+      return words.map(w => w[0]).join('').toUpperCase().slice(0, 5);
+    }
+    return projectName.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 4) || 'PRJ';
+  };
+
+  const handleNameChange = (e) => {
+    const val = e.target.value;
+    setName(val);
+    if (!keyManual) {
+      setKey(generateKeyFromName(val));
+    }
+  };
+
+  const handleKeyChange = (e) => {
+    setKey(e.target.value.toUpperCase());
+    setKeyManual(true);
+  };
 
   const handleMemberToggle = (userId) => {
     if (members.includes(userId)) {
@@ -108,7 +131,7 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
                   type="text"
                   required
                   value={name}
-                  onChange={e => setName(e.target.value)}
+                  onChange={handleNameChange}
                   className={inputClass}
                   placeholder="e.g. Kaizen Cloud OS"
                 />
@@ -122,7 +145,7 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
                   required
                   maxLength="5"
                   value={key}
-                  onChange={e => setKey(e.target.value)}
+                  onChange={handleKeyChange}
                   className={`${inputClass} uppercase font-mono`}
                   placeholder="KGS"
                 />
