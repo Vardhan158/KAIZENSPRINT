@@ -424,41 +424,7 @@ export default function App() {
                   </div>
 
                   <div className="flex items-center space-x-3">
-                    {currentUser?.role === 'admin' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setShowCreateProjectModal(true)}
-                          className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer shadow-xs"
-                        >
-                          + Create Project
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowSprintModal(true)}
-                          className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer shadow-xs"
-                        >
-                          + Plan Sprint
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowUserModal(true)}
-                          className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer shadow-xs"
-                        >
-                          + Add Employee
-                        </button>
-                      </>
-                    )}
-
-                    {currentUser?.role === 'admin' && (
-                      <button
-                        type="button"
-                        onClick={() => setShowTaskModal(true)}
-                        className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-4 py-1.5 text-xs font-semibold shadow-sm cursor-pointer"
-                      >
-                        <span>Create Task</span>
-                      </button>
-                    )}
+                    <NotificationDropdown currentUser={currentUser} token={token} />
                   </div>
                 </header>
 
