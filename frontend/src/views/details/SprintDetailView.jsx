@@ -4,6 +4,7 @@ import { ArrowLeft, Play, CheckCircle2, Pencil } from 'lucide-react';
 import EditSprintModal from '../../modals/EditSprintModal';
 import CompleteSprintModal from '../../modals/CompleteSprintModal';
 import toast from '../../utils/toast';
+import { formatDate } from '../../utils/dateFormatter';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
 
@@ -216,11 +217,11 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Start Date:</span>
-                <span className="font-bold text-[#0F172A]">{sprint.startDate || '—'}</span>
+                <span className="font-bold text-[#0F172A]">{formatDate(sprint.startDate)}</span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">End Date:</span>
-                <span className="font-bold text-amber-700">{sprint.endDate || '—'}</span>
+                <span className="font-bold text-amber-700">{formatDate(sprint.endDate)}</span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Capacity:</span>

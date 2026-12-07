@@ -6,6 +6,7 @@ import CreateProjectModal from '../modals/CreateProjectModal';
 import EditProjectModal from '../modals/EditProjectModal';
 import ConfirmModal from '../modals/ConfirmModal';
 import toast from '../utils/toast';
+import { formatDate } from '../utils/dateFormatter';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'https://kaizensprint.onrender.com';
@@ -303,8 +304,8 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                           {projStatus}
                         </span>
                       </td>
-                      <td className="px-5 py-4 text-sm text-[#475569]">{project.startDate || '—'}</td>
-                      <td className="px-5 py-4 text-sm text-[#475569]">{project.endDate || '—'}</td>
+                      <td className="px-5 py-4 text-sm text-[#475569]">{formatDate(project.startDate)}</td>
+                      <td className="px-5 py-4 text-sm text-[#475569]">{formatDate(project.endDate)}</td>
                       <td className="px-5 py-4 text-right">
                         <div className="flex justify-end gap-1">
                           <button

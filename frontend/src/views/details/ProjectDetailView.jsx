@@ -2,6 +2,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Briefcase, Kanban, CheckSquare, Zap, ArrowLeft } from 'lucide-react';
 import KanbanBoardView from '../KanbanBoardView';
 import TaskBacklogView from '../TaskBacklogView';
+import { formatDate } from '../../utils/dateFormatter';
 
 const statusStyle = {
   Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -112,7 +113,7 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
               </div>
               <div>
                 <span className="text-[#475569] block uppercase font-medium">Timeline</span>
-                <span className="font-bold text-[#0F172A] mt-0.5 block">{project.startDate || '—'} to {project.endDate || '—'}</span>
+                <span className="font-bold text-[#0F172A] mt-0.5 block">{formatDate(project.startDate)} to {formatDate(project.endDate)}</span>
               </div>
             </div>
           </div>
@@ -155,7 +156,7 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
                   <h4 className="font-bold text-[#0F172A] text-sm group-hover:text-[#2563EB] transition-colors">{s.name}</h4>
                   <p className="text-xs text-[#475569]">Goal: {s.goal || 'No goal set'}</p>
                   <div className="flex justify-between items-center text-xs pt-2 border-t border-slate-200">
-                    <span className="text-[#475569]">{s.startDate || '—'} - {s.endDate || '—'}</span>
+                    <span className="text-[#475569]">{formatDate(s.startDate)} - {formatDate(s.endDate)}</span>
                     <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full font-bold uppercase text-[10px]">{s.status || 'Active'}</span>
                   </div>
                 </Link>
