@@ -10,7 +10,7 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
   const [name, setName] = useState('');
   const [key, setKey] = useState('');
   const [description, setDescription] = useState('');
-  const [lead, setLead] = useState(users[0]?._id || '');
+  const [lead, setLead] = useState('');
   const [members, setMembers] = useState([]);
   const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
   const [endDate, setEndDate] = useState(new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0]);
@@ -56,8 +56,8 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
     e.preventDefault();
     setError('');
 
-    if (!name.trim() || !key.trim() || !description.trim()) {
-      const msg = 'Complete all required fields (Name, Key, Description).';
+    if (!name.trim() || !key.trim() || !description.trim() || !lead) {
+      const msg = 'Complete all required fields (Name, Key, Description, Project Lead).';
       setError(msg);
       toast.warning(msg);
       return;
@@ -172,10 +172,12 @@ export default function CreateProjectModal({ users = [], token, onClose, onCreat
               <label>
                 <span className={labelClass}>Project Lead *</span>
                 <select
+                  required
                   value={lead}
                   onChange={e => setLead(e.target.value)}
                   className={inputClass}
                 >
+                  <option value="" disabled>Select Project Lead</option>
                   {users.map(u => (
                     <option key={u._id} value={u._id}>
                       {u.name} {u.designation ? `(${u.designation})` : ''}
