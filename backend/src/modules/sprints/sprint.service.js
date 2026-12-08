@@ -1,8 +1,25 @@
 const SprintRepository = require('./sprint.repository');
 const Sprint = require('../../../models/Sprint');
+const Project = require('../../../models/Project');
+const User = require('../../../models/User');
 const Task = require('../../../models/Task');
 const { sendNotification, logAudit } = require('../../../utils/notifier');
 const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
+
+const parseDate = value => {
+  if (!value) return null;
+  const raw = String(value).trim();
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (match) return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  const dmy = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (dmy) return new Date(Date.UTC(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1])));
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? null : new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
+};
+const isActiveEmployee = user => user && String(user.role || '').toLowerCase() === 'employee'
+  && !user.deletedAt
+  && String(user.accountStatus || 'active').toLowerCase() === 'active'
+  && String(user.status || 'active').toLowerCase() === 'active';
 
 async function generateSprintId() {
   const year = new Date().getFullYear();
@@ -44,12 +61,32 @@ class SprintService {
   }
 
   static async createSprint(data, user, io) {
+    if (!String(data.name || '').trim() || !String(data.goal || '').trim() || !data.projectId) {
+      const error = new Error('Sprint name, goal and project are required.'); error.status = 400; throw error;
+    }
+    const start = parseDate(data.startDate);
+    const end = parseDate(data.endDate);
+    if (!start || !end || end <= start) { const error = new Error('Sprint dates are invalid; end date must be after start date.'); error.status = 400; throw error; }
+    const project = await Project.findById(data.projectId).select('_id lead members startDate endDate');
+    if (!project) { const error = new Error('Project not found.'); error.status = 404; throw error; }
+    const projectStart = parseDate(project.startDate);
+    const projectEnd = parseDate(project.endDate);
+    if ((projectStart && start < projectStart) || (projectEnd && end > projectEnd)) { const error = new Error('Sprint dates must fall within the project timeline.'); error.status = 400; throw error; }
+    const projectMemberIds = new Set([...(project.members || []).map(id => String(id)), String(project.lead)]);
+    const requestedIds = [...new Set((Array.isArray(data.members) ? data.members : []).map(id => String(id?._id || id)).filter(Boolean))];
+    if (requestedIds.some(id => !projectMemberIds.has(id))) { const error = new Error('Sprint members must be assigned to the selected project.'); error.status = 400; throw error; }
+    const recipientIds = [...new Set([...requestedIds, String(project.lead)])];
+    const recipients = await User.find({ _id: { $in: recipientIds } }).select('_id role accountStatus status deletedAt');
+    const activeIds = new Set(recipients.filter(isActiveEmployee).map(member => String(member._id)));
+    if (recipientIds.some(id => !activeIds.has(id))) { const error = new Error('Sprint members and project lead must be active employees.'); error.status = 400; throw error; }
     const sprintId = await generateSprintId();
 
     const sprintData = {
       ...data,
+      name: String(data.name).trim(),
+      members: recipientIds,
       sprintId,
-      status: 'planning'
+      status: 'planned'
     };
 
     const created = await SprintRepository.create(sprintData);
@@ -107,3 +144,4 @@ class SprintService {
 }
 
 module.exports = SprintService;
+
