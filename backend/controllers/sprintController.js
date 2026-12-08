@@ -4,6 +4,7 @@ const User = require('../models/User');
 const Task = require('../models/Task');
 const Issue = require('../src/database/models/Issue');
 const DailyStandup = require('../src/database/models/DailyStandup');
+const { getSprintMetrics } = require('../services/sprintMetricsService');
 const { sendNotification, logAudit } = require('../utils/notifier');
 const { queueAssignmentEmail } = require('../services/EmailNotificationService');
 
@@ -65,6 +66,21 @@ const getSprints = async (req, res) => {
     res.json(sprints);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
+  }
+};
+
+const getSprintMetricsController = async (req, res) => {
+  try {
+    const sprint = await Sprint.findById(req.params.id).select('members');
+    if (!sprint) return res.status(404).json({ error: 'Sprint not found.' });
+    const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
+    const isAssigned = (sprint.members || []).some(member => String(member) === String(req.user?.id));
+    if (!isAdmin && !isAssigned) return res.status(403).json({ error: 'Access denied. You are not assigned to this sprint.' });
+    const metrics = await getSprintMetrics(req.params.id);
+    if (!metrics) return res.status(404).json({ error: 'Sprint not found.' });
+    return res.json(metrics);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
   }
 };
 
@@ -258,6 +274,6 @@ const updateSprintStatus = async (req, res) => {
   }
 };
 
-module.exports = { getSprints, createSprint, updateSprint, deleteSprint, updateSprintStatus };
+module.exports = { getSprints, getSprintMetricsController, createSprint, updateSprint, deleteSprint, updateSprintStatus };
 
 
