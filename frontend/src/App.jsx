@@ -217,7 +217,9 @@ export default function App() {
     const headers = { Authorization: `Bearer ${token}` };
 
     try {
-      if (path.includes('/dashboard')) {
+      if (path === '/employee/board') {
+        // The board loads its own employee-scoped sprint and task data.
+      } else if (path.includes('/dashboard')) {
         const [projRes, sprintRes, taskRes, dashRes] = await Promise.all([
           fetch(`${API_BASE}/projects`, { headers }),
           fetch(`${API_BASE}/sprints`, { headers }),
