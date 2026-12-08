@@ -232,7 +232,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Capacity:</span>
-                <span className="font-bold text-[#2563EB]">{metrics?.capacityHours === null ? 'Not configured' : `${Number(metrics?.capacityHours) || 0} Hours`}</span>
+                <span className="font-bold text-[#2563EB]">{metrics?.capacityHours === null ? 'Not configured' : metrics ? `${(Number(metrics.capacityHours) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} Hours` : '—'}</span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Planned Story Points:</span>
