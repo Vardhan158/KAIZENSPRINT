@@ -417,7 +417,7 @@ export default function App() {
 
   useEffect(() => {
     const title = getHeaderTitle();
-    document.title = `${title} — KaizenSprint`;
+    document.title = `${title} â€” KaizenSprint`;
   }, [location.pathname]);
 
   const isEmployee = currentUser?.role === 'employee' || currentUser?.role === 'EMPLOYEE';
@@ -466,8 +466,8 @@ export default function App() {
                 </header>
 
                 <div className="flex-1 overflow-y-auto p-8 max-w-7xl w-full mx-auto space-y-8 font-sans">
-                  <Suspense fallback={<LoadingState label="Loading view…" fullPage />}>
-                    {initialDataLoading && !isProjectOverviewRoute ? <LoadingState label="Loading workspace data…" fullPage /> : <Routes>
+                  <Suspense fallback={<LoadingState label="Loading viewâ€¦" fullPage />}>
+                    {initialDataLoading && !isProjectOverviewRoute ? <LoadingState label="Loading workspace dataâ€¦" fullPage /> : <Routes>
                       <Route
                         path="/"
                         element={
@@ -495,14 +495,14 @@ export default function App() {
                                 <Route path="/projects/:projectId/sprints/:sprintId" element={<SprintDetailView token={token} currentUser={currentUser} fetchAllData={fetchAllData} onSprintUpdated={applySprintUpdate} users={users} />} />
                                 <Route path="/projects/:id/board" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="board" />} />
                                 <Route path="/tasks" element={<TaskBacklogView tasks={tasks} users={users} projects={projects} sprints={sprints} token={token} currentUser={currentUser} loading={initialDataLoading} onCreateTask={() => setShowTaskModal(true)} fetchAllData={fetchAllData} />} />
-                                <Route path="/tasks/:id" element={<TaskDetailView tasks={tasks} users={users} token={token} fetchAllData={fetchAllData} />} />
+                                <Route path="/tasks/:id" element={<TaskDetailView tasks={tasks} users={users} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/workload" element={<EmployeesWorkloadView users={users} workloadData={workloadData} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/workload/:employeeId" element={<EmployeeWorkloadDetailView token={token} />} />
                                 <Route path="/standups" element={<DailyProgressView progressLogs={progressLogs} tasks={tasks} users={users} projects={projects} sprints={sprints} currentUser={currentUser} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/bugs" element={<BugTrackerView bugs={bugs} users={users} currentUser={currentUser} token={token} fetchAllData={fetchAllData} onReportBug={() => setShowBugModal(true)} />} />
                                 <Route path="/calendar" element={<CalendarTimelineView tasks={tasks} sprints={sprints} projects={projects} users={users} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/timeline" element={<SprintTimelineView tasks={tasks} sprints={sprints} projects={projects} token={token} fetchAllData={fetchAllData} />} />
-                                <Route path="/approvals" element={<ReviewApprovalView tasks={tasks} users={users} currentUser={currentUser} token={token} fetchAllData={fetchAllData} />} />
+                                <Route path="/approvals" element={<ReviewApprovalView tasks={tasks} users={users} sprints={sprints} currentUser={currentUser} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/reports" element={<ReportsAnalyticsView tasks={tasks} bugs={bugs} sprints={sprints} projects={projects} workloadData={workloadData} users={users} />} />
                                 <Route path="/notifications" element={<NotificationDropdown currentUser={currentUser} token={token} />} />
                                 <Route path="/settings" element={<AdministrationSettingsView currentUser={currentUser} token={token} users={users} />} />
@@ -517,7 +517,7 @@ export default function App() {
                       <Route path="/employee/dashboard" element={<EmployeeDashboardView currentUser={currentUser} tasks={tasks} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />
                       <Route path="/employee/projects" element={<EmployeeProjectsView currentUser={currentUser} token={token} />} />
                       <Route path="/employee/projects/:id" element={<EmployeeProjectDetailView token={token} currentUser={currentUser} />} />
-                      <Route path="/employee/tasks" element={<EmployeeTasksView currentUser={currentUser} tasks={tasks} projects={projects} token={token} fetchAllData={fetchAllData} />} />
+                      <Route path="/employee/tasks" element={<EmployeeTasksView currentUser={currentUser} tasks={tasks} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />
                       <Route path="/employee/tasks/:id" element={<EmployeeTaskAssignmentView token={token} />} />
                       <Route path="/employee/sprints/:id" element={<EmployeeSprintAssignmentView token={token} />} />
                       <Route path="/employee/board" element={<EmployeeBoardView currentUser={currentUser} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />
