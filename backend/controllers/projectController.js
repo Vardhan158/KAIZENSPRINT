@@ -1,4 +1,7 @@
 const Project = require('../models/Project');
+const Task = require('../models/Task');
+const Sprint = require('../models/Sprint');
+const Bug = require('../models/Bug');
 const { sendNotification, logAudit } = require('../utils/notifier');
 const { queueAssignmentEmail } = require('../services/EmailNotificationService');
 
@@ -157,4 +160,46 @@ const updateProject = async (req, res) => {
   }
 };
 
-module.exports = { getProjects, createProject, updateProject };
+const deleteProject = async (req, res) => {
+  try {
+    if (String(req.user?.role || '').toLowerCase() !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const project = await Project.findById(req.params.id);
+    if (!project) return res.status(404).json({ error: 'Project not found' });
+
+    const [hasTasks, hasSprints, hasBugs] = await Promise.all([
+      Task.exists({ projectId: project._id }),
+      Sprint.exists({ projectId: project._id }),
+      Bug.exists({ projectId: project._id })
+    ]);
+    const dependencies = [
+      hasTasks && 'tasks',
+      hasSprints && 'sprints',
+      hasBugs && 'bugs'
+    ].filter(Boolean);
+
+    if (dependencies.length) {
+      return res.status(409).json({
+        error: `This project cannot be deleted while it has ${dependencies.join(', ')}. This protects its historical records.`
+      });
+    }
+
+    await Project.deleteOne({ _id: project._id });
+    await logAudit(
+      req.user.id,
+      req.user.name || 'Admin',
+      'PROJECT_DELETED',
+      'Projects',
+      `Deleted project: ${project.name} [${project.key}]`
+    );
+    if (req.io) req.io.emit('project_deleted', { _id: String(project._id), key: project.key });
+
+    return res.json({ success: true, message: 'Project deleted successfully.' });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+module.exports = { getProjects, createProject, updateProject, deleteProject };
