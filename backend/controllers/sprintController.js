@@ -1,6 +1,9 @@
 const Sprint = require('../models/Sprint');
 const Project = require('../models/Project');
 const User = require('../models/User');
+const Task = require('../models/Task');
+const Issue = require('../src/database/models/Issue');
+const DailyStandup = require('../src/database/models/DailyStandup');
 const { sendNotification, logAudit } = require('../utils/notifier');
 const { queueAssignmentEmail } = require('../services/EmailNotificationService');
 
@@ -18,6 +21,22 @@ const isActiveEmployee = user => user && String(user.role || '').toLowerCase() =
   && !user.deletedAt
   && String(user.accountStatus || 'active').toLowerCase() === 'active'
   && String(user.status || 'active').toLowerCase() === 'active';
+const sprintNameKey = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+const DUPLICATE_SPRINT_MESSAGE = 'A sprint with this name already exists in this project.';
+
+async function sprintNameExists(projectId, name, excludeId) {
+  const existing = await Sprint.find({ projectId, ...(excludeId ? { _id: { $ne: excludeId } } : {}) }).select('name').lean();
+  const key = sprintNameKey(name);
+  return existing.some(sprint => sprintNameKey(sprint.name) === key);
+}
+
+async function ensureSprintNameIndex() {
+  await Sprint.collection.createIndex({ projectId: 1, sprintNameKey: 1 }, {
+    unique: true,
+    name: 'uniq_sprint_project_name_key',
+    partialFilterExpression: { sprintNameKey: { $type: 'string' } }
+  });
+}
 
 async function generateSprintId() {
   const year = new Date().getFullYear();
@@ -63,6 +82,8 @@ const createSprint = async (req, res) => {
 
     const project = await Project.findById(projectId).select('_id lead members startDate endDate');
     if (!project) return res.status(404).json({ error: 'Project not found.' });
+    await ensureSprintNameIndex();
+    if (await sprintNameExists(projectId, name)) return res.status(409).json({ error: DUPLICATE_SPRINT_MESSAGE });
     const projectStart = parseDate(project.startDate);
     const projectEnd = parseDate(project.endDate);
     if ((projectStart && start < projectStart) || (projectEnd && end > projectEnd)) {
@@ -117,7 +138,60 @@ const createSprint = async (req, res) => {
     }
     res.json(populated);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err?.code === 11000 && err?.keyPattern?.sprintNameKey) return res.status(409).json({ error: DUPLICATE_SPRINT_MESSAGE });
+    res.status(err.status || 500).json({ error: err.message });
+  }
+};
+
+const updateSprint = async (req, res) => {
+  try {
+    if (String(req.user?.role || '').toLowerCase() !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+    const sprint = await Sprint.findById(req.params.id);
+    if (!sprint) return res.status(404).json({ error: 'Sprint not found.' });
+    if (!['planned', 'planning'].includes(String(sprint.status || '').toLowerCase())) return res.status(400).json({ error: 'Only planned sprints can be edited.' });
+    const { name, goal, startDate, endDate, members, capacityHours, plannedStoryPoints, description } = req.body;
+    if (!String(name || '').trim() || !String(goal || '').trim()) return res.status(400).json({ error: 'Sprint name and goal are required.' });
+    const start = parseDate(startDate);
+    const end = parseDate(endDate);
+    if (!start || !end || end <= start) return res.status(400).json({ error: 'Sprint dates are invalid; end date must be after start date.' });
+    if (await sprintNameExists(sprint.projectId, name, sprint._id)) return res.status(409).json({ error: DUPLICATE_SPRINT_MESSAGE });
+    await ensureSprintNameIndex();
+    const project = await Project.findById(sprint.projectId).select('startDate endDate');
+    const projectStart = parseDate(project?.startDate);
+    const projectEnd = parseDate(project?.endDate);
+    if ((projectStart && start < projectStart) || (projectEnd && end > projectEnd)) return res.status(400).json({ error: 'Sprint dates must fall within the project timeline.' });
+    const updated = await Sprint.findByIdAndUpdate(sprint._id, {
+      name: String(name).trim(), sprintNameKey: sprintNameKey(name), goal: String(goal).trim(), startDate, endDate,
+      ...(Array.isArray(members) ? { members: [...new Set(members.map(id => String(id?._id || id)))] } : {}),
+      ...(capacityHours !== undefined ? { capacityHours } : {}),
+      ...(plannedStoryPoints !== undefined ? { plannedStoryPoints } : {}),
+      ...(description !== undefined ? { description } : {})
+    }, { new: true, runValidators: true }).populate('projectId').populate('members', 'name email avatar designation');
+    if (req.io) req.io.emit('sprint_updated', updated);
+    return res.json(updated);
+  } catch (err) {
+    if (err?.code === 11000 && err?.keyPattern?.sprintNameKey) return res.status(409).json({ error: DUPLICATE_SPRINT_MESSAGE });
+    return res.status(err.status || 500).json({ error: err.message });
+  }
+};
+
+const deleteSprint = async (req, res) => {
+  try {
+    if (String(req.user?.role || '').toLowerCase() !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+    const sprint = await Sprint.findById(req.params.id);
+    if (!sprint) return res.status(404).json({ error: 'Sprint not found.' });
+    if (!['planned', 'planning'].includes(String(sprint.status || '').toLowerCase())) return res.status(400).json({ error: 'Only planned sprints can be deleted.' });
+    const [taskCount, issueCount, standupCount] = await Promise.all([
+      Task.countDocuments({ sprintId: sprint._id }),
+      Issue.countDocuments({ sprintId: sprint._id }),
+      DailyStandup.countDocuments({ sprintId: sprint._id })
+    ]);
+    if (taskCount || issueCount || standupCount) return res.status(409).json({ error: 'This sprint has linked tasks, issues or standup history and cannot be deleted.' });
+    await Sprint.deleteOne({ _id: sprint._id });
+    if (req.io) req.io.emit('sprint_deleted', { _id: String(sprint._id), projectId: String(sprint.projectId) });
+    return res.json({ success: true, _id: String(sprint._id) });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
   }
 };
 
@@ -184,5 +258,6 @@ const updateSprintStatus = async (req, res) => {
   }
 };
 
-module.exports = { getSprints, createSprint, updateSprintStatus };
+module.exports = { getSprints, createSprint, updateSprint, deleteSprint, updateSprintStatus };
+
 
