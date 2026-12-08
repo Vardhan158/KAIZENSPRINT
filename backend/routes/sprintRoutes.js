@@ -6,6 +6,67 @@ const Sprint = require('../models/Sprint');
 const Task = require('../models/Task');
 
 router.get('/', authenticateToken, getSprints);
+// Employee board data is scoped to the authenticated employee's assigned sprints and tasks.
+router.get('/employee-board', authenticateToken, async (req, res) => {
+  try {
+    if (String(req.user?.role || '').toLowerCase() !== 'employee') {
+      return res.status(403).json({ error: 'Employee access is required.' });
+    }
+
+    const employeeId = String(req.user.id);
+    const sprintFilter = { members: req.user.id };
+    if (req.query.projectId) {
+      if (!mongoose.isValidObjectId(req.query.projectId)) return res.status(400).json({ error: 'A valid project is required.' });
+      sprintFilter.projectId = req.query.projectId;
+    }
+    const sprints = await Sprint.find(sprintFilter)
+      .populate('projectId', '_id name key')
+      .populate('members', '_id')
+      .sort({ startDate: -1, createdAt: -1 })
+      .lean();
+
+    const requestedSprintId = String(req.query.sprintId || '');
+    const selectedSprint = requestedSprintId
+      ? sprints.find(sprint => String(sprint._id) === requestedSprintId)
+      : sprints.find(sprint => String(sprint.status || '').toLowerCase() === 'active') || null;
+    if (requestedSprintId && !selectedSprint) {
+      return res.status(403).json({ error: 'This sprint is not assigned to your account.' });
+    }
+
+    let tasks = [];
+    let historicalSnapshotAvailable = true;
+    if (selectedSprint && String(selectedSprint.status || '').toLowerCase() === 'completed') {
+      const snapshot = selectedSprint.closureSnapshot;
+      historicalSnapshotAvailable = Boolean(snapshot);
+      if (snapshot) {
+        tasks = (snapshot.committedTasks || [])
+          .filter(task => String(task.assigneeId || '') === employeeId)
+          .map(task => ({
+            ...task,
+            _id: String(task.taskMongoId || task._id || ''),
+            historical: true,
+            sprintId: String(selectedSprint._id),
+            projectId: selectedSprint.projectId
+          }));
+      }
+    } else if (selectedSprint) {
+      tasks = await Task.find({ sprintId: selectedSprint._id, assigneeId: req.user.id })
+        .populate('assigneeId', 'name avatar designation')
+        .populate('projectId', '_id name key')
+        .select('-comments -workLogs -auditHistory -attachments')
+        .sort({ orderIndex: 1, createdAt: -1 })
+        .lean();
+    }
+
+    const projects = [...new Map(sprints
+      .filter(sprint => sprint.projectId)
+      .map(sprint => [String(sprint.projectId._id), sprint.projectId])).values()];
+    return res.json({ projects, sprints, selectedSprint, tasks, historicalSnapshotAvailable });
+  } catch (error) {
+    return res.status(500).json({ error: error.message || 'Unable to load the employee sprint board.' });
+  }
+});
+
 router.post('/', authenticateToken, createSprint);
 router.patch('/:id', authenticateToken, updateSprint);
 router.delete('/:id', authenticateToken, deleteSprint);
