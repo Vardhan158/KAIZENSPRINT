@@ -37,6 +37,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
   const { projectId, sprintId } = useParams();
 
   const [sprint, setSprint] = useState(null);
+  const [availableSprints, setAvailableSprints] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [metrics, setMetrics] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -55,6 +56,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
       const allSprints = await res.json();
       if (!res.ok) throw new Error('Failed to load sprints');
 
+      setAvailableSprints(Array.isArray(allSprints) ? allSprints : []);
       const found = allSprints.find(s => s._id === sprintId || s.sprintId === sprintId);
       setSprint(found || null);
       setMetrics(null);
@@ -86,7 +88,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
     return () => controller.abort();
   }, [loadSprintDetails]);
 
-  const handleUpdateStatus = async (newStatus) => {
+  const handleUpdateStatus = async (newStatus, carryoverSprintId) => {
     if (!sprint) return;
     if (currentUser?.role !== 'admin') {
       toast.warning('Only Admin can start or complete a sprint.');
@@ -98,7 +100,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
       const res = await fetch(`${API_BASE}/sprints/${sprint._id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ status: newStatus })
+        body: JSON.stringify({ status: newStatus, ...(newStatus === 'completed' && carryoverSprintId !== undefined ? { carryoverSprintId } : {}) })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to update sprint status.');
@@ -122,7 +124,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
   };
 
   if (loading) {
-    return <div className="p-12 text-center text-sm text-[#475569]">Loading sprint details…</div>;
+    return <div className="p-12 text-center text-sm text-[#475569]">Loading sprint detailsâ€¦</div>;
   }
 
   if (!sprint) {
@@ -135,6 +137,12 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
   }
 
   const assignedTasks = tasks;
+  const projectIdForSprint = String(sprint.projectId?._id || sprint.projectId || '');
+  const plannedDestinationSprints = availableSprints.filter(item =>
+    String(item._id) !== String(sprint._id)
+    && String(item.projectId?._id || item.projectId || '') === projectIdForSprint
+    && ['planned', 'planning'].includes(String(item.status || '').toLowerCase())
+  );
   const completedTasks = assignedTasks.filter(t => t.status === 'done');
   const capacityAvailable = metrics?.capacityHours !== null && metrics?.capacityHours !== undefined;
   const allocatedHours = Number(metrics?.allocatedHours) || 0;
@@ -262,23 +270,23 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Sprint Capacity:</span>
-                <span className="font-bold text-[#2563EB]">{metrics?.capacityHours === null ? 'Not configured' : metrics ? `${(Number(metrics.capacityHours) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} Hours` : '—'}</span>
+                <span className="font-bold text-[#2563EB]">{metrics?.capacityHours === null ? 'Not configured' : metrics ? `${(Number(metrics.capacityHours) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} Hours` : 'â€”'}</span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Allocated Hours:</span>
-                <span className="font-bold text-[#0F172A]">{metrics ? `${formatHours(allocatedHours)} Hours` : '—'}</span>
+                <span className="font-bold text-[#0F172A]">{metrics ? `${formatHours(allocatedHours)} Hours` : 'â€”'}</span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Remaining Capacity:</span>
                 <span className={`font-bold ${remainingCapacity !== null && remainingCapacity < 0 ? 'text-rose-600' : 'text-[#0F172A]'}`}>
-                  {remainingCapacity === null ? metrics ? 'Not configured' : '—' : `${formatHours(remainingCapacity)} Hours`}
+                  {remainingCapacity === null ? metrics ? 'Not configured' : 'â€”' : `${formatHours(remainingCapacity)} Hours`}
                 </span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Capacity Utilization:</span>
                 <span className={`font-bold ${metrics?.isExceeded ? 'text-rose-600' : 'text-[#0F172A]'}`}>
                   {metrics?.capacityUtilization === null || metrics?.capacityUtilization === undefined
-                    ? metrics ? (metrics.isExceeded ? 'Over capacity' : 'Not configured') : '—'
+                    ? metrics ? (metrics.isExceeded ? 'Over capacity' : 'Not configured') : 'â€”'
                     : `${Number(metrics.capacityUtilization).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`}
                 </span>
               </div>
@@ -289,7 +297,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
             </div>
 
             {metrics?.capacityConfigurationWarning && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] leading-5 text-amber-800">{metrics.capacityConfigurationWarning}</div>}
-            {metrics?.isExceeded && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[11px] leading-5 text-rose-700">Overload warning: allocated task hours exceed this sprint’s configured capacity.</div>}
+            {metrics?.isExceeded && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[11px] leading-5 text-rose-700">Overload warning: allocated task hours exceed this sprintâ€™s configured capacity.</div>}
 
             <div className="pt-4 border-t border-slate-200 space-y-3">
               <span className="text-[11px] font-semibold text-[#475569] uppercase block mb-1">Assigned Team Members ({sprint.members?.length || 0})</span>
@@ -335,16 +343,16 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
           <div className="space-y-4 p-5 sm:p-6">
             <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-blue-700">Sprint</p><p className="mt-1 text-base font-bold text-slate-900">{sprint.name}</p></div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><CalendarDays className="h-3.5 w-3.5 text-blue-600" />Duration</span><p className="mt-2 text-sm font-bold text-slate-800">{sprintDurationDays(sprint.startDate, sprint.endDate) ?? '—'}{sprintDurationDays(sprint.startDate, sprint.endDate) ? ' days' : ''}</p><p className="mt-0.5 text-[10px] text-slate-500">{formatDate(sprint.startDate)} – {formatDate(sprint.endDate)}</p></div>
+              <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><CalendarDays className="h-3.5 w-3.5 text-blue-600" />Duration</span><p className="mt-2 text-sm font-bold text-slate-800">{sprintDurationDays(sprint.startDate, sprint.endDate) ?? 'â€”'}{sprintDurationDays(sprint.startDate, sprint.endDate) ? ' days' : ''}</p><p className="mt-0.5 text-[10px] text-slate-500">{formatDate(sprint.startDate)} â€“ {formatDate(sprint.endDate)}</p></div>
               <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><UsersRound className="h-3.5 w-3.5 text-violet-600" />Team</span><p className="mt-2 text-sm font-bold text-slate-800">{sprint.members?.length || 0} member{sprint.members?.length === 1 ? '' : 's'}</p><p className="mt-0.5 truncate text-[10px] text-slate-500" title={(sprint.members || []).map(member => member.name).filter(Boolean).join(', ')}>{(sprint.members || []).map(member => member.name).filter(Boolean).join(', ') || 'No members assigned'}</p></div>
               <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><ListTodo className="h-3.5 w-3.5 text-indigo-600" />Tasks</span><p className="mt-2 text-sm font-bold text-slate-800">{assignedTasks.length}</p><p className="mt-0.5 text-[10px] text-slate-500">assigned sprint tasks</p></div>
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3"><span className="text-xs font-semibold text-slate-600">Sprint capacity</span><span className="text-sm font-bold text-blue-700">{metrics?.capacityHours === null ? 'Not configured' : metrics ? `${(Number(metrics.capacityHours) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} Hours` : '—'}</span></div>
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3"><span className="text-xs font-semibold text-slate-600">Sprint capacity</span><span className="text-sm font-bold text-blue-700">{metrics?.capacityHours === null ? 'Not configured' : metrics ? `${(Number(metrics.capacityHours) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} Hours` : 'â€”'}</span></div>
             {assignedTasks.length === 0 && <div role="alert" className="flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><p>No tasks are assigned to this sprint. You can cancel and add tasks, or explicitly confirm activation without tasks.</p></div>}
           </div>
           <div className="flex justify-end gap-3 border-t border-slate-100 bg-slate-50/60 p-5 sm:p-6">
             <button type="button" disabled={actionLoading} onClick={() => setShowStartConfirmation(false)} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Cancel</button>
-            <button type="button" disabled={actionLoading} onClick={() => handleUpdateStatus('active')} className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Play className="h-3.5 w-3.5 fill-current" />{actionLoading ? 'Starting…' : assignedTasks.length === 0 ? 'Confirm & Start Sprint' : 'Start Sprint'}</button>
+            <button type="button" disabled={actionLoading} onClick={() => handleUpdateStatus('active')} className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Play className="h-3.5 w-3.5 fill-current" />{actionLoading ? 'Startingâ€¦' : assignedTasks.length === 0 ? 'Confirm & Start Sprint' : 'Start Sprint'}</button>
           </div>
         </section>
       </div>}
@@ -353,8 +361,9 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
         <CompleteSprintModal
           sprint={sprint}
           tasks={tasks}
+          destinationSprints={plannedDestinationSprints}
           loading={actionLoading}
-          onConfirm={() => handleUpdateStatus('completed')}
+          onConfirm={carryoverSprintId => handleUpdateStatus('completed', carryoverSprintId)}
           onClose={() => setShowCompleteModal(false)}
         />
       )}
