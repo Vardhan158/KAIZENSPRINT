@@ -7,6 +7,12 @@ const Setting = require('../../../models/Setting');
 const { authenticateToken } = require('../../../middleware/auth');
 const SprintService = require('../../modules/sprints/sprint.service');
 const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
+const sprintNameKey = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+const duplicateNameError = 'A sprint with this name already exists in this project.';
+async function sprintNameExists(projectId, name, excludeId) {
+  const rows = await Sprint.find({ projectId, ...(excludeId ? { _id: { $ne: excludeId } } : {}) }).select('name').lean();
+  return rows.some(row => sprintNameKey(row.name) === sprintNameKey(name));
+}
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role || '').toLowerCase() !== 'admin') {
@@ -31,7 +37,8 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
     const sprint = await SprintService.createSprint(req.body, req.user, req.io);
     res.json(sprint);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err?.code === 11000 && err?.keyPattern?.sprintNameKey) return res.status(409).json({ error: duplicateNameError });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
@@ -53,12 +60,21 @@ router.get('/:id', authenticateToken, async (req, res) => {
 router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const existing = await Sprint.findById(req.params.id);
-    if (existing && existing.status === 'completed') {
-      return res.status(400).json({ error: 'Unauthorized modification: Completed sprints are immutable and cannot be modified.' });
-    }
     if (!existing) return res.status(404).json({ error: 'Sprint not found' });
+    if (!['planned', 'planning'].includes(String(existing.status || '').toLowerCase())) {
+      return res.status(400).json({ error: 'Only planned sprints can be edited.' });
+    }
     const updates = { ...req.body };
     delete updates.emailNotificationVersion;
+    if (updates.name && await sprintNameExists(existing.projectId, updates.name, existing._id)) {
+      return res.status(409).json({ error: duplicateNameError });
+    }
+    if (updates.name) updates.sprintNameKey = sprintNameKey(updates.name);
+    await Sprint.collection.createIndex({ projectId: 1, sprintNameKey: 1 }, {
+      unique: true,
+      name: 'uniq_sprint_project_name_key',
+      partialFilterExpression: { sprintNameKey: { $type: 'string' } }
+    });
     const oldMembers = new Set((existing.members || []).map(String));
     const addedMembers = Array.isArray(updates.members) ? updates.members.filter((id) => !oldMembers.has(String(id))) : [];
     const endDateChanged = updates.endDate && String(updates.endDate) !== String(existing.endDate || '');
@@ -70,7 +86,8 @@ router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
     if (req.io) req.io.emit('sprint_updated', updated);
     res.json(updated);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err?.code === 11000 && err?.keyPattern?.sprintNameKey) return res.status(409).json({ error: duplicateNameError });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
@@ -203,3 +220,4 @@ router.post('/:id/retrospective', authenticateToken, requireAdmin, async (req, r
 });
 
 module.exports = router;
+
