@@ -369,9 +369,15 @@ function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users,
       <button type="button" onClick={() => { setSearch(''); setStatusFilter('All'); }} className="mt-3 text-xs font-bold text-blue-600 hover:text-blue-700">Clear filters</button>
     </section> : <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
       {filteredSprints.map(sprint => {
-        const sprintTasks = projectTasks.filter(task => String(task.sprintId?._id || task.sprintId || '') === String(sprint._id));
-        const completedTasks = sprintTasks.filter(task => String(task.status || '').toLowerCase() === 'done').length;
-        const progress = sprintTasks.length ? Math.round((completedTasks / sprintTasks.length) * 100) : 0;
+        const isCompletedSprint = String(sprint.status || '').toLowerCase() === 'completed';
+        const closureSnapshot = sprint.closureSnapshot || null;
+        const historicalSnapshotUnavailable = isCompletedSprint && !closureSnapshot;
+        const sprintTasks = isCompletedSprint
+          ? (closureSnapshot?.committedTasks || []).map(task => ({ ...task, _id: task.taskMongoId || task._id }))
+          : projectTasks.filter(task => String(task.sprintId?._id || task.sprintId || '') === String(sprint._id));
+        const taskCount = historicalSnapshotUnavailable ? null : isCompletedSprint ? Number(closureSnapshot.committedTaskCount) || 0 : sprintTasks.length;
+        const completedTasks = historicalSnapshotUnavailable ? null : isCompletedSprint ? Number(closureSnapshot.completedTaskCount) || 0 : sprintTasks.filter(task => String(task.status || '').toLowerCase() === 'done').length;
+        const progress = historicalSnapshotUnavailable ? null : isCompletedSprint ? Number(closureSnapshot.completionPercentage) || 0 : taskCount ? Math.round((completedTasks / taskCount) * 100) : 0;
         const category = getSprintCategory(sprint);
         const statusClass = category === 'Active' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : category === 'Completed' ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-violet-200 bg-violet-50 text-violet-700';
         return <article key={sprint._id} className="group min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/5 sm:p-5">
@@ -381,7 +387,7 @@ function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users,
           </div>
           <h4 className="mt-3 truncate text-base font-extrabold tracking-tight text-slate-900" title={sprint.name}>{sprint.name}</h4>
           <div className="mt-2 flex items-start gap-2 rounded-xl bg-slate-50/80 p-3"><Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-600" /><p className="line-clamp-2 break-words text-xs leading-5 text-slate-600">{sprint.goal || 'No sprint goal added.'}</p></div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] font-medium text-slate-500"><span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 text-blue-500" />{formatDate(sprint.startDate)} â€“ {formatDate(sprint.endDate)}</span><span className="inline-flex items-center gap-1.5"><ListTodo className="h-3.5 w-3.5 text-indigo-500" />{sprintTasks.length} assigned tasks</span></div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] font-medium text-slate-500"><span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 text-blue-500" />{formatDate(sprint.startDate)} â€“ {formatDate(sprint.endDate)}</span><span className="inline-flex items-center gap-1.5"><ListTodo className="h-3.5 w-3.5 text-indigo-500" />{historicalSnapshotUnavailable ? 'Historical task data unavailable' : `${taskCount} committed tasks`}</span></div>
           {sprintTasks.length > 0 && <div className="mt-2 space-y-1.5">
             {sprintTasks.slice(0, 3).map(task => <div key={task._id} className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-100 px-2.5 py-1.5">
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${String(task.status || '').toLowerCase() === 'done' ? 'bg-emerald-500' : 'bg-blue-500'}`} />
@@ -390,7 +396,7 @@ function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users,
             </div>)}
             {sprintTasks.length > 3 && <p className="pl-2 text-[10px] font-semibold text-slate-500">+{sprintTasks.length - 3} more assigned tasks</p>}
           </div>}
-          <div className="mt-3"><div className="mb-1.5 flex items-center justify-between text-[10px]"><span className="font-bold uppercase tracking-wide text-slate-500">Progress</span><span className="font-extrabold tabular-nums text-slate-700">{progress}% <span className="font-medium text-slate-400">({completedTasks}/{sprintTasks.length})</span></span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-blue-600 to-violet-500 transition-[width] duration-500" style={{ width: `${progress}%` }} /></div></div>
+          <div className="mt-3"><div className="mb-1.5 flex items-center justify-between text-[10px]"><span className="font-bold uppercase tracking-wide text-slate-500">Progress</span><span className="font-extrabold tabular-nums text-slate-700">{historicalSnapshotUnavailable ? 'Snapshot unavailable' : `${progress}%`} {!historicalSnapshotUnavailable && <span className="font-medium text-slate-400">({completedTasks}/{taskCount})</span>}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-blue-600 to-violet-500 transition-[width] duration-500" style={{ width: `${progress || 0}%` }} /></div></div>
           <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
             <div className="flex items-center gap-1">
               {isAdmin && category === 'Planned' && <>
