@@ -3,10 +3,10 @@ const router = express.Router();
 
 const Sprint = require('../../../models/Sprint');
 const Task = require('../../../models/Task');
-const Setting = require('../../../models/Setting');
 const { authenticateToken } = require('../../../middleware/auth');
 const SprintService = require('../../modules/sprints/sprint.service');
 const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
+const { getSprintMetrics } = require('../../../services/sprintMetricsService');
 const sprintNameKey = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 const duplicateNameError = 'A sprint with this name already exists in this project.';
 async function sprintNameExists(projectId, name, excludeId) {
@@ -146,27 +146,13 @@ router.get('/:id/board', authenticateToken, async (req, res) => {
 // GET /sprints/:id/capacity
 router.get('/:id/capacity', authenticateToken, async (req, res) => {
   try {
-    const sprint = await Sprint.findById(req.params.id).populate('members');
-    const tasks = await Task.find({ sprintId: req.params.id });
-    const settings = await Setting.findOne();
-    const hoursPerDay = Number(settings?.workingDays?.standardHoursPerDay) || 8;
-    const workDaysCount = Array.isArray(settings?.workingDays?.workDays) ? settings.workingDays.workDays.length : 5;
-    const weeklyCapacityPerMember = workDaysCount * hoursPerDay;
-    const weeks = sprint?.durationWeeks || 2;
-
-    const capacityHours = sprint ? (sprint.capacityHours || (sprint.members.length * weeklyCapacityPerMember * weeks)) : (weeklyCapacityPerMember * weeks);
-    const allocatedHours = tasks.reduce((sum, t) => sum + (t.estimatedHours || 0), 0);
-    const capacityPercentage = capacityHours > 0 ? Math.round((allocatedHours / capacityHours) * 100) : 0;
-    const isExceeded = allocatedHours > capacityHours;
-
-    res.json({
-      sprintId: req.params.id,
-      capacityHours,
-      allocatedHours,
-      capacityPercentage,
-      isExceeded,
-      warningMessage: isExceeded ? `Planning Warning: Allocated workload (${allocatedHours}h) exceeds sprint capacity (${capacityHours}h).` : null
-    });
+    const sprint = await Sprint.findById(req.params.id).select('members');
+    if (!sprint) return res.status(404).json({ error: 'Sprint not found.' });
+    const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
+    const isAssigned = (sprint.members || []).some(member => String(member) === String(req.user?.id));
+    if (!isAdmin && !isAssigned) return res.status(403).json({ error: 'Access denied.' });
+    const metrics = await getSprintMetrics(req.params.id);
+    res.json({ ...metrics, warningMessage: metrics?.isExceeded ? `Planning Warning: Allocated workload (${metrics.allocatedHours}h) exceeds sprint capacity (${metrics.capacityHours}h).` : null });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -175,26 +161,19 @@ router.get('/:id/capacity', authenticateToken, async (req, res) => {
 // GET /sprints/:id/metrics
 router.get('/:id/metrics', authenticateToken, async (req, res) => {
   try {
-    const sprint = await Sprint.findById(req.params.id);
-    const tasks = await Task.find({ sprintId: req.params.id });
-
-    const baselineStoryPoints = sprint ? (sprint.plannedStoryPoints || 0) : 0;
-    const currentScopePoints = tasks.reduce((s, t) => s + (t.storyPoints || 0), 0);
-    const completedPoints = tasks.filter(t => t.status === 'done').reduce((s, t) => s + (t.storyPoints || 0), 0);
-
-    const completionPercentage = currentScopePoints > 0 ? Math.round((completedPoints / currentScopePoints) * 100) : 0;
-    const remainingWorkPoints = Math.max(0, currentScopePoints - completedPoints);
-    const scopeChangePoints = currentScopePoints - baselineStoryPoints;
-
+    const sprint = await Sprint.findById(req.params.id).select('members');
+    if (!sprint) return res.status(404).json({ error: 'Sprint not found.' });
+    const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
+    const isAssigned = (sprint.members || []).some(member => String(member) === String(req.user?.id));
+    if (!isAdmin && !isAssigned) return res.status(403).json({ error: 'Access denied.' });
+    const metrics = await getSprintMetrics(req.params.id);
     res.json({
-      sprintId: req.params.id,
-      baselineStoryPoints,
-      currentScopePoints,
-      completedPoints,
-      remainingWorkPoints,
-      scopeChangePoints,
-      completionPercentage,
-      velocity: completedPoints
+      ...metrics,
+      baselineStoryPoints: metrics?.plannedStoryPoints || 0,
+      currentScopePoints: metrics?.plannedStoryPoints || 0,
+      remainingWorkPoints: Math.max(0, (metrics?.plannedStoryPoints || 0) - (metrics?.completedPoints || 0)),
+      scopeChangePoints: 0,
+      velocity: metrics?.completedPoints || 0
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
