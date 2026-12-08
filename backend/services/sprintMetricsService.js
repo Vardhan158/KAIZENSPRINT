@@ -44,18 +44,33 @@ async function getSprintMetrics(sprintId, options = {}) {
   const snapshot = sprint.closureSnapshot;
   if (String(sprint.status || '').toLowerCase() === 'completed') {
     if (!snapshot) {
+      const historicalTasks = options.tasks
+        ? options.tasks
+        : await Task.find({ sprintId: sprint._id })
+          .select('taskId title description status priority storyPoints estimatedHours assigneeId dueDate')
+          .session(options.session || null)
+          .lean();
+      const completedTasks = historicalTasks.filter(task => ['done', 'completed'].includes(String(task.status || '').toLowerCase()));
+      const plannedStoryPoints = historicalTasks.reduce((sum, task) => sum + (Number(task.storyPoints) || 0), 0);
+      const completedPoints = completedTasks.reduce((sum, task) => sum + (Number(task.storyPoints) || 0), 0);
+      const allocatedHours = historicalTasks.reduce((sum, task) => sum + (Number(task.estimatedHours) || 0), 0);
       return {
         sprintId: String(sprint._id),
         memberCount: new Set((sprint.members || []).map(member => String(member?._id || member))).size,
         historicalSnapshotAvailable: false,
+        historicalTaskDataAvailable: historicalTasks.length > 0,
+        historicalDataSource: historicalTasks.length ? 'task_records' : null,
         capacityHours: null,
-        allocatedHours: null,
-        plannedStoryPoints: null,
-        taskCount: null,
-        completedPoints: null,
-        completionPercentage: null,
+        allocatedHours,
+        plannedStoryPoints,
+        taskCount: historicalTasks.length,
+        completedTaskCount: completedTasks.length,
+        completedPoints,
+        completionPercentage: historicalTasks.length ? Math.round((completedTasks.length / historicalTasks.length) * 100) : 0,
         capacityUtilization: null,
-        capacityConfigurationWarning: 'Historical closure data is unavailable for this completed sprint.'
+        capacityConfigurationWarning: historicalTasks.length
+          ? 'Historical task values were recovered from MongoDB task records. Original sprint capacity and carryover details were not stored.'
+          : 'Historical closure data and task records are unavailable for this completed sprint.'
       };
     }
     const capacity = snapshot.sprintCapacityHours;
