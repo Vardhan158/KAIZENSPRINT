@@ -16,7 +16,7 @@ const getOrCreateSettings = async () => {
         contactEmail: ''
       },
       departments: [
-        { id: 'DEP-1', name: 'Engineering', code: 'ENG', headName: 'Victoria Vance', status: 'Active' },
+        { id: 'DEP-1', name: 'Engineering', code: 'ENG', headName: 'KGS', status: 'Active' },
         { id: 'DEP-2', name: 'Product Management', code: 'PROD', headName: 'Alex Rivera', status: 'Active' },
         { id: 'DEP-3', name: 'UI/UX Design', code: 'DES', headName: 'Elena Rostova', status: 'Active' },
         { id: 'DEP-4', name: 'Quality Assurance', code: 'QA', headName: 'Marcus Chen', status: 'Active' },

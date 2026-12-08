@@ -11,7 +11,7 @@ async function seedInitialData() {
       console.log(`[Seed] Provisioning Admin account (${adminEmail})...`);
       const adminPassHash = await bcrypt.hash(adminPassword, 10);
       await User.create({
-        name: 'Victoria Vance (Admin)',
+        name: 'KGS (Admin)',
         email: adminEmail.toLowerCase(),
         password: adminPassHash,
         passwordHash: adminPassHash,
@@ -25,7 +25,13 @@ async function seedInitialData() {
       });
       console.log(`[Seed] Admin account (${adminEmail}) provisioned successfully.`);
     } else {
-      console.log(`[Seed] Admin account (${adminEmail}) verified in MongoDB.`);
+      if (admin.name && admin.name.includes('Victoria Vance')) {
+        admin.name = 'KGS (Admin)';
+        await admin.save();
+        console.log(`[Seed] Updated Admin name to KGS (Admin).`);
+      } else {
+        console.log(`[Seed] Admin account (${adminEmail}) verified in MongoDB.`);
+      }
     }
   } catch (err) {
     console.error('[Seed Error]', err.message);

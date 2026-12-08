@@ -173,7 +173,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData }) 
                   </div>
                   <div className="flex justify-between pb-2 border-b border-slate-100">
                     <span>Reviewer:</span>
-                    <span className="font-bold text-[#0F172A]">{task.reviewerId?.name || 'Victoria Vance'}</span>
+                    <span className="font-bold text-[#0F172A]">{task.reviewerId?.name || 'KGS'}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Due Date:</span>
