@@ -1,13 +1,14 @@
-import { useState } from 'react';
-import { Layers, Pencil, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Activity, CheckCircle2, CircleDashed, Clock3, Layers, ListTodo, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import EditTaskModal from '../modals/EditTaskModal';
 import ConfirmModal from '../modals/ConfirmModal';
 import toast from '../utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
-
-const priorityStyle = {
+const taskStatuses = ['backlog', 'todo', 'in_progress', 'review', 'testing', 'done'];
+const statusLabels = { backlog: 'Backlog', todo: 'To Do', in_progress: 'In Progress', review: 'In Review', testing: 'Testing', done: 'Completed' };
+const priorityColors = {
   low: 'bg-slate-100 text-slate-700 border-slate-200',
   medium: 'bg-blue-50 text-blue-700 border-blue-200',
   high: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -15,9 +16,17 @@ const priorityStyle = {
   critical: 'bg-rose-50 text-rose-700 border-rose-200'
 };
 
-export default function TaskBacklogView({ tasks = [], users = [], projects = [], sprints = [], token, fetchAllData }) {
-  const [filterType, setFilterType] = useState('all');
+const getId = value => String(value?._id || value?.id || value || '');
+const formatLabel = value => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+
+export default function TaskBacklogView({ tasks = [], users = [], projects = [], sprints = [], token, fetchAllData, currentUser, onCreateTask, loading = false }) {
+  const [search, setSearch] = useState('');
+  const [selectedProject, setSelectedProject] = useState('all');
   const [selectedSprint, setSelectedSprint] = useState('all');
+  const [selectedPriority, setSelectedPriority] = useState('all');
+  const [selectedStatus, setSelectedStatus] = useState('all');
+  const [selectedAssignee, setSelectedAssignee] = useState('all');
+  const [filterType, setFilterType] = useState('all');
   const [editingTask, setEditingTask] = useState(null);
   const [deletingTask, setDeletingTask] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -26,12 +35,49 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
   const safeUsers = Array.isArray(users) ? users : [];
   const safeProjects = Array.isArray(projects) ? projects : [];
   const safeSprints = Array.isArray(sprints) ? sprints : [];
+  const isAdmin = ['admin'].includes(String(currentUser?.role || '').toLowerCase());
+  const projectSprints = selectedProject === 'all'
+    ? safeSprints
+    : safeSprints.filter(sprint => getId(sprint.projectId) === selectedProject);
 
-  const filteredTasks = safeTasks.filter(t => {
-    const matchesType = filterType === 'all' || t.type === filterType;
-    const matchesSprint = selectedSprint === 'all' || (t.sprintId && (t.sprintId._id === selectedSprint || t.sprintId === selectedSprint));
-    return matchesType && matchesSprint;
-  });
+  const statusCounts = useMemo(() => {
+    const counts = Object.fromEntries(taskStatuses.map(status => [status, 0]));
+    safeTasks.forEach(task => {
+      const status = String(task.status || 'todo').toLowerCase();
+      if (Object.hasOwn(counts, status)) counts[status] += 1;
+    });
+    return counts;
+  }, [safeTasks]);
+
+  const summaryCards = [
+    { label: 'Total Tasks', value: safeTasks.length, icon: Layers, style: 'text-blue-600 bg-blue-50' },
+    { label: 'To Do', value: statusCounts.todo + statusCounts.backlog, icon: ListTodo, style: 'text-slate-600 bg-slate-100' },
+    { label: 'In Progress', value: statusCounts.in_progress + statusCounts.testing, icon: Activity, style: 'text-indigo-600 bg-indigo-50' },
+    { label: 'In Review', value: statusCounts.review, icon: Clock3, style: 'text-amber-600 bg-amber-50' },
+    { label: 'Completed', value: statusCounts.done, icon: CheckCircle2, style: 'text-emerald-600 bg-emerald-50' }
+  ];
+
+  const filteredTasks = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return safeTasks.filter(task => {
+      const projectId = getId(task.projectId);
+      const sprintId = getId(task.sprintId);
+      const assigneeId = getId(task.assigneeId);
+      const haystack = [task.title, task.taskId, task.description, task.projectId?.name, task.sprintId?.name, task.assigneeId?.name].filter(Boolean).join(' ').toLowerCase();
+      return (!query || haystack.includes(query))
+        && (selectedProject === 'all' || projectId === selectedProject)
+        && (selectedSprint === 'all' || sprintId === selectedSprint)
+        && (selectedPriority === 'all' || String(task.priority || '').toLowerCase() === selectedPriority)
+        && (selectedStatus === 'all' || String(task.status || '').toLowerCase() === selectedStatus)
+        && (selectedAssignee === 'all' || (selectedAssignee === 'unassigned' ? !assigneeId : assigneeId === selectedAssignee))
+        && (filterType === 'all' || task.type === filterType);
+    });
+  }, [safeTasks, search, selectedProject, selectedSprint, selectedPriority, selectedStatus, selectedAssignee, filterType]);
+
+  const handleProjectChange = event => {
+    setSelectedProject(event.target.value);
+    setSelectedSprint('all');
+  };
 
   const handleDeleteTask = async () => {
     if (!deletingTask) return;
@@ -44,7 +90,7 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
       if (res.ok) {
         toast.success(`Task ${deletingTask.taskId} deleted successfully.`);
         setDeletingTask(null);
-        if (fetchAllData) fetchAllData();
+        if (fetchAllData) await fetchAllData();
       } else {
         const data = await res.json();
         toast.error(data.error || 'Failed to delete task.');
@@ -56,178 +102,78 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
     }
   };
 
+  const selectClass = 'min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-[#334155] outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100';
+  const empty = safeTasks.length === 0;
+
   return (
-    <div className="space-y-6 font-sans">
-      {/* Header Bar */}
-      <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
+    <div className="space-y-5 font-sans">
+      <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div>
-          <h2 className="text-2xl font-bold text-[#0F172A] tracking-tight">Product Backlog &amp; Issues</h2>
-          <p className="text-xs text-[#475569] mt-1 font-normal">Manage user stories, tasks, bugs, and sprint assignments.</p>
+          <div className="mb-1 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#2563EB]"><Layers className="h-4 w-4" /> Workspace</div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Task Management</h1>
+          <p className="mt-1 text-sm text-[#64748B]">Track work across projects, sprints and teams.</p>
         </div>
-        <div className="flex items-center space-x-3 w-full md:w-auto">
-          <select
-            value={filterType}
-            onChange={e => setFilterType(e.target.value)}
-            className="bg-white border border-slate-300 rounded-xl px-4 py-2 text-xs text-[#0F172A] font-medium focus:outline-none focus:border-[#2563EB]"
-          >
-            <option value="all">All Issue Types</option>
-            <option value="epic">Epic</option>
-            <option value="story">User Story</option>
-            <option value="task">Task</option>
-            <option value="bug">Bug</option>
-            <option value="subtask">Subtask</option>
-            <option value="improvement">Improvement</option>
-          </select>
+        {isAdmin && <button type="button" onClick={onCreateTask} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#4F46E5] px-5 py-3 text-sm font-semibold text-white shadow-md shadow-blue-200 transition hover:-translate-y-0.5 hover:shadow-lg"><Plus className="h-4 w-4" /> Create Task</button>}
+      </section>
 
-          <select
-            value={selectedSprint}
-            onChange={e => setSelectedSprint(e.target.value)}
-            className="bg-white border border-slate-300 rounded-xl px-4 py-2 text-xs text-[#0F172A] font-medium focus:outline-none focus:border-[#2563EB]"
-          >
-            <option value="all">All Sprints</option>
-            {safeSprints.map(s => <option key={s._id} value={s._id}>{s.name}</option>)}
-          </select>
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {summaryCards.map(card => {
+          const Icon = card.icon;
+          return <article key={card.label} className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md sm:p-5">
+            <div className="flex items-start justify-between gap-2"><span className="text-xs font-medium text-[#64748B]">{card.label}</span><span className={`flex h-9 w-9 items-center justify-center rounded-xl ${card.style}`}><Icon className="h-4 w-4" /></span></div>
+            <div className="mt-3 text-2xl font-bold tracking-tight text-[#0F172A]">{card.value}</div>
+          </article>;
+        })}
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <label className="relative sm:col-span-2 xl:col-span-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tasks, projects..." className={`${selectClass} w-full pl-9`} aria-label="Search tasks" /></label>
+          <select className={selectClass} value={selectedProject} onChange={handleProjectChange} aria-label="Filter by project"><option value="all">All Projects</option>{safeProjects.map(project => <option key={project._id} value={getId(project)}>{project.name}</option>)}</select>
+          <select className={selectClass} value={selectedSprint} onChange={event => setSelectedSprint(event.target.value)} aria-label="Filter by sprint"><option value="all">All Sprints</option>{projectSprints.map(sprint => <option key={sprint._id} value={getId(sprint)}>{sprint.name}</option>)}</select>
+          <select className={selectClass} value={selectedPriority} onChange={event => setSelectedPriority(event.target.value)} aria-label="Filter by priority"><option value="all">All Priorities</option>{[...new Set(safeTasks.map(task => String(task.priority || '').toLowerCase()).filter(Boolean))].sort().map(priority => <option key={priority} value={priority}>{formatLabel(priority)}</option>)}</select>
+          <select className={selectClass} value={selectedStatus} onChange={event => setSelectedStatus(event.target.value)} aria-label="Filter by status"><option value="all">All Statuses</option>{taskStatuses.filter(status => safeTasks.some(task => String(task.status || 'todo').toLowerCase() === status)).map(status => <option key={status} value={status}>{statusLabels[status]}</option>)}</select>
+          <select className={selectClass} value={selectedAssignee} onChange={event => setSelectedAssignee(event.target.value)} aria-label="Filter by assignee"><option value="all">All Assignees</option><option value="unassigned">Unassigned</option>{safeUsers.map(user => <option key={user._id} value={getId(user)}>{user.name}</option>)}</select>
+          <select className={selectClass} value={filterType} onChange={event => setFilterType(event.target.value)} aria-label="Filter by issue type"><option value="all">All Issue Types</option>{[...new Set(safeTasks.map(task => task.type).filter(Boolean))].sort().map(type => <option key={type} value={type}>{formatLabel(type)}</option>)}</select>
         </div>
-      </div>
+      </section>
 
-      {/* Backlog Issues Table */}
-      <div className="rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-sm">
-        <div className="p-5 border-b border-slate-200 flex items-center justify-between">
-          <h3 className="font-semibold text-[#0F172A] text-sm flex items-center space-x-2">
-            <Layers className="w-4 h-4 text-[#2563EB]" />
-            <span>Product Backlog ({filteredTasks.length} Issues)</span>
-          </h3>
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]"><Layers className="h-4 w-4 text-[#2563EB]" /> Tasks <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{filteredTasks.length}</span></h2>
         </div>
-
-        {filteredTasks.length === 0 ? (
-          <div className="p-12 text-center text-xs text-[#475569] font-normal">
-            No backlog issues match the selected type or sprint.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm min-w-[950px]">
-              <thead className="bg-slate-50 text-xs uppercase font-bold text-[#475569] border-b border-slate-200">
-                <tr>
-                  <th className="px-6 py-3.5">Issue / Title</th>
-                  <th className="px-6 py-3.5">Type</th>
-                  <th className="px-6 py-3.5">Priority</th>
-                  <th className="px-6 py-3.5">Story Points</th>
-                  <th className="px-6 py-3.5">Assignee</th>
-                  <th className="px-6 py-3.5">Sprint</th>
-                  <th className="px-6 py-3.5">Status</th>
-                  <th className="px-6 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredTasks.map(t => {
-                  const pri = t.priority || 'medium';
-                  const sprintObj = t.sprintId;
-                  const sprintName = sprintObj?.name || safeSprints.find(s => String(s._id) === String(sprintObj))?.name || 'No Sprint';
-                  return (
-                    <tr key={t._id} tabIndex={0} className="hover:bg-blue-50/50 focus-within:bg-blue-50/60 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-inset">
-                      <td className="px-6 py-4">
-                        <Link to={`/admin/tasks/${t._id}`} className="group block">
-                          <span className="text-[10px] text-[#2563EB] font-mono block font-bold mb-0.5 group-hover:underline">{t.taskId || t.epicName || 'TASK'}</span>
-                          <span className="font-semibold text-[#0F172A] group-hover:text-[#2563EB] transition-colors">{t.title}</span>
-                        </Link>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className={`text-[10px] uppercase font-bold px-2.5 py-1 rounded-md border ${
-                          t.type === 'epic' ? 'bg-purple-50 text-purple-700 border-purple-200' :
-                          t.type === 'story' ? 'bg-blue-50 text-blue-700 border-blue-200' :
-                          t.type === 'bug' ? 'bg-rose-50 text-rose-700 border-rose-200' :
-                          'bg-indigo-50 text-indigo-700 border-indigo-200'
-                        }`}>
-                          {t.type || 'task'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${priorityColors[pri] || priorityColors.medium}`}>
-                          {pri}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 font-semibold text-[#2563EB]">{t.storyPoints || 3} pts</td>
-                      <td className="px-6 py-4">
-                        {t.assigneeId ? (
-                          <div className="flex items-center space-x-2">
-                            <img src={t.assigneeId.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'} alt={t.assigneeId.name} className="w-6 h-6 rounded-full object-cover ring-1 ring-slate-200" />
-                            <span className="text-xs text-[#0F172A] font-medium">{t.assigneeId.name}</span>
-                          </div>
-                        ) : <span className="text-xs text-[#475569] font-normal">Unassigned</span>}
-                      </td>
-                      <td className="px-6 py-4 text-xs font-medium text-[#0F172A]">
-                        {sprintName}
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="inline-flex items-center whitespace-nowrap text-xs bg-slate-100 text-slate-700 px-3 py-1 rounded-full border border-slate-200 capitalize font-medium">
-                          {String(t.status || 'todo').replace('_', ' ')}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <div className="flex items-center justify-end space-x-2">
-                          <button
-                            type="button"
-                            onClick={() => setEditingTask(t)}
-                            className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200 hover:bg-indigo-100 transition cursor-pointer"
-                            title="Edit Task"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeletingTask(t)}
-                            className="p-1.5 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 transition cursor-pointer"
-                            title="Delete Task"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
+        {loading ? <div className="space-y-3 p-5" aria-label="Loading tasks">{[0, 1, 2].map(row => <div key={row} className="h-12 animate-pulse rounded-xl bg-slate-100" />)}</div>
+          : filteredTasks.length === 0 ? <div className="flex flex-col items-center px-5 py-14 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-[#2563EB]"><CircleDashed className="h-7 w-7" /></span>
+            <h3 className="mt-4 text-base font-semibold text-[#0F172A]">{empty ? 'No tasks yet' : 'No tasks match these filters'}</h3>
+            <p className="mt-1 max-w-sm text-sm text-[#64748B]">{empty ? 'Create a task to start organizing work across your projects.' : 'Try changing your search or filters to see more tasks.'}</p>
+            {empty && isAdmin && <button type="button" onClick={onCreateTask} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"><Plus className="h-4 w-4" /> Create Task</button>}
+          </div> : <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-[#64748B]"><tr><th className="px-5 py-3.5">Task</th><th className="px-4 py-3.5">Project</th><th className="px-4 py-3.5">Sprint</th><th className="px-4 py-3.5">Assignee</th><th className="px-4 py-3.5">Priority</th><th className="px-4 py-3.5">Status</th><th className="px-5 py-3.5 text-right">Actions</th></tr></thead>
+              <tbody className="divide-y divide-slate-100">{filteredTasks.map(task => {
+                const assignee = task.assigneeId && typeof task.assigneeId === 'object' ? task.assigneeId : safeUsers.find(user => getId(user) === getId(task.assigneeId));
+                const project = task.projectId && typeof task.projectId === 'object' ? task.projectId : safeProjects.find(item => getId(item) === getId(task.projectId));
+                const sprint = task.sprintId && typeof task.sprintId === 'object' ? task.sprintId : safeSprints.find(item => getId(item) === getId(task.sprintId));
+                const status = String(task.status || 'todo').toLowerCase();
+                const priority = String(task.priority || '').toLowerCase();
+                return <tr key={task._id} className="transition-colors hover:bg-blue-50/40">
+                  <td className="max-w-[280px] px-5 py-4"><Link to={`/admin/tasks/${task._id}`} className="group block"><span className="mb-0.5 block font-mono text-[10px] font-bold text-[#2563EB] group-hover:underline">{task.taskId}</span><span className="block truncate font-semibold text-[#0F172A] group-hover:text-[#2563EB]">{task.title}</span></Link></td>
+                  <td className="max-w-[160px] truncate px-4 py-4 text-xs font-medium text-slate-600" title={project?.name}>{project?.name || '—'}</td>
+                  <td className="max-w-[145px] truncate px-4 py-4 text-xs text-slate-600" title={sprint?.name}>{sprint?.name || '—'}</td>
+                  <td className="px-4 py-4">{assignee ? <div className="flex min-w-0 items-center gap-2">{assignee.avatar && <img src={assignee.avatar} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-slate-200" />}<span className="truncate text-xs font-medium text-slate-700">{assignee.name}</span></div> : <span className="text-xs text-slate-400">Unassigned</span>}</td>
+                  <td className="px-4 py-4">{priority ? <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${priorityColors[priority] || 'border-slate-200 bg-slate-50 text-slate-600'}`}>{priority}</span> : '—'}</td>
+                  <td className="px-4 py-4"><span className="inline-flex whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">{statusLabels[status] || formatLabel(status)}</span></td>
+                  <td className="px-5 py-4"><div className="flex items-center justify-end gap-2"><button type="button" onClick={() => setEditingTask(task)} className="rounded-lg border border-indigo-200 bg-indigo-50 p-2 text-indigo-600 transition hover:bg-indigo-100" title="Edit task" aria-label={`Edit ${task.title}`}><Pencil className="h-4 w-4" /></button><button type="button" onClick={() => setDeletingTask(task)} className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-rose-600 transition hover:bg-rose-100" title="Delete task" aria-label={`Delete ${task.title}`}><Trash2 className="h-4 w-4" /></button></div></td>
+                </tr>;
+              })}</tbody>
             </table>
-          </div>
-        )}
-      </div>
+          </div>}
+      </section>
 
-      {/* Edit Task Modal */}
-      {editingTask && (
-        <EditTaskModal
-          task={editingTask}
-          projects={safeProjects}
-          sprints={safeSprints}
-          users={safeUsers}
-          token={token}
-          onClose={() => setEditingTask(null)}
-          onUpdated={fetchAllData}
-        />
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {deletingTask && (
-        <ConfirmModal
-          isOpen={Boolean(deletingTask)}
-          title="Delete Task"
-          itemName={`${deletingTask.taskId}: ${deletingTask.title}`}
-          message={`Are you sure you want to delete task ${deletingTask.taskId}? This action cannot be undone.`}
-          confirmLabel="Delete"
-          cancelLabel="Cancel"
-          confirmVariant="danger"
-          loading={deleting}
-          onConfirm={handleDeleteTask}
-          onClose={() => setDeletingTask(null)}
-        />
-      )}
+      {editingTask && <EditTaskModal task={editingTask} projects={safeProjects} sprints={safeSprints} users={safeUsers} token={token} onClose={() => setEditingTask(null)} onUpdated={fetchAllData} />}
+      {deletingTask && <ConfirmModal isOpen title="Delete Task" itemName={`${deletingTask.taskId}: ${deletingTask.title}`} message={`Are you sure you want to delete task ${deletingTask.taskId}? This action cannot be undone.`} confirmLabel="Delete" cancelLabel="Cancel" confirmVariant="danger" loading={deleting} onConfirm={handleDeleteTask} onClose={() => setDeletingTask(null)} />}
     </div>
   );
 }
 
-const priorityColors = {
-  low: 'bg-slate-100 text-slate-700 border-slate-200',
-  medium: 'bg-blue-50 text-blue-700 border-blue-200',
-  high: 'bg-amber-50 text-amber-700 border-amber-200',
-  urgent: 'bg-orange-50 text-orange-700 border-orange-200',
-  critical: 'bg-rose-50 text-rose-700 border-rose-200'
-};
