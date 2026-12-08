@@ -227,6 +227,17 @@ class SprintService {
             carryoverDestination
           };
 
+          const snapshotUpdate = await Sprint.updateOne(
+            { _id: id, status: { $ne: 'completed' } },
+            { $set: { closureSnapshot, emailNotificationVersion: (sprint.emailNotificationVersion || 0) + 1 } },
+            { session }
+          );
+          if (snapshotUpdate.matchedCount !== 1) {
+            const error = new Error('The sprint status changed before its historical snapshot could be saved. Refresh and try again.');
+            error.status = 409;
+            throw error;
+          }
+
           if (pendingCount) {
             const moveResult = await Task.updateMany(
               { sprintId: id, status: { $ne: 'done' } },
@@ -242,7 +253,7 @@ class SprintService {
 
           const sprintUpdate = await Sprint.updateOne(
             { _id: id, status: { $ne: 'completed' } },
-            { $set: { status: 'completed', closureSnapshot, emailNotificationVersion: (sprint.emailNotificationVersion || 0) + 1 } },
+            { $set: { status: 'completed' } },
             { session }
           );
           if (sprintUpdate.modifiedCount !== 1) {
@@ -272,9 +283,9 @@ class SprintService {
     if (updated.members && updated.members.length > 0) {
       for (const member of updated.members) {
         if (status === 'active') {
-          await sendNotification(member._id, 'Sprint Launched! ðŸš€', `Sprint "${updated.name}" (${updated.sprintId}) has started.`, 'sprint_started', io);
+          await sendNotification(member._id, 'Sprint Launched! 🚀', `Sprint "${updated.name}" (${updated.sprintId}) has started.`, 'sprint_started', io);
         } else if (status === 'completed') {
-          await sendNotification(member._id, 'Sprint Completed ðŸ†', `Sprint "${updated.name}" (${updated.sprintId}) completed.`, 'sprint_completed', io);
+          await sendNotification(member._id, 'Sprint Completed 🏆', `Sprint "${updated.name}" (${updated.sprintId}) completed.`, 'sprint_completed', io);
         }
       }
     }
