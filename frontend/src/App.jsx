@@ -312,6 +312,29 @@ export default function App() {
     } catch {}
   }, [token]);
 
+  const applySprintUpdate = useCallback((updatedSprint) => {
+    if (!updatedSprint?._id) return;
+    const updatedId = String(updatedSprint._id);
+    const updatedProjectId = String(updatedSprint.projectId?._id || updatedSprint.projectId || '');
+    setSprints(currentSprints => {
+      let found = false;
+      const nextSprints = currentSprints.map(sprint => {
+        if (String(sprint._id) === updatedId) {
+          found = true;
+          return { ...sprint, ...updatedSprint };
+        }
+        const sprintProjectId = String(sprint.projectId?._id || sprint.projectId || '');
+        if (String(updatedSprint.status || '').toLowerCase() === 'active'
+          && sprintProjectId === updatedProjectId
+          && String(sprint.status || '').toLowerCase() === 'active') {
+          return { ...sprint, status: 'completed' };
+        }
+        return sprint;
+      });
+      return found ? nextSprints : [...nextSprints, updatedSprint];
+    });
+  }, []);
+
   const refreshBugs = useCallback(async () => {
     try {
       const headers = { Authorization: `Bearer ${token}` };
@@ -469,7 +492,7 @@ export default function App() {
                                 <Route path="/projects/:id" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="overview" loading={initialDataLoading} />} />
                                 <Route path="/projects/:id/backlog" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="backlog" />} />
                                 <Route path="/projects/:id/sprints" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="sprints" />} />
-                                <Route path="/projects/:projectId/sprints/:sprintId" element={<SprintDetailView token={token} currentUser={currentUser} fetchAllData={fetchAllData} users={users} />} />
+                                <Route path="/projects/:projectId/sprints/:sprintId" element={<SprintDetailView token={token} currentUser={currentUser} fetchAllData={fetchAllData} onSprintUpdated={applySprintUpdate} users={users} />} />
                                 <Route path="/projects/:id/board" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="board" />} />
                                 <Route path="/tasks" element={<TaskBacklogView tasks={tasks} users={users} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/tasks/:id" element={<TaskDetailView tasks={tasks} users={users} token={token} fetchAllData={fetchAllData} />} />
