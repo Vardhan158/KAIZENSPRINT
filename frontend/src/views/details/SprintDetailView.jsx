@@ -6,7 +6,7 @@ import CompleteSprintModal from '../../modals/CompleteSprintModal';
 import toast from '../../utils/toast';
 import { formatDate } from '../../utils/dateFormatter';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 
 const statusStyle = {
   planning: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -20,6 +20,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
 
   const [sprint, setSprint] = useState(null);
   const [tasks, setTasks] = useState([]);
+  const [metrics, setMetrics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -37,14 +38,19 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
 
       const found = allSprints.find(s => s._id === sprintId || s.sprintId === sprintId);
       setSprint(found || null);
+      setMetrics(null);
 
       if (found) {
-        const tRes = await fetch(`${API_BASE}/sprints/${found._id}/board`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal
-        });
-        const sTasks = await tRes.json();
-        if (tRes.ok) setTasks(sTasks || []);
+        const headers = { Authorization: `Bearer ${token}` };
+        const [tRes, mRes] = await Promise.all([
+          fetch(`${API_BASE}/sprints/${found._id}/board`, { headers, signal }),
+          fetch(`${API_BASE}/sprints/${found._id}/metrics`, { headers, signal })
+        ]);
+        const [sTasks, sprintMetrics] = await Promise.all([tRes.json(), mRes.json()]);
+        if (!tRes.ok) throw new Error(sTasks.error || 'Failed to load sprint tasks.');
+        if (!mRes.ok) throw new Error(sprintMetrics.error || 'Failed to load sprint metrics.');
+        setTasks(Array.isArray(sTasks) ? sTasks : []);
+        setMetrics(sprintMetrics);
       }
     } catch (err) {
       if (err.name !== 'AbortError') {
@@ -195,7 +201,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
                       <p className="text-[11px] text-[#475569] mt-1">{t.description || 'No description'}</p>
                     </div>
                     <div className="flex items-center space-x-3 shrink-0">
-                      <span className="text-xs font-semibold text-[#2563EB]">{t.storyPoints || 3} pts</span>
+                        <span className="text-xs font-semibold text-[#2563EB]">{Number(t.storyPoints) || 0} pts</span>
                       <span className="text-xs bg-slate-100 text-slate-700 px-3 py-1 rounded-full border border-slate-200 capitalize font-medium">
                         {String(t.status || 'todo').replace('_', ' ')}
                       </span>
@@ -226,11 +232,11 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Capacity:</span>
-                <span className="font-bold text-[#2563EB]">{sprint.capacityHours || 480} Hours</span>
+                <span className="font-bold text-[#2563EB]">{Number(metrics?.capacityHours) || 0} Hours</span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Planned Story Points:</span>
-                <span className="font-bold text-[#0F172A]">{sprint.plannedStoryPoints || 34} pts</span>
+                <span className="font-bold text-[#0F172A]">{Number(metrics?.plannedStoryPoints) || 0} pts</span>
               </div>
             </div>
 
@@ -278,4 +284,5 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
     </div>
   );
 }
+
 
