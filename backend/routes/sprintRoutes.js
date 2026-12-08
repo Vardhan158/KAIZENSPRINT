@@ -1,12 +1,14 @@
 const express = require('express');
 const router = express.Router();
-const { getSprints, createSprint, updateSprintStatus } = require('../controllers/sprintController');
+const { getSprints, createSprint, updateSprint, deleteSprint, updateSprintStatus } = require('../controllers/sprintController');
 const { authenticateToken } = require('../middleware/auth');
 const Sprint = require('../models/Sprint');
 const Task = require('../models/Task');
 
 router.get('/', authenticateToken, getSprints);
 router.post('/', authenticateToken, createSprint);
+router.patch('/:id', authenticateToken, updateSprint);
+router.delete('/:id', authenticateToken, deleteSprint);
 router.patch('/:id/status', authenticateToken, updateSprintStatus);
 
 router.get('/:id', authenticateToken, async (req, res) => {
@@ -37,3 +39,4 @@ router.get('/:id/board', authenticateToken, async (req, res) => {
 });
 
 module.exports = router;
+
