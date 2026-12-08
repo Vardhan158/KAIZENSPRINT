@@ -64,6 +64,11 @@ async function getSprintMetrics(sprintId) {
   const completedPoints = tasks.filter(task => String(task.status || '').toLowerCase() === 'done')
     .reduce((total, task) => total + (Number(task.storyPoints) || 0), 0);
   const capacityPercentage = capacityHours > 0 ? Math.round((allocatedHours / capacityHours) * 100) : 0;
+  const capacityUtilization = capacityHours === null
+    ? null
+    : capacityHours > 0
+      ? Number(((allocatedHours / capacityHours) * 100).toFixed(2))
+      : allocatedHours > 0 ? null : 0;
   const completionPercentage = plannedStoryPoints > 0 ? Math.round((completedPoints / plannedStoryPoints) * 100) : 0;
 
   return {
@@ -75,6 +80,7 @@ async function getSprintMetrics(sprintId) {
     capacityConfigurationWarning: configurationWarnings.join(' '),
     allocatedHours,
     capacityPercentage,
+    capacityUtilization,
     isExceeded: capacityHours !== null && allocatedHours > capacityHours,
     plannedStoryPoints,
     taskCount: tasks.length,
