@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Play, CheckCircle2, Pencil } from 'lucide-react';
+import { ArrowLeft, Play, CheckCircle2, Pencil, CalendarDays, UsersRound, ListTodo, AlertTriangle, X } from 'lucide-react';
 import EditSprintModal from '../../modals/EditSprintModal';
 import CompleteSprintModal from '../../modals/CompleteSprintModal';
 import toast from '../../utils/toast';
@@ -15,7 +15,23 @@ const statusStyle = {
   completed: 'bg-blue-50 text-blue-700 border-blue-200'
 };
 
-export default function SprintDetailView({ token, currentUser, fetchAllData, users = [] }) {
+const sprintDurationDays = (startValue, endValue) => {
+  const toDate = value => {
+    const raw = String(value || '').trim();
+    const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const dmy = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    const parts = iso ? [Number(iso[1]), Number(iso[2]), Number(iso[3])] : dmy ? [Number(dmy[3]), Number(dmy[2]), Number(dmy[1])] : null;
+    if (!parts) return null;
+    const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    return date.getUTCFullYear() === parts[0] && date.getUTCMonth() === parts[1] - 1 && date.getUTCDate() === parts[2] ? date : null;
+  };
+  const start = toDate(startValue);
+  const end = toDate(endValue);
+  if (!start || !end || end < start) return null;
+  return Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
+};
+
+export default function SprintDetailView({ token, currentUser, fetchAllData, onSprintUpdated, users = [] }) {
   const { projectId, sprintId } = useParams();
 
   const [sprint, setSprint] = useState(null);
@@ -25,6 +41,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
   const [actionLoading, setActionLoading] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showCompleteModal, setShowCompleteModal] = useState(false);
+  const [showStartConfirmation, setShowStartConfirmation] = useState(false);
 
   const loadSprintDetails = useCallback(async (signal) => {
     setLoading(true);
@@ -84,10 +101,17 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to update sprint status.');
 
-      toast.success(`Sprint status updated to ${newStatus}!`);
-      setShowCompleteModal(false);
-      await loadSprintDetails();
-      if (fetchAllData) fetchAllData();
+      if (newStatus === 'active') {
+        setSprint(data);
+        setShowStartConfirmation(false);
+        onSprintUpdated?.(data);
+        toast.success(`Sprint "${data.name}" started successfully.`);
+      } else {
+        toast.success(`Sprint status updated to ${newStatus}!`);
+        setShowCompleteModal(false);
+        await loadSprintDetails();
+        if (fetchAllData) fetchAllData();
+      }
     } catch (err) {
       toast.error(err.message || 'Failed to update sprint status.');
     } finally {
@@ -149,7 +173,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
               <button
                 type="button"
                 disabled={actionLoading}
-                onClick={() => handleUpdateStatus('active')}
+                onClick={() => setShowStartConfirmation(true)}
                 className="bg-[#2563EB] hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-sm flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-60"
               >
                 <Play className="w-3.5 h-3.5 fill-white" />
@@ -273,6 +297,32 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
           onUpdated={loadSprintDetails}
         />
       )}
+
+      {showStartConfirmation && <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-sm">
+        <section role="dialog" aria-modal="true" aria-labelledby="start-sprint-title" className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+          <div className="flex items-start justify-between border-b border-slate-100 p-5 sm:p-6">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Play className="h-5 w-5 fill-current" /></span>
+              <div><h3 id="start-sprint-title" className="text-lg font-bold text-slate-900">Start this sprint?</h3><p className="mt-1 text-xs text-slate-500">Review the sprint details before activation.</p></div>
+            </div>
+            <button type="button" onClick={() => setShowStartConfirmation(false)} disabled={actionLoading} aria-label="Close confirmation" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"><X className="h-4 w-4" /></button>
+          </div>
+          <div className="space-y-4 p-5 sm:p-6">
+            <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-blue-700">Sprint</p><p className="mt-1 text-base font-bold text-slate-900">{sprint.name}</p></div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><CalendarDays className="h-3.5 w-3.5 text-blue-600" />Duration</span><p className="mt-2 text-sm font-bold text-slate-800">{sprintDurationDays(sprint.startDate, sprint.endDate) ?? '—'}{sprintDurationDays(sprint.startDate, sprint.endDate) ? ' days' : ''}</p><p className="mt-0.5 text-[10px] text-slate-500">{formatDate(sprint.startDate)} – {formatDate(sprint.endDate)}</p></div>
+              <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><UsersRound className="h-3.5 w-3.5 text-violet-600" />Team</span><p className="mt-2 text-sm font-bold text-slate-800">{sprint.members?.length || 0} member{sprint.members?.length === 1 ? '' : 's'}</p><p className="mt-0.5 truncate text-[10px] text-slate-500" title={(sprint.members || []).map(member => member.name).filter(Boolean).join(', ')}>{(sprint.members || []).map(member => member.name).filter(Boolean).join(', ') || 'No members assigned'}</p></div>
+              <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><ListTodo className="h-3.5 w-3.5 text-indigo-600" />Tasks</span><p className="mt-2 text-sm font-bold text-slate-800">{assignedTasks.length}</p><p className="mt-0.5 text-[10px] text-slate-500">assigned sprint tasks</p></div>
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3"><span className="text-xs font-semibold text-slate-600">Sprint capacity</span><span className="text-sm font-bold text-blue-700">{metrics?.capacityHours === null ? 'Not configured' : metrics ? `${(Number(metrics.capacityHours) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} Hours` : '—'}</span></div>
+            {assignedTasks.length === 0 && <div role="alert" className="flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><p>No tasks are assigned to this sprint. You can cancel and add tasks, or explicitly confirm activation without tasks.</p></div>}
+          </div>
+          <div className="flex justify-end gap-3 border-t border-slate-100 bg-slate-50/60 p-5 sm:p-6">
+            <button type="button" disabled={actionLoading} onClick={() => setShowStartConfirmation(false)} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Cancel</button>
+            <button type="button" disabled={actionLoading} onClick={() => handleUpdateStatus('active')} className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Play className="h-3.5 w-3.5 fill-current" />{actionLoading ? 'Starting…' : assignedTasks.length === 0 ? 'Confirm & Start Sprint' : 'Start Sprint'}</button>
+          </div>
+        </section>
+      </div>}
 
       {showCompleteModal && (
         <CompleteSprintModal
