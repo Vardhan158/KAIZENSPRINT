@@ -343,6 +343,7 @@ export default function App() {
     socket.on('task_updated', refreshTasks);
     socket.on('sprint_created', refreshSprints);
     socket.on('sprint_updated', refreshSprints);
+    socket.on('sprint_deleted', refreshSprints);
     socket.on('bug_created', refreshBugs);
     socket.on('bug_updated', refreshBugs);
     socket.on('progress_logged', refreshProgress);
@@ -515,7 +516,7 @@ export default function App() {
                 {showCreateProjectModal && <CreateProjectModal users={users} token={token} onClose={() => setShowCreateProjectModal(false)} onCreated={fetchAllData} />}
                 {showUserModal && <CreateUserModal token={token} onClose={() => setShowUserModal(false)} onCreated={() => { fetchAllData(); setEmployeeDirectoryVersion(version => version + 1); }} />}
                 {showBugModal && <CreateBugModal projects={projects} tasks={tasks} users={users} token={token} onClose={() => setShowBugModal(false)} onCreated={fetchAllData} />}
-                {showSprintModal && <CreateSprintModal projects={projects} users={users} token={token} onClose={() => setShowSprintModal(false)} onCreated={fetchAllData} />}
+                {showSprintModal && <CreateSprintModal projects={projects} users={users} sprints={sprints} token={token} onClose={() => setShowSprintModal(false)} onCreated={fetchAllData} />}
               </Suspense>
             </div>
           }
@@ -524,3 +525,4 @@ export default function App() {
     </Routes>
   );
 }
+
