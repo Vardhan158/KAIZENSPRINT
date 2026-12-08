@@ -6,6 +6,7 @@ import CreateProjectModal from '../modals/CreateProjectModal';
 import EditProjectModal from '../modals/EditProjectModal';
 import ConfirmModal from '../modals/ConfirmModal';
 import toast from '../utils/toast';
+import { getInitials } from '../utils/initials';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'https://kaizensprint.onrender.com';
@@ -16,8 +17,6 @@ const statusStyle = {
   'On Hold': 'bg-amber-50 text-amber-700 border-amber-200',
   Planning: 'bg-purple-50 text-purple-700 border-purple-200'
 };
-
-const getInitials = (name = '') => String(name).split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
 
 function AnimatedCount({ value, loading }) {
   const [displayValue, setDisplayValue] = useState(value);
@@ -317,11 +316,22 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                       </td>
                       <td className="px-2 py-3 align-middle">
                         <div className="flex min-w-0 items-center gap-2">
-                          {project.lead?.avatar ? (
-                            <img src={project.lead.avatar} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-slate-200" />
-                          ) : (
-                            <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[10px] font-bold text-[#2563EB] ring-1 ring-slate-200">{getInitials(project.lead?.name || 'Lead')}</span>
-                          )}
+                          <div className="relative h-8 w-8 shrink-0">
+                            {project.lead?.avatar ? (
+                              <img
+                                src={project.lead.avatar}
+                                alt=""
+                                onError={(e) => {
+                                  e.target.style.display = 'none';
+                                  if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';
+                                }}
+                                className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-slate-200"
+                              />
+                            ) : null}
+                            <span aria-hidden="true" className={`absolute inset-0 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[10px] font-bold text-[#2563EB] ring-1 ring-slate-200 ${project.lead?.avatar ? 'hidden' : 'flex'}`}>
+                              {getInitials(project.lead?.name || 'Lead')}
+                            </span>
+                          </div>
                           <span className="truncate whitespace-nowrap text-sm font-medium text-[#0F172A]" title={project.lead?.name || 'Unassigned'}>
                             {project.lead?.name || 'Unassigned'}
                           </span>
@@ -337,7 +347,20 @@ export default function ProjectsView({ projects = [], users = [], tasks = [], cu
                                 className="relative -ml-2 flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-blue-50 text-[9px] font-bold text-[#2563EB] shadow-sm first:ml-0"
                                 style={{ zIndex: visibleMembers.length - index }}
                               >
-                                {member.avatar ? <img src={member.avatar} alt="" className="h-full w-full object-cover" /> : getInitials(member.name)}
+                                {member.avatar ? (
+                                  <img
+                                    src={member.avatar}
+                                    alt=""
+                                    onError={(e) => {
+                                      e.target.style.display = 'none';
+                                      if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';
+                                    }}
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : null}
+                                <span className={`absolute inset-0 flex items-center justify-center bg-blue-50 text-[9px] font-bold text-[#2563EB] ${member.avatar ? 'hidden' : 'flex'}`}>
+                                  {getInitials(member.name)}
+                                </span>
                               </span>
                             ))}
                             {projectMembers.length > visibleMembers.length && (
