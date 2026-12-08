@@ -5,6 +5,7 @@ const Task = require('../../../models/Task');
 const { authenticateToken } = require('../../../middleware/auth');
 const { sendNotification, logAudit } = require('../../../utils/notifier');
 const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
+const { requireMutableTask } = require('../../../middleware/taskSprintProtection');
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role || '').toLowerCase() !== 'admin') {
@@ -18,6 +19,7 @@ router.get('/pending', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const tasks = await Task.find({ status: 'review' })
       .populate('assigneeId', 'name email avatar designation')
+      .populate('sprintId', '_id name status')
       .populate('projectId');
     res.json(tasks);
   } catch (err) {
@@ -26,7 +28,7 @@ router.get('/pending', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // POST /reviews/:id/approve (Admin only - approvals)
-router.post('/:id/approve', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:id/approve', authenticateToken, requireAdmin, requireMutableTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -36,7 +38,7 @@ router.post('/:id/approve', authenticateToken, requireAdmin, async (req, res) =>
     await task.save();
 
     if (task.assigneeId) {
-      await sendNotification(task.assigneeId, 'Task Approved! 🎉', `Your task ${task.taskId} ("${task.title}") was approved.`, 'task_approved', req.io);
+      await sendNotification(task.assigneeId, 'Task Approved! ðŸŽ‰', `Your task ${task.taskId} ("${task.title}") was approved.`, 'task_approved', req.io);
     }
 
     res.json(task);
@@ -46,7 +48,7 @@ router.post('/:id/approve', authenticateToken, requireAdmin, async (req, res) =>
 });
 
 // POST /reviews/:id/request-changes (Admin only - approvals)
-router.post('/:id/request-changes', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:id/request-changes', authenticateToken, requireAdmin, requireMutableTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -70,3 +72,4 @@ router.post('/:id/request-changes', authenticateToken, requireAdmin, async (req,
 });
 
 module.exports = router;
+
