@@ -468,8 +468,8 @@ export default function App() {
                 </header>
 
                 <div className="flex-1 overflow-y-auto p-8 max-w-7xl w-full mx-auto space-y-8 font-sans">
-                  <Suspense fallback={<LoadingState label="Loading viewâ€¦" fullPage />}>
-                    {initialDataLoading && !isProjectOverviewRoute ? <LoadingState label="Loading workspace dataâ€¦" fullPage /> : <Routes>
+                  <Suspense fallback={<LoadingState label="Loading workspace..." fullPage />}>
+                    {initialDataLoading && !isProjectOverviewRoute ? <LoadingState label="Loading workspace..." fullPage /> : <Routes>
                       <Route
                         path="/"
                         element={
