@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getSprints, createSprint, updateSprint, deleteSprint, updateSprintStatus } = require('../controllers/sprintController');
+const { getSprints, getSprintMetricsController, createSprint, updateSprint, deleteSprint, updateSprintStatus } = require('../controllers/sprintController');
 const { authenticateToken } = require('../middleware/auth');
 const Sprint = require('../models/Sprint');
 const Task = require('../models/Task');
@@ -10,6 +10,7 @@ router.post('/', authenticateToken, createSprint);
 router.patch('/:id', authenticateToken, updateSprint);
 router.delete('/:id', authenticateToken, deleteSprint);
 router.patch('/:id/status', authenticateToken, updateSprintStatus);
+router.get('/:id/metrics', authenticateToken, getSprintMetricsController);
 
 router.get('/:id', authenticateToken, async (req, res) => {
   try {
