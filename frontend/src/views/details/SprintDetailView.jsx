@@ -1,12 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Play, CheckCircle2, Pencil } from 'lucide-react';
+import { ArrowLeft, Play, CheckCircle2, Pencil, CalendarDays, UsersRound, ListTodo, AlertTriangle, X } from 'lucide-react';
 import EditSprintModal from '../../modals/EditSprintModal';
 import CompleteSprintModal from '../../modals/CompleteSprintModal';
 import toast from '../../utils/toast';
 import { formatDate } from '../../utils/dateFormatter';
-
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+import { API_BASE } from '../../config/api';
 
 const statusStyle = {
   planning: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -15,15 +14,36 @@ const statusStyle = {
   completed: 'bg-blue-50 text-blue-700 border-blue-200'
 };
 
-export default function SprintDetailView({ token, currentUser, fetchAllData, users = [] }) {
+const sprintDurationDays = (startValue, endValue) => {
+  const toDate = value => {
+    const raw = String(value || '').trim();
+    const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const dmy = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    const parts = iso ? [Number(iso[1]), Number(iso[2]), Number(iso[3])] : dmy ? [Number(dmy[3]), Number(dmy[2]), Number(dmy[1])] : null;
+    if (!parts) return null;
+    const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    return date.getUTCFullYear() === parts[0] && date.getUTCMonth() === parts[1] - 1 && date.getUTCDate() === parts[2] ? date : null;
+  };
+  const start = toDate(startValue);
+  const end = toDate(endValue);
+  if (!start || !end || end < start) return null;
+  return Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
+};
+
+const formatHours = value => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+
+export default function SprintDetailView({ token, currentUser, fetchAllData, onSprintUpdated, users = [], tasks: taskRecords = [], taskDataLoaded = false }) {
   const { projectId, sprintId } = useParams();
 
   const [sprint, setSprint] = useState(null);
-  const [tasks, setTasks] = useState([]);
+  const [availableSprints, setAvailableSprints] = useState([]);
+  const [boardTasks, setBoardTasks] = useState([]);
+  const [metrics, setMetrics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showCompleteModal, setShowCompleteModal] = useState(false);
+  const [showStartConfirmation, setShowStartConfirmation] = useState(false);
 
   const loadSprintDetails = useCallback(async (signal) => {
     setLoading(true);
@@ -35,16 +55,22 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
       const allSprints = await res.json();
       if (!res.ok) throw new Error('Failed to load sprints');
 
+      setAvailableSprints(Array.isArray(allSprints) ? allSprints : []);
       const found = allSprints.find(s => s._id === sprintId || s.sprintId === sprintId);
       setSprint(found || null);
+      setMetrics(null);
 
       if (found) {
-        const tRes = await fetch(`${API_BASE}/sprints/${found._id}/board`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal
-        });
-        const sTasks = await tRes.json();
-        if (tRes.ok) setTasks(sTasks || []);
+        const headers = { Authorization: `Bearer ${token}` };
+        const [tRes, mRes] = await Promise.all([
+          fetch(`${API_BASE}/sprints/${found._id}/board`, { headers, signal }),
+          fetch(`${API_BASE}/sprints/${found._id}/metrics`, { headers, signal })
+        ]);
+        const [sTasks, sprintMetrics] = await Promise.all([tRes.json(), mRes.json()]);
+        if (!tRes.ok) throw new Error(sTasks.error || 'Failed to load sprint tasks.');
+        if (!mRes.ok) throw new Error(sprintMetrics.error || 'Failed to load sprint metrics.');
+        setBoardTasks(Array.isArray(sTasks) ? sTasks : []);
+        setMetrics(sprintMetrics);
       }
     } catch (err) {
       if (err.name !== 'AbortError') {
@@ -61,7 +87,22 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
     return () => controller.abort();
   }, [loadSprintDetails]);
 
-  const handleUpdateStatus = async (newStatus) => {
+  useEffect(() => {
+    if (!taskDataLoaded || !sprint?._id) return undefined;
+    const controller = new AbortController();
+    fetch(`${API_BASE}/sprints/${sprint._id}/metrics`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal
+    }).then(async response => {
+      const data = await response.json();
+      if (response.ok) setMetrics(data);
+    }).catch(error => {
+      if (error.name !== 'AbortError') toast.error('Unable to refresh sprint capacity metrics.');
+    });
+    return () => controller.abort();
+  }, [taskRecords, taskDataLoaded, sprint?._id, token]);
+
+  const handleUpdateStatus = async (newStatus, carryoverSprintId) => {
     if (!sprint) return;
     if (currentUser?.role !== 'admin') {
       toast.warning('Only Admin can start or complete a sprint.');
@@ -73,15 +114,22 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
       const res = await fetch(`${API_BASE}/sprints/${sprint._id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ status: newStatus })
+        body: JSON.stringify({ status: newStatus, ...(newStatus === 'completed' && carryoverSprintId !== undefined ? { carryoverSprintId } : {}) })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to update sprint status.');
 
-      toast.success(`Sprint status updated to ${newStatus}!`);
-      setShowCompleteModal(false);
-      await loadSprintDetails();
-      if (fetchAllData) fetchAllData();
+      if (newStatus === 'active') {
+        setSprint(data);
+        setShowStartConfirmation(false);
+        onSprintUpdated?.(data);
+        toast.success(`Sprint "${data.name}" started successfully.`);
+      } else {
+        toast.success(`Sprint status updated to ${newStatus}!`);
+        setShowCompleteModal(false);
+        await loadSprintDetails();
+        if (fetchAllData) fetchAllData();
+      }
     } catch (err) {
       toast.error(err.message || 'Failed to update sprint status.');
     } finally {
@@ -102,8 +150,29 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
     );
   }
 
-  const assignedTasks = tasks;
-  const completedTasks = assignedTasks.filter(t => t.status === 'done');
+  const completedSprint = String(sprint.status || '').toLowerCase() === 'completed';
+  const closureSnapshot = sprint.closureSnapshot || null;
+  const historicalTaskDataRecovered = completedSprint && !closureSnapshot && boardTasks.length > 0;
+  const historicalSnapshotUnavailable = completedSprint && !closureSnapshot && boardTasks.length === 0;
+  const liveSprintTasks = taskRecords.filter(task => String(task.sprintId?._id || task.sprintId || '') === String(sprint._id));
+  const assignedTasks = completedSprint
+    ? closureSnapshot
+      ? (closureSnapshot.committedTasks || []).map(task => ({ ...task, _id: task.taskMongoId || task._id }))
+      : boardTasks
+    : taskDataLoaded ? liveSprintTasks : boardTasks;
+  const carriedOverTaskIds = new Set((closureSnapshot?.carriedOverTasks || []).map(task => String(task.taskMongoId || task._id || '')));
+  const projectIdForSprint = String(sprint.projectId?._id || sprint.projectId || '');
+  const plannedDestinationSprints = availableSprints.filter(item =>
+    String(item._id) !== String(sprint._id)
+    && String(item.projectId?._id || item.projectId || '') === projectIdForSprint
+    && ['planned', 'planning'].includes(String(item.status || '').toLowerCase())
+  );
+  const completedTasks = completedSprint && closureSnapshot
+    ? (closureSnapshot.completedTasks || [])
+    : assignedTasks.filter(t => ['done', 'completed'].includes(String(t.status || '').toLowerCase()));
+  const capacityAvailable = metrics?.capacityHours !== null && metrics?.capacityHours !== undefined;
+  const allocatedHours = Number(metrics?.allocatedHours) || 0;
+  const remainingCapacity = capacityAvailable ? Number(metrics.capacityHours) - allocatedHours : null;
 
   return (
     <div className="space-y-6 pb-12 font-sans">
@@ -143,7 +212,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
               <button
                 type="button"
                 disabled={actionLoading}
-                onClick={() => handleUpdateStatus('active')}
+                onClick={() => setShowStartConfirmation(true)}
                 className="bg-[#2563EB] hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-sm flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-60"
               >
                 <Play className="w-3.5 h-3.5 fill-white" />
@@ -177,25 +246,30 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
 
           <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-[#0F172A] text-sm">Assigned Sprint Tasks ({assignedTasks.length})</h3>
-              <span className="text-xs font-semibold text-[#2563EB]">{completedTasks.length} / {assignedTasks.length} Completed</span>
+              <h3 className="font-bold text-[#0F172A] text-sm">{completedSprint ? 'Committed Sprint Tasks' : 'Assigned Sprint Tasks'} ({historicalSnapshotUnavailable ? '—' : assignedTasks.length})</h3>
+              <span className="text-xs font-semibold text-[#2563EB]">{historicalSnapshotUnavailable ? 'Historical task records unavailable' : `${completedTasks.length} / ${assignedTasks.length} Completed`}</span>
             </div>
 
-            {assignedTasks.length === 0 ? (
+            {historicalSnapshotUnavailable ? (
+              <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">No saved closure snapshot or task records remain linked to this sprint. Historical totals are not reconstructed.</p>
+            ) : assignedTasks.length === 0 ? (
               <p className="text-xs text-[#475569]">No tasks currently assigned to this sprint.</p>
             ) : (
               <div className="space-y-3">
+                {historicalTaskDataRecovered && <p role="status" className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs text-blue-800">Historical tasks were recovered from existing MongoDB records and are shown read-only. Carryover history is unavailable.</p>}
                 {assignedTasks.map(t => (
                   <div key={t._id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-4">
                     <div>
                       <div className="flex items-center space-x-2">
                         <span className="font-mono text-xs font-bold text-[#2563EB]">{t.taskId || 'TASK'}</span>
                         <span className="text-xs font-semibold text-[#0F172A]">{t.title}</span>
+                        {carriedOverTaskIds.has(String(t._id)) && <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-bold uppercase text-amber-700">Carried over</span>}
                       </div>
                       <p className="text-[11px] text-[#475569] mt-1">{t.description || 'No description'}</p>
                     </div>
                     <div className="flex items-center space-x-3 shrink-0">
-                      <span className="text-xs font-semibold text-[#2563EB]">{t.storyPoints || 3} pts</span>
+                      <span className="text-xs font-semibold text-[#2563EB]">{Number(t.storyPoints) || 0} pts</span>
+                      <span className="whitespace-nowrap text-xs font-medium text-slate-600">{formatHours(t.estimatedHours)} h</span>
                       <span className="text-xs bg-slate-100 text-slate-700 px-3 py-1 rounded-full border border-slate-200 capitalize font-medium">
                         {String(t.status || 'todo').replace('_', ' ')}
                       </span>
@@ -225,14 +299,44 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
                 <span className="font-bold text-amber-700">{formatDate(sprint.endDate)}</span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
-                <span className="text-[#475569]">Capacity:</span>
-                <span className="font-bold text-[#2563EB]">{sprint.capacityHours || 480} Hours</span>
+                <span className="text-[#475569]">Sprint Capacity:</span>
+                <span className="font-bold text-[#2563EB]">{completedSprint && !closureSnapshot ? 'Unavailable' : metrics?.capacityHours === null ? 'Not configured' : metrics ? `${(Number(metrics.capacityHours) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} Hours` : '—'}</span>
+              </div>
+              <div className="flex justify-between pb-2 border-b border-slate-100">
+                <span className="text-[#475569]">Allocated Hours:</span>
+                <span className="font-bold text-[#0F172A]">{historicalSnapshotUnavailable ? 'Unavailable' : metrics ? `${formatHours(allocatedHours)} Hours` : '—'}</span>
+              </div>
+              <div className="flex justify-between pb-2 border-b border-slate-100">
+                <span className="text-[#475569]">Remaining Capacity:</span>
+                <span className={`font-bold ${remainingCapacity !== null && remainingCapacity < 0 ? 'text-rose-600' : 'text-[#0F172A]'}`}>
+                  {completedSprint && !closureSnapshot ? 'Unavailable' : remainingCapacity === null ? metrics ? 'Not configured' : '—' : `${formatHours(remainingCapacity)} Hours`}
+                </span>
+              </div>
+              <div className="flex justify-between pb-2 border-b border-slate-100">
+                <span className="text-[#475569]">Capacity Utilization:</span>
+                <span className={`font-bold ${metrics?.isExceeded ? 'text-rose-600' : 'text-[#0F172A]'}`}>
+                  {metrics?.capacityUtilization === null || metrics?.capacityUtilization === undefined
+                    ? completedSprint && !closureSnapshot ? 'Unavailable' : metrics ? (metrics.isExceeded ? 'Over capacity' : 'Not configured') : '—'
+                    : `${Number(metrics.capacityUtilization).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`}
+                </span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Planned Story Points:</span>
-                <span className="font-bold text-[#0F172A]">{sprint.plannedStoryPoints || 34} pts</span>
+                <span className="font-bold text-[#0F172A]">{historicalSnapshotUnavailable ? 'Unavailable' : `${Number(metrics?.plannedStoryPoints) || 0} pts`}</span>
               </div>
+              {completedSprint && !historicalSnapshotUnavailable && <>
+                <div className="flex justify-between pb-2 border-b border-slate-100"><span className="text-[#475569]">Completed Story Points:</span><span className="font-bold text-emerald-700">{Number(closureSnapshot?.completedStoryPoints ?? metrics?.completedPoints) || 0} pts</span></div>
+                {closureSnapshot && <div className="flex justify-between pb-2 border-b border-slate-100"><span className="text-[#475569]">Carried Over Tasks:</span><span className="font-bold text-[#0F172A]">{Number(closureSnapshot.carriedOverTaskCount) || 0}</span></div>}
+                <div className="flex justify-between pb-2 border-b border-slate-100"><span className="text-[#475569]">Completion:</span><span className="font-bold text-[#0F172A]">{Number(closureSnapshot?.completionPercentage ?? metrics?.completionPercentage) || 0}%</span></div>
+                {closureSnapshot && <>
+                  <div className="flex justify-between pb-2 border-b border-slate-100"><span className="text-[#475569]">Closed:</span><span className="font-bold text-[#0F172A]">{closureSnapshot.closedAt ? formatDate(closureSnapshot.closedAt) : '—'}</span></div>
+                  <div className="flex justify-between pb-2 border-b border-slate-100"><span className="text-[#475569]">Carryover Destination:</span><span className="max-w-[58%] truncate text-right font-bold text-[#0F172A]">{closureSnapshot.carryoverDestination?.type === 'sprint' ? closureSnapshot.carryoverDestination.sprintName : closureSnapshot.carryoverDestination?.type === 'backlog' ? 'Project Backlog' : 'None'}</span></div>
+                </>}
+              </>}
             </div>
+
+            {metrics?.capacityConfigurationWarning && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] leading-5 text-amber-800">{metrics.capacityConfigurationWarning}</div>}
+            {metrics?.isExceeded && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[11px] leading-5 text-rose-700">Overload warning: allocated task hours exceed this sprint’s configured capacity.</div>}
 
             <div className="pt-4 border-t border-slate-200 space-y-3">
               <span className="text-[11px] font-semibold text-[#475569] uppercase block mb-1">Assigned Team Members ({sprint.members?.length || 0})</span>
@@ -266,12 +370,39 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
         />
       )}
 
+      {showStartConfirmation && <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-sm">
+        <section role="dialog" aria-modal="true" aria-labelledby="start-sprint-title" className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+          <div className="flex items-start justify-between border-b border-slate-100 p-5 sm:p-6">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Play className="h-5 w-5 fill-current" /></span>
+              <div><h3 id="start-sprint-title" className="text-lg font-bold text-slate-900">Start this sprint?</h3><p className="mt-1 text-xs text-slate-500">Review the sprint details before activation.</p></div>
+            </div>
+            <button type="button" onClick={() => setShowStartConfirmation(false)} disabled={actionLoading} aria-label="Close confirmation" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"><X className="h-4 w-4" /></button>
+          </div>
+          <div className="space-y-4 p-5 sm:p-6">
+            <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-blue-700">Sprint</p><p className="mt-1 text-base font-bold text-slate-900">{sprint.name}</p></div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><CalendarDays className="h-3.5 w-3.5 text-blue-600" />Duration</span><p className="mt-2 text-sm font-bold text-slate-800">{sprintDurationDays(sprint.startDate, sprint.endDate) ?? '—'}{sprintDurationDays(sprint.startDate, sprint.endDate) ? ' days' : ''}</p><p className="mt-0.5 text-[10px] text-slate-500">{formatDate(sprint.startDate)} – {formatDate(sprint.endDate)}</p></div>
+              <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><UsersRound className="h-3.5 w-3.5 text-violet-600" />Team</span><p className="mt-2 text-sm font-bold text-slate-800">{sprint.members?.length || 0} member{sprint.members?.length === 1 ? '' : 's'}</p><p className="mt-0.5 truncate text-[10px] text-slate-500" title={(sprint.members || []).map(member => member.name).filter(Boolean).join(', ')}>{(sprint.members || []).map(member => member.name).filter(Boolean).join(', ') || 'No members assigned'}</p></div>
+              <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><ListTodo className="h-3.5 w-3.5 text-indigo-600" />Tasks</span><p className="mt-2 text-sm font-bold text-slate-800">{assignedTasks.length}</p><p className="mt-0.5 text-[10px] text-slate-500">assigned sprint tasks</p></div>
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3"><span className="text-xs font-semibold text-slate-600">Sprint capacity</span><span className="text-sm font-bold text-blue-700">{metrics?.capacityHours === null ? 'Not configured' : metrics ? `${(Number(metrics.capacityHours) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} Hours` : '—'}</span></div>
+            {assignedTasks.length === 0 && <div role="alert" className="flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><p>No tasks are assigned to this sprint. You can cancel and add tasks, or explicitly confirm activation without tasks.</p></div>}
+          </div>
+          <div className="flex justify-end gap-3 border-t border-slate-100 bg-slate-50/60 p-5 sm:p-6">
+            <button type="button" disabled={actionLoading} onClick={() => setShowStartConfirmation(false)} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Cancel</button>
+            <button type="button" disabled={actionLoading} onClick={() => handleUpdateStatus('active')} className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Play className="h-3.5 w-3.5 fill-current" />{actionLoading ? 'Starting…' : assignedTasks.length === 0 ? 'Confirm & Start Sprint' : 'Start Sprint'}</button>
+          </div>
+        </section>
+      </div>}
+
       {showCompleteModal && (
         <CompleteSprintModal
           sprint={sprint}
-          tasks={tasks}
+          tasks={assignedTasks}
+          destinationSprints={plannedDestinationSprints}
           loading={actionLoading}
-          onConfirm={() => handleUpdateStatus('completed')}
+          onConfirm={carryoverSprintId => handleUpdateStatus('completed', carryoverSprintId)}
           onClose={() => setShowCompleteModal(false)}
         />
       )}

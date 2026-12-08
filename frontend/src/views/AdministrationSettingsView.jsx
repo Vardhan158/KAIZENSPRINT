@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Building2, Clock, Lock, Sliders, Check, RefreshCw
 } from 'lucide-react';
 import toast from '../utils/toast';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 
@@ -15,6 +15,7 @@ export default function AdministrationSettingsView({ currentUser, token, users =
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const savingLock = useRef(false);
 
   useEffect(() => {
     fetchSettings();
@@ -26,17 +27,19 @@ export default function AdministrationSettingsView({ currentUser, token, users =
       const res = await fetch(`${API_BASE}/settings`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      if (res.ok) {
-        setSettings(await res.json());
-      }
+      if (!res.ok) throw new Error('Failed to load saved settings.');
+      setSettings(await res.json());
     } catch (err) {
       console.error('Failed to load settings', err);
+      toast.error(err.message || 'Failed to load saved settings.');
     } finally {
       setLoading(false);
     }
   };
 
-  const saveSettingsSection = async (section, updatedPayload) => {
+  const saveSettingsSection = async (section, updatedPayload, successMessage) => {
+    if (savingLock.current) return false;
+    savingLock.current = true;
     try {
       setSaving(true);
       const res = await fetch(`${API_BASE}/settings/${section}`, {
@@ -50,15 +53,24 @@ export default function AdministrationSettingsView({ currentUser, token, users =
 
       if (res.ok) {
         const updated = await res.json();
+        if (section === 'workingDays') {
+          const savedSchedule = updated?.workingDays;
+          const fields = ['workDays', 'standardHoursPerDay', 'overtimeThresholdHours', 'coreHoursStart', 'coreHoursEnd'];
+          const persisted = savedSchedule && fields.every(field => savedSchedule[field] !== undefined);
+          if (!persisted) throw new Error('The backend did not confirm all saved working-hours settings.');
+        }
         setSettings(updated);
-        toast.success(`Section "${section.replace('_', ' ')}" updated successfully!`);
+        toast.success(successMessage || `Section "${section.replace('_', ' ')}" updated successfully!`);
+        return true;
       } else {
-        const data = await res.json();
-        toast.error(data.error || 'Failed to update settings.');
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to update settings.');
       }
     } catch (err) {
-      toast.error('Failed to save settings.');
+      toast.error(err.message || 'Failed to save settings.');
+      return false;
     } finally {
+      savingLock.current = false;
       setSaving(false);
     }
   };
@@ -97,23 +109,36 @@ export default function AdministrationSettingsView({ currentUser, token, users =
 
   const handleSaveWorkingDays = async () => {
     const workDays = settings.workingDays?.workDays || [];
-    const standardHours = Number(settings.workingDays?.standardHoursPerDay) || 8;
-    const overtime = Number(settings.workingDays?.overtimeThresholdHours) || 40;
+    const standardHours = Number(settings.workingDays?.standardHoursPerDay);
+    const overtime = Number(settings.workingDays?.overtimeThresholdHours);
+    const coreHoursStart = String(settings.workingDays?.coreHoursStart || '').trim();
+    const coreHoursEnd = String(settings.workingDays?.coreHoursEnd || '').trim();
 
     if (workDays.length === 0) {
       toast.warning('At least one working day must be selected.');
       return;
     }
-    if (standardHours < 4 || standardHours > 12) {
+    if (!Number.isFinite(standardHours) || standardHours < 4 || standardHours > 12) {
       toast.warning('Standard hours per day must be between 4 and 12 hours.');
       return;
     }
-    if (overtime < 35 || overtime > 60) {
+    if (!Number.isFinite(overtime) || overtime < 35 || overtime > 60) {
       toast.warning('Overtime threshold must be between 35 and 60 hours per week.');
       return;
     }
 
-    await saveSettingsSection('workingDays', settings.workingDays);
+    if (!coreHoursStart || !coreHoursEnd) {
+      toast.warning('Core hours start and end are required.');
+      return;
+    }
+
+    await saveSettingsSection('workingDays', {
+      workDays: [...new Set(workDays)],
+      standardHoursPerDay: standardHours,
+      overtimeThresholdHours: overtime,
+      coreHoursStart,
+      coreHoursEnd
+    }, 'Working hours saved successfully.');
   };
 
   if (loading || !settings) {
@@ -128,7 +153,7 @@ export default function AdministrationSettingsView({ currentUser, token, users =
   }
 
   const selectedWorkDays = settings.workingDays?.workDays || [];
-  const stdHoursPerDay = Number(settings.workingDays?.standardHoursPerDay) || 8;
+  const stdHoursPerDay = Number(settings.workingDays?.standardHoursPerDay) || 0;
   const calculatedWeeklyCapacity = selectedWorkDays.length * stdHoursPerDay;
 
   return (
@@ -302,9 +327,10 @@ export default function AdministrationSettingsView({ currentUser, token, users =
               type="button"
               onClick={handleSaveWorkingDays}
               disabled={saving}
+              aria-busy={saving}
               className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center space-x-2 transition cursor-pointer disabled:opacity-60"
             >
-              <Check className="w-4 h-4" />
+              {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
               <span>{saving ? 'Saving...' : 'Save Working Hours'}</span>
             </button>
           </div>
@@ -359,7 +385,7 @@ export default function AdministrationSettingsView({ currentUser, token, users =
                     type="number"
                     min="4"
                     max="12"
-                    value={settings.workingDays?.standardHoursPerDay || 8}
+                    value={settings.workingDays?.standardHoursPerDay ?? ''}
                     onChange={(e) => setSettings({ ...settings, workingDays: { ...settings.workingDays, standardHoursPerDay: Number(e.target.value) } })}
                     className={inputClass}
                   />
@@ -373,7 +399,7 @@ export default function AdministrationSettingsView({ currentUser, token, users =
                     type="number"
                     min="35"
                     max="60"
-                    value={settings.workingDays?.overtimeThresholdHours || 40}
+                    value={settings.workingDays?.overtimeThresholdHours ?? ''}
                     onChange={(e) => setSettings({ ...settings, workingDays: { ...settings.workingDays, overtimeThresholdHours: Number(e.target.value) } })}
                     className={inputClass}
                   />
@@ -386,13 +412,13 @@ export default function AdministrationSettingsView({ currentUser, token, users =
                   <div className="flex space-x-2">
                     <input
                       type="text"
-                      value={settings.workingDays?.coreHoursStart || '09:00 AM'}
+                      value={settings.workingDays?.coreHoursStart ?? ''}
                       onChange={(e) => setSettings({ ...settings, workingDays: { ...settings.workingDays, coreHoursStart: e.target.value } })}
                       className={inputClass}
                     />
                     <input
                       type="text"
-                      value={settings.workingDays?.coreHoursEnd || '05:00 PM'}
+                      value={settings.workingDays?.coreHoursEnd ?? ''}
                       onChange={(e) => setSettings({ ...settings, workingDays: { ...settings.workingDays, coreHoursEnd: e.target.value } })}
                       className={inputClass}
                     />

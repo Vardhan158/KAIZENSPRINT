@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Sparkles, AlertCircle, ArrowRight, Lock, Mail, Eye, EyeOff, CheckCircle2, Kanban, Circle, ShieldCheck, Loader2 } from 'lucide-react';
 import toast from './utils/toast';
-
-const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
+import { API_BASE } from './config/api';
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '744543574666-oqivljk6b1ds7g587a60r6d3bsonqlur.apps.googleusercontent.com';
 
 export default function Login({ setToken, setCurrentUser }) {

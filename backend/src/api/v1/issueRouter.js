@@ -8,6 +8,9 @@ const { authorizeIssueModification } = require('../../../middleware/authorizatio
 const { getPaginationAndFilters } = require('../../middleware/pagination');
 const { sendNotification, logAudit } = require('../../../utils/notifier');
 const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
+const { requireMutableTask, requireOpenSprintForTask } = require('../../../middleware/taskSprintProtection');
+const { validateTaskAssignment } = require('../../../middleware/taskAssignmentValidation');
+const SocketService = require('../../../infrastructure/sockets/SocketService');
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role || '').toLowerCase() !== 'admin') {
@@ -77,8 +80,11 @@ router.get('/', authenticateToken, async (req, res) => {
 });
 
 // POST /issues (Admin only - task creation & initial assignment)
-router.post('/', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/', authenticateToken, requireAdmin, validateTaskAssignment, requireOpenSprintForTask, async (req, res) => {
   try {
+    if (!String(req.body?.acceptanceCriteria || '').trim()) {
+      return res.status(400).json({ error: 'Acceptance criteria is required.' });
+    }
     const { projectId, assigneeId } = req.body;
     if (projectId && assigneeId) {
       const project = await Project.findById(projectId);
@@ -93,19 +99,20 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
 
     const count = await Task.countDocuments();
     const taskId = `KGS-${101 + count}`;
-    const taskData = { ...req.body, taskId, reporterId: req.user.id, emailNotificationVersion: 1 };
+    const taskData = { ...req.body, acceptanceCriteria: String(req.body.acceptanceCriteria).trim(), taskId, reporterId: req.user.id, emailNotificationVersion: 1 };
 
     const created = await Task.create(taskData);
-    if (created.assigneeId) await queueAssignmentEmail({ eventType: 'task_assigned', sourceType: 'task', sourceId: created._id, recipientIds: [created.assigneeId], actorId: req.user.id, eventVersion: created.emailNotificationVersion });
     const populated = await Task.findById(created._id)
       .populate('assigneeId', 'name email avatar designation')
       .populate('projectId');
+    SocketService.emitTaskChange('task_created', populated);
+
+    if (created.assigneeId) await queueAssignmentEmail({ eventType: 'task_assigned', sourceType: 'task', sourceId: created._id, recipientIds: [created.assigneeId], actorId: req.user.id, eventVersion: created.emailNotificationVersion });
 
     if (populated.assigneeId) {
       await sendNotification(populated.assigneeId._id, 'New Task Assigned', `You have been assigned to task ${populated.taskId}: "${populated.title}".`, 'task_assigned', req.io);
     }
 
-    if (req.io) req.io.emit('task_created', populated);
     res.json(populated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -141,10 +148,13 @@ router.get('/:id', authenticateToken, async (req, res) => {
 });
 
 // PATCH /issues/:id (With Optimistic Concurrency Control & Assignment Checks)
-router.patch('/:id', authenticateToken, authorizeIssueModification, async (req, res) => {
+router.patch('/:id', authenticateToken, authorizeIssueModification, requireMutableTask, validateTaskAssignment, requireOpenSprintForTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
+    if (Object.hasOwn(req.body || {}, 'acceptanceCriteria') && !String(req.body.acceptanceCriteria || '').trim()) {
+      return res.status(400).json({ error: 'Acceptance criteria is required.' });
+    }
 
     // Optimistic Concurrency Control Check
     if (req.body.version !== undefined && req.body.version !== task.version) {
@@ -169,16 +179,20 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, async (req, 
 
     const oldAssigneeId = String(task.assigneeId || '');
     const assignmentChanged = Boolean(req.body.assigneeId && String(req.body.assigneeId) !== oldAssigneeId);
+    const reopened = String(req.user?.role || '').toLowerCase() === 'admin'
+      && String(task.status || '').toLowerCase() === 'done'
+      && req.body.status && String(req.body.status).toLowerCase() !== 'done';
     const deadlineChanged = Boolean(String(req.user?.role || '').toLowerCase() === 'admin' && req.body.dueDate && String(req.body.dueDate) !== String(task.dueDate || ''));
     const nextNotificationVersion = (task.emailNotificationVersion || 0) + (assignmentChanged || deadlineChanged ? 1 : 0);
     const safeUpdates = { ...req.body };
     delete safeUpdates.emailNotificationVersion;
+    if (Object.hasOwn(safeUpdates, 'acceptanceCriteria')) {
+      safeUpdates.acceptanceCriteria = String(safeUpdates.acceptanceCriteria).trim();
+    }
     Object.assign(task, safeUpdates);
     task.emailNotificationVersion = nextNotificationVersion;
     task.version = (task.version || 0) + 1;
     await task.save();
-    if (assignmentChanged) await queueAssignmentEmail({ eventType: oldAssigneeId ? 'task_reassigned' : 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, eventVersion: task.emailNotificationVersion });
-    if (deadlineChanged && task.assigneeId) await queueAssignmentEmail({ eventType: 'task_deadline_changed', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, details: { dueDate: task.dueDate }, eventVersion: task.emailNotificationVersion });
 
     const updated = await Task.findById(task._id)
       .populate('assigneeId', 'name email avatar designation')
@@ -186,8 +200,15 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, async (req, 
       .populate('reviewerId', 'name email avatar designation')
       .populate('projectId')
       .populate('sprintId');
+    SocketService.emitTaskChange('task_updated', updated, oldAssigneeId);
 
-    if (req.io) req.io.emit('task_updated', updated);
+    if (assignmentChanged) await queueAssignmentEmail({ eventType: oldAssigneeId ? 'task_reassigned' : 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, eventVersion: task.emailNotificationVersion });
+    if (deadlineChanged && task.assigneeId) await queueAssignmentEmail({ eventType: 'task_deadline_changed', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, details: { dueDate: task.dueDate }, eventVersion: task.emailNotificationVersion });
+
+    if (assignmentChanged && updated.assigneeId) {
+      await sendNotification(updated.assigneeId._id, oldAssigneeId ? 'Task Reassigned' : 'Task Assigned', `Task ${updated.taskId}: "${updated.title}" is assigned to you.`, oldAssigneeId ? 'task_reassigned' : 'task_assigned', req.io);
+    }
+    if (reopened && updated.assigneeId) await sendNotification(updated.assigneeId._id, 'Task Reopened', `Task ${updated.taskId}: "${updated.title}" was reopened.`, 'task_reopened', req.io);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -195,11 +216,12 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, async (req, 
 });
 
 // PATCH /issues/:id/status
-router.patch('/:id/status', authenticateToken, authorizeIssueModification, async (req, res) => {
+router.patch('/:id/status', authenticateToken, authorizeIssueModification, requireMutableTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
 
+    const wasCompleted = String(task.status || '').toLowerCase() === 'done';
     task.status = req.body.status;
     task.version = (task.version || 0) + 1;
     await task.save();
@@ -207,8 +229,12 @@ router.patch('/:id/status', authenticateToken, authorizeIssueModification, async
     const updated = await Task.findById(task._id)
       .populate('assigneeId', 'name email avatar designation')
       .populate('projectId');
+    SocketService.emitTaskChange('task_updated', updated, task.assigneeId);
 
-    if (req.io) req.io.emit('task_updated', updated);
+    if (String(req.user?.role || '').toLowerCase() === 'admin' && wasCompleted && String(updated.status || '').toLowerCase() !== 'done' && updated.assigneeId) {
+      await sendNotification(updated.assigneeId._id || updated.assigneeId, 'Task Reopened', `Task ${updated.taskId}: "${updated.title}" was reopened.`, 'task_reopened', req.io);
+    }
+
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -216,7 +242,7 @@ router.patch('/:id/status', authenticateToken, authorizeIssueModification, async
 });
 
 // PATCH /issues/:id/assign (Admin only)
-router.patch('/:id/assign', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id/assign', authenticateToken, requireAdmin, requireMutableTask, validateTaskAssignment, async (req, res) => {
   try {
     const { assigneeId } = req.body;
     const task = await Task.findById(req.params.id);
@@ -233,13 +259,13 @@ router.patch('/:id/assign', authenticateToken, requireAdmin, async (req, res) =>
     const updated = await Task.findById(task._id)
       .populate('assigneeId', 'name email avatar designation')
       .populate('projectId');
+    SocketService.emitTaskChange('task_assigned', updated, oldAssigneeId);
 
     if (assignmentChanged && updated.assigneeId) {
       await sendNotification(updated.assigneeId._id, 'Task Assigned', `You have been assigned to task ${updated.taskId}: "${updated.title}".`, 'task_assigned', req.io);
       await queueAssignmentEmail({ eventType: oldAssigneeId ? 'task_reassigned' : 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: [updated.assigneeId._id], actorId: req.user.id, eventVersion: task.emailNotificationVersion });
     }
 
-    if (req.io) req.io.emit('task_assigned', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -247,11 +273,11 @@ router.patch('/:id/assign', authenticateToken, requireAdmin, async (req, res) =>
 });
 
 // PATCH /issues/:id/rank
-router.patch('/:id/rank', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id/rank', authenticateToken, requireAdmin, requireMutableTask, async (req, res) => {
   try {
     const { orderIndex } = req.body;
     const task = await Task.findByIdAndUpdate(req.params.id, { orderIndex: Number(orderIndex) || 0 }, { new: true });
-    if (req.io) req.io.emit('task_ranked', task);
+    SocketService.emitTaskChange('task_updated', task);
     res.json(task);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -259,7 +285,7 @@ router.patch('/:id/rank', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // POST /issues/:id/subtasks
-router.post('/:id/subtasks', authenticateToken, authorizeIssueModification, async (req, res) => {
+router.post('/:id/subtasks', authenticateToken, authorizeIssueModification, requireMutableTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -273,7 +299,7 @@ router.post('/:id/subtasks', authenticateToken, authorizeIssueModification, asyn
 });
 
 // POST /issues/:id/dependencies
-router.post('/:id/dependencies', authenticateToken, authorizeIssueModification, async (req, res) => {
+router.post('/:id/dependencies', authenticateToken, authorizeIssueModification, requireMutableTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -289,7 +315,7 @@ router.post('/:id/dependencies', authenticateToken, authorizeIssueModification, 
 });
 
 // POST /issues/:id/comments
-router.post('/:id/comments', authenticateToken, async (req, res) => {
+router.post('/:id/comments', authenticateToken, requireMutableTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -316,7 +342,7 @@ router.get('/:id/comments', authenticateToken, async (req, res) => {
 });
 
 // POST /issues/:id/attachments
-router.post('/:id/attachments', authenticateToken, authorizeIssueModification, async (req, res) => {
+router.post('/:id/attachments', authenticateToken, authorizeIssueModification, requireMutableTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });

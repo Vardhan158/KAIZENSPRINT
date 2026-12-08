@@ -2,11 +2,14 @@ import { useState } from 'react';
 import { Calendar, Pencil } from 'lucide-react';
 import toast from '../utils/toast';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 
-export default function EditSprintModal({ sprint, users = [], token, onClose, onUpdated }) {
+const normalizeSprintName = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+const duplicateSprintMessage = 'A sprint with this name already exists in this project.';
+
+export default function EditSprintModal({ sprint, users = [], sprints = [], token, onClose, onUpdated }) {
   const [name, setName] = useState(sprint?.name || '');
   const [goal, setGoal] = useState(sprint?.goal || '');
   const [startDate, setStartDate] = useState(sprint?.startDate ? String(sprint.startDate).slice(0, 10) : new Date().toISOString().split('T')[0]);
@@ -18,6 +21,10 @@ export default function EditSprintModal({ sprint, users = [], token, onClose, on
   const [description, setDescription] = useState(sprint?.description || '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const duplicateSprint = Boolean(normalizeSprintName(name) && sprints.some(item =>
+    String(item._id) !== String(sprint?._id) && String(item.projectId?._id || item.projectId) === String(sprint?.projectId?._id || sprint?.projectId)
+    && normalizeSprintName(item.name) === normalizeSprintName(name)
+  ));
 
   const calculatedCapacity = members.length * workingDays * hoursPerDay;
 
@@ -37,6 +44,11 @@ export default function EditSprintModal({ sprint, users = [], token, onClose, on
       const msg = 'Complete all required fields (Sprint Name, Sprint Goal).';
       setError(msg);
       toast.warning(msg);
+      return;
+    }
+    if (duplicateSprint) {
+      setError(duplicateSprintMessage);
+      toast.warning(duplicateSprintMessage);
       return;
     }
 
@@ -110,6 +122,7 @@ export default function EditSprintModal({ sprint, users = [], token, onClose, on
                   className={inputClass}
                   placeholder="e.g. Sprint 2: Patient Portal API"
                 />
+                {duplicateSprint && <span className="mt-1.5 block text-xs font-medium text-rose-600" role="alert">{duplicateSprintMessage}</span>}
               </label>
             </div>
 
@@ -227,7 +240,7 @@ export default function EditSprintModal({ sprint, users = [], token, onClose, on
           <button
             type="submit"
             form="edit-sprint-form"
-            disabled={submitting}
+            disabled={submitting || duplicateSprint}
             className="flex items-center gap-2 rounded-xl bg-[#2563EB] px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 transition cursor-pointer shadow-sm"
           >
             <Pencil className="h-4 w-4" />

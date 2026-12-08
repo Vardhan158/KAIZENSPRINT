@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Calendar, ChevronDown, Search, UsersRound, X } from 'lucide-react';
 import CustomSelectDropdown from '../components/CustomSelectDropdown';
 import toast from '../utils/toast';
@@ -43,7 +43,10 @@ const defaultSprintDates = project => {
   return { start, end };
 };
 
-export default function CreateSprintModal({ projects = [], users = [], token, onClose, onCreated, fixedProjectId = '', fixedProjectName = '', fixedProjectKey = '', initialMembers = [] }) {
+const normalizeSprintName = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+const duplicateSprintMessage = 'A sprint with this name already exists in this project.';
+
+export default function CreateSprintModal({ projects = [], users = [], sprints = [], token, onClose, onCreated, fixedProjectId = '', fixedProjectName = '', fixedProjectKey = '', initialMembers = [] }) {
   const [fetchedUsers, setFetchedUsers] = useState(Array.isArray(users) ? users : []);
   const [fetchedProjects, setFetchedProjects] = useState(Array.isArray(projects) ? projects : []);
 
@@ -81,6 +84,7 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
   const [memberSelectOpen, setMemberSelectOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const submitLock = useRef(false);
 
   const projectOptions = fetchedProjects.map(p => ({
     id: p._id,
@@ -88,6 +92,9 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
     subtitle: `Project Key: ${p.key}`
   }));
   const selectedProject = fetchedProjects.find(project => recordId(project) === String(projectId)) || null;
+  const duplicateSprint = Boolean(selectedProject && normalizeSprintName(name) && sprints.some(sprint =>
+    recordId(sprint.projectId) === recordId(selectedProject) && normalizeSprintName(sprint.name) === normalizeSprintName(name)
+  ));
   const projectMemberIds = new Set([
     ...(Array.isArray(selectedProject?.members) ? selectedProject.members : []),
     ...(selectedProject?.lead ? [selectedProject.lead] : [])
@@ -106,7 +113,7 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
         : normalizedProjectEnd && endDate > normalizedProjectEnd
           ? 'Sprint end date must be on or before the project end date.'
           : '';
-  const formIsValid = Boolean(name.trim() && goal.trim() && selectedProject && !dateError
+  const formIsValid = Boolean(name.trim() && goal.trim() && selectedProject && !dateError && !duplicateSprint
     && members.every(memberId => eligibleMemberIds.has(memberId)));
 
   useEffect(() => {
@@ -145,7 +152,14 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitLock.current || submitting) return;
     setError('');
+
+    if (duplicateSprint) {
+      setError(duplicateSprintMessage);
+      toast.warning(duplicateSprintMessage);
+      return;
+    }
 
     if (!name.trim() || !goal.trim()) {
       const msg = 'Sprint name and sprint goal are required.';
@@ -169,6 +183,7 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
     }
     const selectedEmployeeIds = [...new Set(members.filter(memberId => eligibleMemberIds.has(memberId)))];
 
+    submitLock.current = true;
     setSubmitting(true);
     try {
       const res = await fetch(`${API_BASE}/sprints`, {
@@ -204,6 +219,7 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
       setError(msg);
       toast.error(msg);
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   };
@@ -237,10 +253,11 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
                 type="text"
                 required
                 value={name}
-                onChange={e => setName(e.target.value)}
+                onChange={e => { setName(e.target.value); if (error === duplicateSprintMessage) setError(''); }}
                 className={inputClass}
                 placeholder="e.g. Sprint 1 - Core Backend"
               />
+              {duplicateSprint && <p className="mt-1.5 text-xs font-medium text-rose-600" role="alert">{duplicateSprintMessage}</p>}
             </div>
 
             {fixedProjectId ? (

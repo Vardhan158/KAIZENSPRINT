@@ -1,11 +1,27 @@
 import { useState, useEffect } from 'react';
-import { CheckSquare, Plus } from 'lucide-react';
+import { CheckSquare } from 'lucide-react';
 import CustomSelectDropdown from '../components/CustomSelectDropdown';
 import toast from '../utils/toast';
+import { API_BASE } from '../config/api';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
+const getId = value => String(value?._id || value?.id || value || '');
+const toInputDate = value => {
+  if (!value) return '';
+  const iso = String(value).match(/^(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  const dmy = String(value).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : '';
+};
+const activeEmployee = user => String(user?.role || '').toLowerCase() === 'employee'
+  && !user?.deletedAt
+  && String(user?.accountStatus || '').toLowerCase() === 'active'
+  && String(user?.status || '').toLowerCase() === 'active';
+const extractList = payload => {
+  const records = Array.isArray(payload) ? payload : (payload?.users || payload?.projects || payload?.sprints || payload?.data?.users || payload?.data?.projects || payload?.data?.sprints || payload?.data);
+  return Array.isArray(records) ? records : [];
+};
 
 export default function CreateTaskModal({ projects = [], sprints = [], users = [], token, onClose, onCreated }) {
   const [fetchedUsers, setFetchedUsers] = useState(Array.isArray(users) ? users : []);
@@ -17,35 +33,30 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
     if (!token) return;
     const headers = { Authorization: `Bearer ${token}` };
     Promise.all([
-      fetch(`${API_BASE}/users`, { headers }).then(r => r.json()).catch(() => []),
-      fetch(`${API_BASE}/projects`, { headers }).then(r => r.json()).catch(() => []),
-      fetch(`${API_BASE}/sprints`, { headers }).then(r => r.json()).catch(() => [])
+      fetch(`${API_BASE}/users`, { headers }).then(r => r.ok ? r.json() : Promise.reject()).catch(() => null),
+      fetch(`${API_BASE}/projects`, { headers }).then(r => r.ok ? r.json() : Promise.reject()).catch(() => null),
+      fetch(`${API_BASE}/sprints`, { headers }).then(r => r.ok ? r.json() : Promise.reject()).catch(() => null)
     ]).then(([uData, pData, sData]) => {
       if (cancelled) return;
-      const userList = Array.isArray(uData) ? uData : (uData?.users || []);
-      if (userList.length > 0) setFetchedUsers(userList);
-      if (Array.isArray(pData) && pData.length > 0) setFetchedProjects(pData);
-      if (Array.isArray(sData) && sData.length > 0) setFetchedSprints(sData);
+      if (uData) setFetchedUsers(extractList(uData));
+      if (pData) setFetchedProjects(extractList(pData));
+      if (sData) setFetchedSprints(extractList(sData));
     });
     return () => { cancelled = true; };
   }, [token]);
 
   const [title, setTitle] = useState('');
   const [type, setType] = useState('task');
-  const [projectId, setProjectId] = useState(fetchedProjects[0]?._id || '');
-  const [sprintId, setSprintId] = useState(fetchedSprints[0]?._id || '');
-  const [assigneeId, setAssigneeId] = useState(fetchedUsers[0]?._id || '');
-  const [reviewerId, setReviewerId] = useState(fetchedUsers[0]?._id || '');
-  const [epicName, setEpicName] = useState('Core Feature Epic');
+  const [projectId, setProjectId] = useState('');
+  const [sprintId, setSprintId] = useState('');
+  const [assigneeId, setAssigneeId] = useState('');
   const [description, setDescription] = useState('');
+  const [acceptanceCriteria, setAcceptanceCriteria] = useState('');
   const [priority, setPriority] = useState('high');
   const [storyPoints, setStoryPoints] = useState(3);
-  const [estimatedHours, setEstimatedHours] = useState(16);
-  const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
-  const [dueDate, setDueDate] = useState(new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0]);
-  const [dependencies, setDependencies] = useState('');
-  const [labels, setLabels] = useState('frontend, ui, feature');
-  const [status] = useState('todo');
+  const [estimatedHours, setEstimatedHours] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [dueDate, setDueDate] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -55,18 +66,57 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
     subtitle: `Project Key: ${p.key}`
   }));
 
-  const assigneeOptions = fetchedUsers.map(u => ({
+  const selectedProject = fetchedProjects.find(project => getId(project) === projectId);
+  const selectedSprint = fetchedSprints.find(sprint => getId(sprint) === sprintId);
+  const availableSprints = fetchedSprints.filter(sprint => {
+    const sprintStatus = String(sprint.status || '').toLowerCase();
+    return getId(sprint.projectId) === projectId && ['planned', 'active'].includes(sprintStatus);
+  });
+  const projectMemberIds = new Set([
+    ...(Array.isArray(selectedProject?.members) ? selectedProject.members : []),
+    ...(selectedProject?.lead ? [selectedProject.lead] : [])
+  ].map(getId));
+  const sprintMemberIds = new Set((Array.isArray(selectedSprint?.members) ? selectedSprint.members : []).map(getId));
+  const eligibleAssignees = fetchedUsers.filter(user => activeEmployee(user)
+    && projectMemberIds.has(getId(user))
+    && (!selectedSprint || sprintMemberIds.has(getId(user))));
+  const assigneeOptions = eligibleAssignees.map(u => ({
     id: u._id,
     title: u.name,
-    subtitle: u.designation || 'Software Engineer'
+    subtitle: u.designation || ''
   }));
+
+  const sprintStart = toInputDate(selectedSprint?.startDate);
+  const sprintEnd = toInputDate(selectedSprint?.endDate);
+  const dateValidationError = (() => {
+    if (startDate && dueDate && dueDate < startDate) return 'Due date must be on or after the start date.';
+    if (!selectedSprint) return '';
+    if (!sprintStart || !sprintEnd) return 'The selected sprint does not have a valid date range.';
+    if (startDate && (startDate < sprintStart || startDate > sprintEnd)) return 'Start date must fall within the selected sprint timeline.';
+    if (dueDate && (dueDate < sprintStart || dueDate > sprintEnd)) return 'Due date must fall within the selected sprint timeline.';
+    return '';
+  })();
+  const formValid = Boolean(title.trim() && projectId && selectedProject && acceptanceCriteria.trim() && dueDate && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours))
+    && Number(estimatedHours) >= 0 && !dateValidationError
+    && (!assigneeId || eligibleAssignees.some(user => getId(user) === assigneeId)));
+
+  const handleProjectChange = nextProjectId => {
+    setProjectId(nextProjectId);
+    setSprintId('');
+    setAssigneeId('');
+    setError('');
+  };
+
+  useEffect(() => {
+    if (assigneeId && !eligibleAssignees.some(user => getId(user) === assigneeId)) setAssigneeId('');
+  }, [projectId, sprintId, fetchedUsers, fetchedProjects, fetchedSprints]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (!title.trim()) {
-      const msg = 'Task Title is required.';
+    if (!formValid) {
+      const msg = dateValidationError || 'Enter a task title, project, acceptance criteria, due date and valid estimated hours.';
       setError(msg);
       toast.warning(msg);
       return;
@@ -83,17 +133,13 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
           projectId,
           sprintId: sprintId || null,
           assigneeId: assigneeId || null,
-          reviewerId: reviewerId || null,
-          epicName,
           description: description.trim(),
+          acceptanceCriteria: acceptanceCriteria.trim(),
           priority,
           storyPoints: Number(storyPoints),
           estimatedHours: Number(estimatedHours),
-          startDate,
+          startDate: startDate || null,
           dueDate,
-          dependencies: dependencies.trim(),
-          labels: labels.split(',').map(l => l.trim()).filter(Boolean),
-          status
         })
       });
       const data = await res.json();
@@ -126,7 +172,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
           </span>
           <div>
             <h3 className="text-xl font-bold text-[#0F172A]">Create Task</h3>
-            <p className="text-xs text-[#475569]">Task ID generated automatically (e.g. KGS-101).</p>
+            <p className="text-xs text-[#475569]">A task ID is generated from the selected project key.</p>
           </div>
         </div>
 
@@ -151,15 +197,23 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
                 <label className={labelClass}>Project *</label>
                 <CustomSelectDropdown
                   options={projectOptions}
                   value={projectId}
-                  onChange={setProjectId}
+                  onChange={handleProjectChange}
                   placeholder="Select project..."
                 />
+              </div>
+
+              <div>
+                <label className={labelClass}>Sprint</label>
+                <select value={sprintId} onChange={e => setSprintId(e.target.value)} className={inputClass} disabled={!projectId}>
+                  <option value="">No Sprint (Backlog)</option>
+                  {availableSprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name}</option>)}
+                </select>
               </div>
 
               <div>
@@ -186,7 +240,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
                   options={assigneeOptions}
                   value={assigneeId}
                   onChange={setAssigneeId}
-                  placeholder="Select assignee..."
+                  placeholder={selectedSprint ? 'Select a sprint team member...' : 'Select a project employee...'}
                 />
               </div>
 
@@ -217,7 +271,18 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-4">
+            <div>
+              <label className={labelClass}>Acceptance Criteria *</label>
+              <textarea
+                rows={3}
+                required
+                value={acceptanceCriteria}
+                onChange={e => setAcceptanceCriteria(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               <div>
                 <label className={labelClass}>Story Points</label>
                 <select
@@ -232,10 +297,26 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
               </div>
 
               <div>
+                <label className={labelClass}>Estimated Hours *</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.25"
+                  required
+                  value={estimatedHours}
+                  onChange={e => setEstimatedHours(e.target.value)}
+                  className={inputClass}
+                  placeholder="Hours"
+                />
+              </div>
+
+              <div>
                 <label className={labelClass}>Start Date</label>
                 <input
                   type="date"
                   value={startDate}
+                  min={sprintId ? sprintStart : undefined}
+                  max={sprintId ? sprintEnd : undefined}
                   onChange={e => setStartDate(e.target.value)}
                   className={inputClass}
                 />
@@ -247,11 +328,14 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
                   type="date"
                   required
                   value={dueDate}
+                  min={sprintId ? sprintStart : startDate || undefined}
+                  max={sprintId ? sprintEnd : undefined}
                   onChange={e => setDueDate(e.target.value)}
                   className={inputClass}
                 />
               </div>
             </div>
+            {dateValidationError && <p role="alert" className="text-xs font-medium text-rose-600">{dateValidationError}</p>}
           </form>
         </div>
 
@@ -267,8 +351,8 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
           <button
             type="submit"
             form="create-task-form"
-            disabled={submitting}
-            className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-6 py-2.5 text-xs font-semibold shadow-sm cursor-pointer disabled:opacity-60"
+            disabled={submitting || !formValid}
+            className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-6 py-2.5 text-xs font-semibold shadow-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? 'Creating...' : 'Create Task'}
           </button>

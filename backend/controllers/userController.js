@@ -2,7 +2,7 @@ const EmployeeService = require('../services/EmployeeService');
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const { logAudit } = require('../utils/notifier');
-const SocketService = require('../src/sockets/socketService');
+const SocketService = require('../infrastructure/sockets/SocketService');
 const { uploadToCloudinary } = require('../infrastructure/storage/cloudinaryService');
 
 const getUsers = async (req, res) => {

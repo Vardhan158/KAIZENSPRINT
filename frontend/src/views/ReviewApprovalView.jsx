@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { CheckCircle2, AlertCircle, RefreshCcw } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Lock, RefreshCcw } from 'lucide-react';
 import toast from '../utils/toast';
+import { API_BASE } from '../config/api';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 
@@ -12,17 +12,26 @@ const statusStyle = {
   done: 'bg-emerald-50 text-emerald-700 border-emerald-200 font-medium'
 };
 
-export default function ReviewApprovalView({ tasks = [], users = [], currentUser, token, fetchAllData }) {
+export default function ReviewApprovalView({ tasks = [], users = [], sprints = [], currentUser, token, fetchAllData }) {
   const [feedbackText, setFeedbackText] = useState({});
   const [selectedReassignUser, setSelectedReassignUser] = useState({});
   const [submittingId, setSubmittingId] = useState(null);
 
   const safeTasks = Array.isArray(tasks) ? tasks : [];
   const safeUsers = Array.isArray(users) ? users : [];
+  const isTaskLocked = task => {
+    const taskSprint = sprints.find(sprint => String(sprint._id) === String(task?.sprintId?._id || task?.sprintId || '')) || task?.sprintId;
+    return String(taskSprint?.status || '').toLowerCase() === 'completed';
+  };
 
   const reviewTasks = safeTasks.filter(t => t.status === 'review' || t.status === 'testing' || t.status === 'done');
 
   const handleApprovalAction = async (taskId, action) => {
+    const task = safeTasks.find(item => String(item._id) === String(taskId));
+    if (isTaskLocked(task)) {
+      toast.warning('Task locked because the sprint is completed.');
+      return;
+    }
     setSubmittingId(taskId);
     try {
       const res = await fetch(`${API_BASE}/tasks/${taskId}/approval`, {
@@ -74,6 +83,7 @@ export default function ReviewApprovalView({ tasks = [], users = [], currentUser
                       <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold uppercase ${statusStyle[stat] || statusStyle.review}`}>
                         {stat.replace('_', ' ')}
                       </span>
+                      {isTaskLocked(task) && <span title="Task locked because the sprint is completed." aria-label="Task locked because the sprint is completed." className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-500"><Lock className="h-4 w-4" /></span>}
                     </div>
                     <h3 className="text-lg font-bold text-[#0F172A] mt-1">{task.title}</h3>
                     <p className="text-xs text-[#475569] font-normal">{task.description}</p>
@@ -97,6 +107,7 @@ export default function ReviewApprovalView({ tasks = [], users = [], currentUser
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <input
                         type="text"
+                        disabled={submittingId === task._id || isTaskLocked(task)}
                         placeholder="Add review feedback / changes note..."
                         value={feedbackText[task._id] || ''}
                         onChange={e => setFeedbackText({ ...feedbackText, [task._id]: e.target.value })}
@@ -105,6 +116,7 @@ export default function ReviewApprovalView({ tasks = [], users = [], currentUser
                       <div className="flex space-x-2">
                         <select
                           value={selectedReassignUser[task._id] || ''}
+                          disabled={submittingId === task._id || isTaskLocked(task)}
                           onChange={e => setSelectedReassignUser({ ...selectedReassignUser, [task._id]: e.target.value })}
                           className={inputClass}
                         >
@@ -117,7 +129,7 @@ export default function ReviewApprovalView({ tasks = [], users = [], currentUser
                         </select>
                         <button
                           type="button"
-                          disabled={submittingId === task._id}
+                          disabled={submittingId === task._id || isTaskLocked(task)}
                           onClick={() => handleApprovalAction(task._id, 'Reassign')}
                           className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#475569] hover:bg-slate-50 transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
                         >
@@ -130,7 +142,7 @@ export default function ReviewApprovalView({ tasks = [], users = [], currentUser
                       {task.status !== 'done' && (
                         <button
                           type="button"
-                          disabled={submittingId === task._id}
+                          disabled={submittingId === task._id || isTaskLocked(task)}
                           onClick={() => handleApprovalAction(task._id, 'Approve')}
                           className="flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-indigo-700 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition cursor-pointer disabled:opacity-60"
                         >
@@ -142,7 +154,7 @@ export default function ReviewApprovalView({ tasks = [], users = [], currentUser
                       {task.status !== 'done' && (
                         <button
                           type="button"
-                          disabled={submittingId === task._id}
+                          disabled={submittingId === task._id || isTaskLocked(task)}
                           onClick={() => handleApprovalAction(task._id, 'Request Changes')}
                           className="flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition cursor-pointer disabled:opacity-60"
                         >
@@ -154,7 +166,7 @@ export default function ReviewApprovalView({ tasks = [], users = [], currentUser
                       {task.status === 'done' && (
                         <button
                           type="button"
-                          disabled={submittingId === task._id}
+                          disabled={submittingId === task._id || isTaskLocked(task)}
                           onClick={() => handleApprovalAction(task._id, 'Reopen')}
                           className="flex items-center gap-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition cursor-pointer disabled:opacity-60"
                         >

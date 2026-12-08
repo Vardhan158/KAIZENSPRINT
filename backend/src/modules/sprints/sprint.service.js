@@ -3,7 +3,10 @@ const Sprint = require('../../../models/Sprint');
 const Project = require('../../../models/Project');
 const User = require('../../../models/User');
 const Task = require('../../../models/Task');
+const mongoose = require('mongoose');
+const { getSprintMetrics } = require('../../../services/sprintMetricsService');
 const { sendNotification, logAudit } = require('../../../utils/notifier');
+const SocketService = require('../../../infrastructure/sockets/SocketService');
 const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
 
 const parseDate = value => {
@@ -69,6 +72,16 @@ class SprintService {
     if (!start || !end || end <= start) { const error = new Error('Sprint dates are invalid; end date must be after start date.'); error.status = 400; throw error; }
     const project = await Project.findById(data.projectId).select('_id lead members startDate endDate');
     if (!project) { const error = new Error('Project not found.'); error.status = 404; throw error; }
+    const existingNames = await Sprint.find({ projectId: project._id }).select('name').lean();
+    const nameKey = String(data.name).normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+    if (existingNames.some(sprint => String(sprint.name || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase() === nameKey)) {
+      const error = new Error('A sprint with this name already exists in this project.'); error.status = 409; throw error;
+    }
+    await Sprint.collection.createIndex({ projectId: 1, sprintNameKey: 1 }, {
+      unique: true,
+      name: 'uniq_sprint_project_name_key',
+      partialFilterExpression: { sprintNameKey: { $type: 'string' } }
+    });
     const projectStart = parseDate(project.startDate);
     const projectEnd = parseDate(project.endDate);
     if ((projectStart && start < projectStart) || (projectEnd && end > projectEnd)) { const error = new Error('Sprint dates must fall within the project timeline.'); error.status = 400; throw error; }
@@ -99,8 +112,8 @@ class SprintService {
     return populated;
   }
 
-  static async updateSprintStatus(id, status, user, io, carryoverSprintId = null) {
-    const targetSprint = await SprintRepository.findById(id);
+  static async updateSprintStatus(id, status, user, io, carryoverSprintId) {
+    let targetSprint = await SprintRepository.findById(id);
     if (!targetSprint) throw new Error('Sprint not found');
 
     // Rule: Completed sprint cannot be modified
@@ -109,21 +122,164 @@ class SprintService {
     }
 
     if (status === 'active') {
-      await SprintRepository.markActiveSprintsCompleted(targetSprint.projectId);
+      const activeSprints = await Sprint.find({ projectId: targetSprint.projectId, status: 'active', _id: { $ne: id } }).select('_id name').lean();
+      for (const activeSprint of activeSprints) {
+        const pendingCount = await Task.countDocuments({ sprintId: activeSprint._id, status: { $ne: 'done' } });
+        if (pendingCount) {
+          const error = new Error(`Complete active sprint "${activeSprint.name}" and move its ${pendingCount} pending task${pendingCount === 1 ? '' : 's'} before starting another sprint.`);
+          error.status = 409;
+          throw error;
+        }
+      }
+      if (activeSprints.length) {
+        for (const activeSprint of activeSprints) {
+          await this.updateSprintStatus(activeSprint._id, 'completed', user, io, null);
+        }
+      }
     }
 
-    // Rule: Sprint completed with unfinished tasks require carryover destination
+    // Move unfinished tasks first, then complete the sprint in the same transaction.
     if (status === 'completed') {
-      const unfinishedTasks = await Task.find({ sprintId: id, status: { $ne: 'done' } });
-      if (unfinishedTasks.length > 0) {
-        const destinationSprint = carryoverSprintId || null;
-        await Task.updateMany({ sprintId: id, status: { $ne: 'done' } }, { sprintId: destinationSprint });
-        console.log(`Carried over ${unfinishedTasks.length} unfinished tasks to ${destinationSprint || 'Backlog'}`);
+      const session = await mongoose.startSession();
+      let pendingCount = 0;
+      let movedTaskIds = [];
+      try {
+        await session.withTransaction(async () => {
+          const sprint = await Sprint.findById(id).session(session);
+          if (!sprint) {
+            const error = new Error('Sprint not found');
+            error.status = 404;
+            throw error;
+          }
+          if (String(sprint.status || '').toLowerCase() === 'completed') {
+            targetSprint = await SprintRepository.findById(id);
+            return;
+          }
+
+          const committedTasks = await Task.find({ sprintId: id })
+            .populate('assigneeId', 'name')
+            .session(session)
+            .lean();
+          const unfinishedTasks = committedTasks.filter(task => String(task.status || '').toLowerCase() !== 'done');
+          const completedTasks = committedTasks.filter(task => String(task.status || '').toLowerCase() === 'done');
+          pendingCount = unfinishedTasks.length;
+          movedTaskIds = unfinishedTasks.map(task => task._id);
+          if (pendingCount && carryoverSprintId === undefined) {
+            const error = new Error('Move pending tasks to the project backlog or a planned sprint before completing this sprint.');
+            error.status = 409;
+            error.pendingTaskCount = pendingCount;
+            throw error;
+          }
+
+          let destinationId = null;
+          let carryoverDestination = { type: 'none', sprintId: null, sprintName: '' };
+          if (pendingCount && carryoverSprintId) {
+            const destination = await Sprint.findById(carryoverSprintId).select('_id projectId status').session(session).lean();
+            if (!destination || String(destination.projectId) !== String(sprint.projectId)) {
+              const error = new Error('Choose a planned sprint in the same project, or move tasks to the project backlog.');
+              error.status = 400;
+              throw error;
+            }
+            if (!['planned', 'planning'].includes(String(destination.status || '').toLowerCase())) {
+              const error = new Error('Pending tasks can only be moved to a planned sprint or the project backlog.');
+              error.status = 400;
+              throw error;
+            }
+            destinationId = destination._id;
+            carryoverDestination = { type: 'sprint', sprintId: destination._id, sprintName: destination.name || '' };
+          } else if (pendingCount && carryoverSprintId !== null) {
+            const error = new Error('Choose a planned sprint in the same project, or move tasks to the project backlog.');
+            error.status = 400;
+            throw error;
+          }
+          if (pendingCount && destinationId === null) carryoverDestination = { type: 'backlog', sprintId: null, sprintName: '' };
+
+          const closureMetrics = await getSprintMetrics(id, { session, sprint, tasks: committedTasks });
+          const toClosureTask = task => ({
+            taskMongoId: task._id,
+            taskId: task.taskId || '',
+            title: task.title || '',
+            description: task.description || '',
+            status: task.status || '',
+            priority: task.priority || '',
+            storyPoints: Number(task.storyPoints) || 0,
+            estimatedHours: Number(task.estimatedHours) || 0,
+            assigneeId: task.assigneeId?._id || task.assigneeId || null,
+            assigneeName: task.assigneeId?.name || '',
+            dueDate: task.dueDate || ''
+          });
+          const completionPercentage = committedTasks.length
+            ? Math.round((completedTasks.length / committedTasks.length) * 100)
+            : 0;
+          const closureSnapshot = {
+            committedTaskCount: committedTasks.length,
+            completedTaskCount: completedTasks.length,
+            carriedOverTaskCount: unfinishedTasks.length,
+            committedTasks: committedTasks.map(toClosureTask),
+            completedTasks: completedTasks.map(toClosureTask),
+            carriedOverTasks: unfinishedTasks.map(toClosureTask),
+            plannedStoryPoints: Number(closureMetrics?.plannedStoryPoints) || 0,
+            completedStoryPoints: Number(closureMetrics?.completedPoints) || 0,
+            originalAllocatedHours: committedTasks.reduce((sum, task) => sum + (Number(task.estimatedHours) || 0), 0),
+            sprintCapacityHours: closureMetrics?.capacityHours ?? null,
+            capacityConfigurationWarning: closureMetrics?.capacityConfigurationWarning || '',
+            completionPercentage,
+            closedAt: new Date(),
+            carryoverDestination
+          };
+
+          const snapshotUpdate = await Sprint.updateOne(
+            { _id: id, status: { $ne: 'completed' } },
+            { $set: { closureSnapshot, emailNotificationVersion: (sprint.emailNotificationVersion || 0) + 1 } },
+            { session }
+          );
+          if (snapshotUpdate.matchedCount !== 1) {
+            const error = new Error('The sprint status changed before its historical snapshot could be saved. Refresh and try again.');
+            error.status = 409;
+            throw error;
+          }
+
+          if (pendingCount) {
+            const moveResult = await Task.updateMany(
+              { sprintId: id, status: { $ne: 'done' } },
+              { $set: { sprintId: destinationId } },
+              { session }
+            );
+            if (moveResult.matchedCount !== pendingCount) {
+              const error = new Error('The sprint task list changed during completion. Refresh and try again.');
+              error.status = 409;
+              throw error;
+            }
+          }
+
+          const sprintUpdate = await Sprint.updateOne(
+            { _id: id, status: { $ne: 'completed' } },
+            { $set: { status: 'completed' } },
+            { session }
+          );
+          if (sprintUpdate.modifiedCount !== 1) {
+            const error = new Error('The sprint status changed during completion. Refresh and try again.');
+            error.status = 409;
+            throw error;
+          }
+        });
+      } finally {
+        await session.endSession();
+      }
+      targetSprint = await SprintRepository.findById(id);
+      if (pendingCount && io) {
+        const movedTasks = await Task.find({ _id: { $in: movedTaskIds } })
+          .populate('assigneeId', 'name email avatar designation')
+          .populate('projectId')
+          .populate('sprintId');
+        movedTasks.forEach(task => SocketService.emitTaskChange('task_updated', task));
       }
     }
 
     const statusChanged = targetSprint.status !== status;
-    const updated = await SprintRepository.updateById(id, { status, ...(statusChanged ? { emailNotificationVersion: (targetSprint.emailNotificationVersion || 0) + 1 } : {}) });
+    const updated = status === 'completed'
+      ? targetSprint
+      : await SprintRepository.updateById(id, { status, ...(statusChanged ? { emailNotificationVersion: (targetSprint.emailNotificationVersion || 0) + 1 } : {}) });
 
     if (updated.members && updated.members.length > 0) {
       for (const member of updated.members) {

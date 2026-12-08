@@ -9,6 +9,7 @@ import ForgotPasswordView from './views/auth/ForgotPasswordView';
 import ResetPasswordView from './views/auth/ResetPasswordView';
 import NotificationDropdown from './components/NotificationDropdown';
 import LoadingState from './components/LoadingState';
+import { API_BASE, SOCKET_URL } from './config/api';
 
 const DashboardView = lazy(() => import('./views/DashboardView'));
 const EmployeesWorkloadView = lazy(() => import('./views/EmployeesWorkloadView'));
@@ -51,8 +52,6 @@ const CreateBugModal = lazy(() => import('./modals/CreateBugModal'));
 const CreateSprintModal = lazy(() => import('./modals/CreateSprintModal'));
 const TaskDetailModal = lazy(() => import('./modals/TaskDetailModal'));
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'https://kaizensprint.onrender.com';
 const filterDeletedUsers = users => (Array.isArray(users) ? users : []).filter(user =>
   !user.deletedAt && String(user.accountStatus || '').toLowerCase() !== 'archived' && String(user.status || '').toLowerCase() !== 'archived'
 );
@@ -88,6 +87,7 @@ export default function App() {
   const [workloadData, setWorkloadData] = useState([]);
   const [dashboardData, setDashboardData] = useState(null);
   const [initialDataLoading, setInitialDataLoading] = useState(Boolean(token));
+  const taskFetchVersionRef = useRef(0);
 
   const bootstrapCacheKey = `planner-bootstrap-${currentUser?.id || currentUser?._id || 'workspace'}`;
 
@@ -135,6 +135,7 @@ export default function App() {
 
   const fetchAllData = async () => {
     if (!token) return;
+    const taskFetchVersion = ++taskFetchVersionRef.current;
     const hasData = users.length || projects.length || tasks.length;
     if (!hasData) {
       try {
@@ -143,7 +144,8 @@ export default function App() {
           setUsers(filterDeletedUsers(cached.users).filter(user => !deletedUserIdsRef.current.has(String(user._id))));
           setProjects(cached.projects || []);
           setSprints(cached.sprints || []);
-          setTasks(cached.tasks || []);
+          // Task lists are user-scoped and can change while offline, so always
+          // hydrate them from the authenticated API instead of session cache.
           setBugs(cached.bugs || []);
           setProgressLogs(cached.progressLogs || []);
           setWorkloadData(cached.workloadData || []);
@@ -194,12 +196,14 @@ export default function App() {
       setUsers(nextData.users.filter(user => !deletedUserIdsRef.current.has(String(user._id))));
       setProjects(nextData.projects);
       setSprints(nextData.sprints);
-      setTasks(nextData.tasks);
+      if (taskFetchVersion === taskFetchVersionRef.current) setTasks(nextData.tasks);
       setBugs(nextData.bugs);
       setProgressLogs(nextData.progressLogs);
       setWorkloadData(nextData.workloadData);
-      if (dashboard) setDashboardData(dashboard);
-      try { sessionStorage.setItem(bootstrapCacheKey, JSON.stringify(nextData)); } catch { /* Cache is optional. */ }
+      if (dashboard && taskFetchVersion === taskFetchVersionRef.current) setDashboardData(dashboard);
+      if (taskFetchVersion === taskFetchVersionRef.current) {
+        try { sessionStorage.setItem(bootstrapCacheKey, JSON.stringify(nextData)); } catch { /* Cache is optional. */ }
+      }
       fetch(`${API_BASE}/analytics/workload`, { headers })
         .then(response => response.ok ? response.json() : [])
         .then(workload => setWorkloadData(Array.isArray(workload) ? workload : []))
@@ -217,7 +221,10 @@ export default function App() {
     const headers = { Authorization: `Bearer ${token}` };
 
     try {
-      if (path.includes('/dashboard')) {
+      if (path === '/employee/board') {
+        // The board loads its own employee-scoped sprint and task data.
+      } else if (path.includes('/dashboard')) {
+        const taskFetchVersion = ++taskFetchVersionRef.current;
         const [projRes, sprintRes, taskRes, dashRes] = await Promise.all([
           fetch(`${API_BASE}/projects`, { headers }),
           fetch(`${API_BASE}/sprints`, { headers }),
@@ -226,28 +233,39 @@ export default function App() {
         ]);
         if (projRes.ok) setProjects(await projRes.json());
         if (sprintRes.ok) setSprints(await sprintRes.json());
-        if (taskRes.ok) setTasks(await taskRes.json());
+        if (taskRes.ok) {
+          const taskData = await taskRes.json();
+          if (taskFetchVersion === taskFetchVersionRef.current) setTasks(taskData);
+        }
         if (dashRes?.ok) setDashboardData(await dashRes.json());
       } else if (path.includes('/employees')) {
         const userRes = await fetch(`${API_BASE}/users`, { headers });
         if (userRes.ok) setUsers(extractUsers(await userRes.json()));
       } else if (path.includes('/projects')) {
+        const taskFetchVersion = ++taskFetchVersionRef.current;
         const [projRes, taskRes, sprintRes] = await Promise.all([
           fetch(`${API_BASE}/projects`, { headers }),
           fetch(`${API_BASE}/tasks`, { headers }),
           fetch(`${API_BASE}/sprints`, { headers })
         ]);
         if (projRes.ok) setProjects(await projRes.json());
-        if (taskRes.ok) setTasks(await taskRes.json());
+        if (taskRes.ok) {
+          const taskData = await taskRes.json();
+          if (taskFetchVersion === taskFetchVersionRef.current) setTasks(taskData);
+        }
         if (sprintRes.ok) setSprints(await sprintRes.json());
       } else if (path.includes('/tasks') || path.includes('/board')) {
+        const taskFetchVersion = ++taskFetchVersionRef.current;
         const [taskRes, projRes, sprintRes, userRes] = await Promise.all([
           fetch(`${API_BASE}/tasks`, { headers }),
           fetch(`${API_BASE}/projects`, { headers }),
           fetch(`${API_BASE}/sprints`, { headers }),
           fetch(`${API_BASE}/users`, { headers })
         ]);
-        if (taskRes.ok) setTasks(await taskRes.json());
+        if (taskRes.ok) {
+          const taskData = await taskRes.json();
+          if (taskFetchVersion === taskFetchVersionRef.current) setTasks(taskData);
+        }
         if (projRes.ok) setProjects(await projRes.json());
         if (sprintRes.ok) setSprints(await sprintRes.json());
         if (userRes.ok) setUsers(extractUsers(await userRes.json()));
@@ -261,6 +279,7 @@ export default function App() {
         if (projRes.ok) setProjects(await projRes.json());
         if (userRes.ok) setUsers(extractUsers(await userRes.json()));
       } else if (path.includes('/standups')) {
+        const taskFetchVersion = ++taskFetchVersionRef.current;
         const [progRes, taskRes, projRes, sprintRes, userRes] = await Promise.all([
           fetch(`${API_BASE}/progress`, { headers }),
           fetch(`${API_BASE}/tasks`, { headers }),
@@ -269,7 +288,10 @@ export default function App() {
           fetch(`${API_BASE}/users`, { headers })
         ]);
         if (progRes.ok) setProgressLogs(await progRes.json());
-        if (taskRes.ok) setTasks(await taskRes.json());
+        if (taskRes.ok) {
+          const taskData = await taskRes.json();
+          if (taskFetchVersion === taskFetchVersionRef.current) setTasks(taskData);
+        }
         if (projRes.ok) setProjects(await projRes.json());
         if (sprintRes.ok) setSprints(await sprintRes.json());
         if (userRes.ok) setUsers(extractUsers(await userRes.json()));
@@ -292,14 +314,29 @@ export default function App() {
   // Targeted entity refresh handlers for real-time Socket.io sync
   const refreshTasks = useCallback(async () => {
     try {
+      const taskFetchVersion = ++taskFetchVersionRef.current;
       const headers = { Authorization: `Bearer ${token}` };
-      const res = await fetch(`${API_BASE}/tasks`, { headers });
+      const [res, dashboardResponse] = await Promise.all([
+        fetch(`${API_BASE}/tasks`, { headers }),
+        currentUser?.role === 'admin' ? fetch(`${API_BASE}/v1/dashboard/admin`, { headers }).catch(() => null) : Promise.resolve(null)
+      ]);
       if (res.ok) {
         const data = await res.json();
-        setTasks(data || []);
+        if (taskFetchVersion === taskFetchVersionRef.current) {
+          const nextTasks = Array.isArray(data) ? data : [];
+          setTasks(nextTasks);
+          try {
+            const cached = JSON.parse(sessionStorage.getItem(bootstrapCacheKey) || 'null');
+            if (cached) sessionStorage.setItem(bootstrapCacheKey, JSON.stringify({ ...cached, tasks: nextTasks }));
+          } catch { /* Cache is optional. */ }
+        }
+      }
+      if (dashboardResponse?.ok) {
+        const dashboard = await dashboardResponse.json();
+        if (taskFetchVersion === taskFetchVersionRef.current) setDashboardData(dashboard);
       }
     } catch {}
-  }, [token]);
+  }, [token, currentUser?.role, bootstrapCacheKey]);
 
   const refreshSprints = useCallback(async () => {
     try {
@@ -311,6 +348,29 @@ export default function App() {
       }
     } catch {}
   }, [token]);
+
+  const applySprintUpdate = useCallback((updatedSprint) => {
+    if (!updatedSprint?._id) return;
+    const updatedId = String(updatedSprint._id);
+    const updatedProjectId = String(updatedSprint.projectId?._id || updatedSprint.projectId || '');
+    setSprints(currentSprints => {
+      let found = false;
+      const nextSprints = currentSprints.map(sprint => {
+        if (String(sprint._id) === updatedId) {
+          found = true;
+          return { ...sprint, ...updatedSprint };
+        }
+        const sprintProjectId = String(sprint.projectId?._id || sprint.projectId || '');
+        if (String(updatedSprint.status || '').toLowerCase() === 'active'
+          && sprintProjectId === updatedProjectId
+          && String(sprint.status || '').toLowerCase() === 'active') {
+          return { ...sprint, status: 'completed' };
+        }
+        return sprint;
+      });
+      return found ? nextSprints : [...nextSprints, updatedSprint];
+    });
+  }, []);
 
   const refreshBugs = useCallback(async () => {
     try {
@@ -341,8 +401,12 @@ export default function App() {
 
     socket.on('task_created', refreshTasks);
     socket.on('task_updated', refreshTasks);
+    socket.on('task_assigned', refreshTasks);
+    socket.on('task_deleted', refreshTasks);
+    socket.on('task_reopened', refreshTasks);
     socket.on('sprint_created', refreshSprints);
     socket.on('sprint_updated', refreshSprints);
+    socket.on('sprint_deleted', refreshSprints);
     socket.on('bug_created', refreshBugs);
     socket.on('bug_updated', refreshBugs);
     socket.on('progress_logged', refreshProgress);
@@ -393,7 +457,7 @@ export default function App() {
 
   useEffect(() => {
     const title = getHeaderTitle();
-    document.title = `${title} — KaizenSprint`;
+    document.title = `${title} - KaizenSprint`;
   }, [location.pathname]);
 
   const isEmployee = currentUser?.role === 'employee' || currentUser?.role === 'EMPLOYEE';
@@ -442,8 +506,8 @@ export default function App() {
                 </header>
 
                 <div className="flex-1 overflow-y-auto p-8 max-w-7xl w-full mx-auto space-y-8 font-sans">
-                  <Suspense fallback={<LoadingState label="Loading view…" fullPage />}>
-                    {initialDataLoading && !isProjectOverviewRoute ? <LoadingState label="Loading workspace data…" fullPage /> : <Routes>
+                  <Suspense fallback={<LoadingState label="Loading workspace..." fullPage />}>
+                    {initialDataLoading && !isProjectOverviewRoute ? <LoadingState label="Loading workspace..." fullPage /> : <Routes>
                       <Route
                         path="/"
                         element={
@@ -468,17 +532,17 @@ export default function App() {
                                 <Route path="/projects/:id" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="overview" loading={initialDataLoading} />} />
                                 <Route path="/projects/:id/backlog" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="backlog" />} />
                                 <Route path="/projects/:id/sprints" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="sprints" />} />
-                                <Route path="/projects/:projectId/sprints/:sprintId" element={<SprintDetailView token={token} currentUser={currentUser} fetchAllData={fetchAllData} users={users} />} />
+                                <Route path="/projects/:projectId/sprints/:sprintId" element={<SprintDetailView token={token} currentUser={currentUser} fetchAllData={fetchAllData} onSprintUpdated={applySprintUpdate} users={users} tasks={tasks} taskDataLoaded={!initialDataLoading} />} />
                                 <Route path="/projects/:id/board" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="board" />} />
-                                <Route path="/tasks" element={<TaskBacklogView tasks={tasks} users={users} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />
-                                <Route path="/tasks/:id" element={<TaskDetailView tasks={tasks} users={users} token={token} fetchAllData={fetchAllData} />} />
+                                <Route path="/tasks" element={<TaskBacklogView tasks={tasks} users={users} projects={projects} sprints={sprints} token={token} currentUser={currentUser} loading={initialDataLoading} onCreateTask={() => setShowTaskModal(true)} fetchAllData={fetchAllData} />} />
+                                <Route path="/tasks/:id" element={<TaskDetailView tasks={tasks} users={users} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/workload" element={<EmployeesWorkloadView users={users} workloadData={workloadData} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/workload/:employeeId" element={<EmployeeWorkloadDetailView token={token} />} />
                                 <Route path="/standups" element={<DailyProgressView progressLogs={progressLogs} tasks={tasks} users={users} projects={projects} sprints={sprints} currentUser={currentUser} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/bugs" element={<BugTrackerView bugs={bugs} users={users} currentUser={currentUser} token={token} fetchAllData={fetchAllData} onReportBug={() => setShowBugModal(true)} />} />
                                 <Route path="/calendar" element={<CalendarTimelineView tasks={tasks} sprints={sprints} projects={projects} users={users} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/timeline" element={<SprintTimelineView tasks={tasks} sprints={sprints} projects={projects} token={token} fetchAllData={fetchAllData} />} />
-                                <Route path="/approvals" element={<ReviewApprovalView tasks={tasks} users={users} currentUser={currentUser} token={token} fetchAllData={fetchAllData} />} />
+                                <Route path="/approvals" element={<ReviewApprovalView tasks={tasks} users={users} sprints={sprints} currentUser={currentUser} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/reports" element={<ReportsAnalyticsView tasks={tasks} bugs={bugs} sprints={sprints} projects={projects} workloadData={workloadData} users={users} />} />
                                 <Route path="/notifications" element={<NotificationDropdown currentUser={currentUser} token={token} />} />
                                 <Route path="/settings" element={<AdministrationSettingsView currentUser={currentUser} token={token} users={users} />} />
@@ -493,7 +557,7 @@ export default function App() {
                       <Route path="/employee/dashboard" element={<EmployeeDashboardView currentUser={currentUser} tasks={tasks} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />
                       <Route path="/employee/projects" element={<EmployeeProjectsView currentUser={currentUser} token={token} />} />
                       <Route path="/employee/projects/:id" element={<EmployeeProjectDetailView token={token} currentUser={currentUser} />} />
-                      <Route path="/employee/tasks" element={<EmployeeTasksView currentUser={currentUser} tasks={tasks} projects={projects} token={token} fetchAllData={fetchAllData} />} />
+                      <Route path="/employee/tasks" element={<EmployeeTasksView currentUser={currentUser} tasks={tasks} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />
                       <Route path="/employee/tasks/:id" element={<EmployeeTaskAssignmentView token={token} />} />
                       <Route path="/employee/sprints/:id" element={<EmployeeSprintAssignmentView token={token} />} />
                       <Route path="/employee/board" element={<EmployeeBoardView currentUser={currentUser} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />
@@ -515,7 +579,7 @@ export default function App() {
                 {showCreateProjectModal && <CreateProjectModal users={users} token={token} onClose={() => setShowCreateProjectModal(false)} onCreated={fetchAllData} />}
                 {showUserModal && <CreateUserModal token={token} onClose={() => setShowUserModal(false)} onCreated={() => { fetchAllData(); setEmployeeDirectoryVersion(version => version + 1); }} />}
                 {showBugModal && <CreateBugModal projects={projects} tasks={tasks} users={users} token={token} onClose={() => setShowBugModal(false)} onCreated={fetchAllData} />}
-                {showSprintModal && <CreateSprintModal projects={projects} users={users} token={token} onClose={() => setShowSprintModal(false)} onCreated={fetchAllData} />}
+                {showSprintModal && <CreateSprintModal projects={projects} users={users} sprints={sprints} token={token} onClose={() => setShowSprintModal(false)} onCreated={fetchAllData} />}
               </Suspense>
             </div>
           }

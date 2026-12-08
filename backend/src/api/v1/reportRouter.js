@@ -92,15 +92,23 @@ router.get('/burnup', authenticateToken, async (req, res) => {
 // Dynamic Velocity Report from database sprints
 router.get('/velocity', authenticateToken, async (req, res) => {
   try {
-    const sprints = await Sprint.find();
+    const [sprints, tasks] = await Promise.all([Sprint.find().lean(), Task.find().select('sprintId storyPoints status').lean()]);
     const sprintNames = sprints.map(s => s.name);
-    const commitment = sprints.map(s => s.plannedStoryPoints || 34);
-    const completed = sprints.map(s => s.status === 'completed' ? (s.plannedStoryPoints || 34) : Math.round((s.plannedStoryPoints || 34) * 0.8));
+    const commitment = sprints.map(sprint => {
+      if (String(sprint.status || '').toLowerCase() === 'completed') return sprint.closureSnapshot ? Number(sprint.closureSnapshot.plannedStoryPoints) || 0 : null;
+      return tasks.filter(task => String(task.sprintId || '') === String(sprint._id)).reduce((sum, task) => sum + (Number(task.storyPoints) || 0), 0);
+    });
+    const completed = sprints.map(sprint => {
+      if (String(sprint.status || '').toLowerCase() === 'completed') return sprint.closureSnapshot ? Number(sprint.closureSnapshot.completedStoryPoints) || 0 : null;
+      return tasks.filter(task => String(task.sprintId || '') === String(sprint._id) && String(task.status || '').toLowerCase() === 'done')
+        .reduce((sum, task) => sum + (Number(task.storyPoints) || 0), 0);
+    });
 
     res.json({
-      sprints: sprintNames.length > 0 ? sprintNames : ['Sprint 1'],
-      commitment: commitment.length > 0 ? commitment : [34],
-      completed: completed.length > 0 ? completed : [28]
+      sprints: sprintNames,
+      commitment,
+      completed,
+      historicalSnapshotUnavailable: sprints.filter(sprint => String(sprint.status || '').toLowerCase() === 'completed' && !sprint.closureSnapshot).map(sprint => ({ _id: sprint._id, name: sprint.name }))
     });
   } catch (err) {
     res.status(500).json({ error: err.message });

@@ -1,48 +1,57 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bell, Briefcase, CheckCheck, CheckCircle2, AlertTriangle, MessageSquare, ShieldAlert, Sparkles, UserPlus, Zap } from 'lucide-react';
 import { io } from 'socket.io-client';
-
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+import { API_BASE, SOCKET_URL } from '../config/api';
 
 export default function NotificationDropdown({ currentUser, token }) {
   const [notifications, setNotifications] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
   const [state, setState] = useState('loading');
+  const notificationVersionRef = useRef(0);
 
   const fetchNotifications = async () => {
+    const requestVersion = ++notificationVersionRef.current;
     setState('loading');
     try {
       const response = await fetch(`${API_BASE}/notifications`, { headers: { Authorization: `Bearer ${token}` } });
       if (!response.ok) throw new Error('Notification request failed');
-      setNotifications(await response.json());
+      const data = await response.json();
+      if (requestVersion === notificationVersionRef.current) setNotifications(data);
       setState('ready');
     } catch {
-      setState('error');
+      if (requestVersion === notificationVersionRef.current) setState('error');
     }
   };
 
   useEffect(() => {
     if (!token || !currentUser) return undefined;
+    const recipientId = currentUser.id || currentUser._id;
     let active = true;
+    const requestVersion = ++notificationVersionRef.current;
     fetch(`${API_BASE}/notifications`, { headers: { Authorization: `Bearer ${token}` } })
       .then(response => {
         if (!response.ok) throw new Error('Notification request failed');
         return response.json();
       })
       .then(payload => {
-        if (active) {
+        if (active && requestVersion === notificationVersionRef.current) {
           setNotifications(payload);
           setState('ready');
         }
       })
       .catch(() => {
-        if (active) setState('error');
+        if (active && requestVersion === notificationVersionRef.current) setState('error');
       });
     const socket = io(SOCKET_URL, { auth: { token } });
-    socket.on(`notification_${currentUser.id}`, notification => setNotifications(previous => [notification, ...previous]));
+    socket.on(`notification_${recipientId}`, notification => {
+      notificationVersionRef.current += 1;
+      setState('ready');
+      setNotifications(previous => [notification, ...previous.filter(item => item._id !== notification._id)]);
+    });
     socket.on('notification_broadcast', notification => {
-      if (notification.userId === currentUser.id) {
+      if (String(notification.userId?._id || notification.userId) === String(recipientId)) {
+        notificationVersionRef.current += 1;
+        setState('ready');
         setNotifications(previous => [notification, ...previous.filter(item => item._id !== notification._id)]);
       }
     });
@@ -68,7 +77,8 @@ export default function NotificationDropdown({ currentUser, token }) {
     if (type === 'project_assigned') return <Briefcase className="w-4 h-4 text-indigo-600" />;
     if (type === 'sprint_started') return <Zap className="w-4 h-4 text-amber-600" />;
     if (type === 'task_approved') return <CheckCircle2 className="w-4 h-4 text-emerald-600" />;
-    if (type === 'changes_requested') return <AlertTriangle className="w-4 h-4 text-amber-600" />;
+    if (type === 'changes_requested' || type === 'task_changes_requested' || type === 'task_reopened') return <AlertTriangle className="w-4 h-4 text-amber-600" />;
+    if (type === 'task_reassigned') return <UserPlus className="w-4 h-4 text-indigo-600" />;
     if (type === 'bug_reported' || type === 'blocker_reported') return <ShieldAlert className="w-4 h-4 text-rose-600" />;
     if (type === 'mention') return <MessageSquare className="w-4 h-4 text-sky-600" />;
     return <Bell className="w-4 h-4 text-[#2563EB]" />;

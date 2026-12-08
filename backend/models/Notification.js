@@ -9,7 +9,8 @@ const notificationSchema = new mongoose.Schema({
     enum: [
       'account_created', 'project_assigned', 'task_assigned', 'sprint_started',
       'review_submitted', 'task_approved', 'changes_requested', 'task_overdue',
-      'bug_reported', 'blocker_reported', 'mention', 'sprint_completed'
+      'bug_reported', 'blocker_reported', 'mention', 'sprint_completed',
+      'task_reassigned', 'task_reopened', 'task_changes_requested'
     ],
     default: 'task_assigned'
   },

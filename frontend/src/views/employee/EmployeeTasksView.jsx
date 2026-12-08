@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { CheckSquare, Search } from 'lucide-react';
+import { CheckSquare, Lock, Search } from 'lucide-react';
 import toast from '../../utils/toast';
+import { API_BASE } from '../../config/api';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
 
 const priorityStyle = {
   low: 'bg-slate-100 text-slate-700 border-slate-200 font-medium',
@@ -20,7 +20,7 @@ const statusStyle = {
   done: 'bg-emerald-50 text-emerald-700 border-emerald-200 font-medium'
 };
 
-export default function EmployeeTasksView({ currentUser, tasks = [], projects = [], token, fetchAllData }) {
+export default function EmployeeTasksView({ currentUser, tasks = [], projects = [], sprints = [], token, fetchAllData }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [projectFilter, setProjectFilter] = useState('All');
   const [priorityFilter, setPriorityFilter] = useState('All');
@@ -30,6 +30,10 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
     const assigneeId = t.assigneeId?._id || t.assigneeId;
     return assigneeId && userId && String(assigneeId) === String(userId);
   });
+  const isTaskLocked = task => {
+    const taskSprint = sprints.find(sprint => String(sprint._id) === String(task?.sprintId?._id || task?.sprintId || '')) || task?.sprintId;
+    return String(taskSprint?.status || '').toLowerCase() === 'completed';
+  };
 
   const filteredTasks = myTasks.filter(t => {
     const matchesSearch = !searchTerm.trim() ||
@@ -46,6 +50,8 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
   });
 
   const handleComplete = async (taskId) => {
+    const task = myTasks.find(item => String(item._id) === String(taskId));
+    if (isTaskLocked(task)) return;
     try {
       const res = await fetch(`${API_BASE}/tasks/${taskId}/complete`, {
         method: 'PATCH',
@@ -183,10 +189,12 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end space-x-2">
-                          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
-                            <input type="checkbox" checked={stat === 'done'} disabled={stat === 'done'} onChange={() => handleComplete(t._id)} className="h-4 w-4 accent-[#2563EB]" />
-                            {stat === 'done' ? 'Completed' : 'Mark complete'}
-                          </label>
+                          {isTaskLocked(t)
+                            ? <span title="Task locked because the sprint is completed." aria-label="Task locked because the sprint is completed." className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-500"><Lock className="h-4 w-4" /></span>
+                            : <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
+                              <input type="checkbox" checked={stat === 'done'} disabled={stat === 'done'} onChange={() => handleComplete(t._id)} className="h-4 w-4 accent-[#2563EB]" />
+                              {stat === 'done' ? 'Completed' : 'Mark complete'}
+                            </label>}
                         </div>
                       </td>
                     </tr>

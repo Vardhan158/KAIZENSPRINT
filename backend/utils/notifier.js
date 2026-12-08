@@ -1,6 +1,6 @@
 const Notification = require('../models/Notification');
 const AuditLog = require('../models/AuditLog');
-const SocketService = require('../src/sockets/socketService');
+const SocketService = require('../infrastructure/sockets/SocketService');
 
 async function sendNotification(userId, title, message, type, io, extraData = {}) {
   try {
@@ -16,12 +16,7 @@ async function sendNotification(userId, title, message, type, io, extraData = {}
     });
 
     // Real-Time Socket.IO event emission post-DB persistence
-    SocketService.emitNotificationNew(userId, notif);
-
-    if (io) {
-      io.emit(`notification_${userId}`, notif);
-      io.emit(`notification_broadcast`, notif);
-    }
+    SocketService.emitToUser(userId, 'notification:new', notif);
 
     // Assignment emails are queued by their persistence flow after the business record is saved.
     return notif;

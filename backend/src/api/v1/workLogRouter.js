@@ -3,6 +3,7 @@ const router = express.Router();
 
 const Task = require('../../../models/Task');
 const { authenticateToken } = require('../../../middleware/auth');
+const { requireMutableTaskFromBody } = require('../../../middleware/taskSprintProtection');
 
 const requireEmployee = (req, res, next) => {
   if (String(req.user?.role).toLowerCase() !== 'employee') return res.status(403).json({ error: 'Employee access required' });
@@ -23,7 +24,7 @@ router.get('/my', authenticateToken, requireEmployee, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.post('/my', authenticateToken, requireEmployee, async (req, res) => {
+router.post('/my', authenticateToken, requireEmployee, requireMutableTaskFromBody('taskId'), async (req, res) => {
   try {
     const { taskId, hours, note } = req.body;
     const parsedHours = Number(hours);
@@ -57,7 +58,7 @@ router.get('/', authenticateToken, async (req, res) => {
 });
 
 // POST /work-logs
-router.post('/', authenticateToken, async (req, res) => {
+router.post('/', authenticateToken, requireMutableTaskFromBody('issueId'), async (req, res) => {
   try {
     const { issueId, hours, description } = req.body;
     const task = await Task.findById(issueId);

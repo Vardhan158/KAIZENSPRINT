@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Play, CheckCircle2 } from 'lucide-react';
+import { Lock, Play, CheckCircle2 } from 'lucide-react';
 import TaskDetailModal from '../modals/TaskDetailModal';
+import CompleteSprintModal from '../modals/CompleteSprintModal';
 import toast from '../utils/toast';
-
-const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
+import { API_BASE } from '../config/api';
 
 export default function KanbanBoardView({ tasks = [], sprints = [], currentUser, token, fetchAllData }) {
   const safeSprints = Array.isArray(sprints) ? sprints : [];
@@ -12,8 +12,15 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
   const activeSprintDefault = safeSprints.find(s => String(s.status || '').toLowerCase() === 'active') || safeSprints[0];
   const [selectedSprintId, setSelectedSprintId] = useState(activeSprintDefault?._id || 'all');
   const [selectedTask, setSelectedTask] = useState(null);
+  const [showCompleteModal, setShowCompleteModal] = useState(false);
+  const [sprintActionLoading, setSprintActionLoading] = useState(false);
 
   const currentSprint = selectedSprintId === 'all' ? null : (safeSprints.find(s => String(s._id) === String(selectedSprintId)) || safeSprints[0]);
+  const isTaskLocked = task => {
+    const taskSprint = safeSprints.find(sprint => String(sprint._id) === String(task?.sprintId?._id || task?.sprintId || ''))
+      || (task?.sprintId && typeof task.sprintId === 'object' ? task.sprintId : null);
+    return String(taskSprint?.status || '').toLowerCase() === 'completed';
+  };
 
   const sprintTasks = safeTasks.filter(t => {
     if (selectedSprintId === 'all') return true;
@@ -32,8 +39,9 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
 
   const updateTaskStatus = async (taskId, newStatus, e) => {
     e.stopPropagation();
-    if (currentSprint?.status === 'completed') {
-      toast.warning('Completed sprints are immutable. Task status cannot be changed.');
+    const task = safeTasks.find(item => String(item._id) === String(taskId));
+    if (isTaskLocked(task) || String(currentSprint?.status || '').toLowerCase() === 'completed') {
+      toast.warning('Task locked because the sprint is completed.');
       return;
     }
     if (newStatus === 'done' && currentUser?.role !== 'admin') {
@@ -62,11 +70,12 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
     }
   };
 
-  const updateSprintStatus = async (sprintId, newStatus) => {
+  const updateSprintStatus = async (sprintId, newStatus, carryoverSprintId) => {
     if (currentUser?.role !== 'admin') {
       toast.warning('Only Admin can start or complete a sprint.');
       return;
     }
+    setSprintActionLoading(true);
     try {
       const res = await fetch(`${API_BASE}/sprints/${sprintId}/status`, {
         method: 'PATCH',
@@ -74,19 +83,32 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ status: newStatus })
+        body: JSON.stringify({ status: newStatus, ...(newStatus === 'completed' && carryoverSprintId !== undefined ? { carryoverSprintId } : {}) })
       });
       if (res.ok) {
         if (fetchAllData) fetchAllData();
         toast.success(`Sprint status updated to ${newStatus}!`);
+        if (newStatus === 'completed') setShowCompleteModal(false);
+        return true;
       } else {
         const data = await res.json();
         toast.error(data.error || 'Failed to update sprint status');
+        return false;
       }
     } catch {
       toast.error('Failed to update sprint status');
+      return false;
+    } finally {
+      setSprintActionLoading(false);
     }
   };
+
+  const currentProjectId = String(currentSprint?.projectId?._id || currentSprint?.projectId || '');
+  const plannedDestinationSprints = safeSprints.filter(sprint =>
+    String(sprint._id) !== String(currentSprint?._id)
+    && String(sprint.projectId?._id || sprint.projectId || '') === currentProjectId
+    && ['planned', 'planning'].includes(String(sprint.status || '').toLowerCase())
+  );
 
   return (
     <div className="space-y-6 font-sans">
@@ -147,7 +169,7 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
                 {currentSprint.status === 'active' && (
                   <button
                     type="button"
-                    onClick={() => updateSprintStatus(currentSprint._id, 'completed')}
+                    onClick={() => setShowCompleteModal(true)}
                     className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-sm flex items-center space-x-1.5 transition cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
@@ -198,9 +220,11 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
                         </div>
                       ) : <span className="text-[10px] text-[#475569]">Unassigned</span>}
 
-                      <select
+                      {isTaskLocked(task) ? (
+                        <span title="Task locked because the sprint is completed." aria-label="Task locked because the sprint is completed." className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-500"><Lock className="h-3.5 w-3.5" /></span>
+                      ) : <select
                         value={task.status}
-                        disabled={currentSprint?.status === 'completed'}
+                        disabled={String(currentSprint?.status || '').toLowerCase() === 'completed'}
                         onClick={e => e.stopPropagation()}
                         onChange={e => updateTaskStatus(task._id, e.target.value, e)}
                         className="bg-white text-[11px] text-[#0F172A] rounded-lg px-2 py-1 border border-slate-300 focus:outline-none focus:border-[#2563EB] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
@@ -210,7 +234,7 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
                         <option value="review">Review</option>
                         <option value="testing">Testing</option>
                         <option value="done">Done</option>
-                      </select>
+                      </select>}
                     </div>
                   </div>
                 ))}
@@ -221,8 +245,16 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
       </div>
 
       {selectedTask && (
-        <TaskDetailModal task={selectedTask} token={token} onClose={() => setSelectedTask(null)} fetchAllData={fetchAllData} />
+        <TaskDetailModal task={selectedTask} token={token} readOnly={isTaskLocked(selectedTask) || String(currentSprint?.status || '').toLowerCase() === 'completed'} onClose={() => setSelectedTask(null)} fetchAllData={fetchAllData} />
       )}
+      {showCompleteModal && currentSprint && <CompleteSprintModal
+        sprint={currentSprint}
+        tasks={sprintTasks}
+        destinationSprints={plannedDestinationSprints}
+        loading={sprintActionLoading}
+        onConfirm={carryoverSprintId => updateSprintStatus(currentSprint._id, 'completed', carryoverSprintId)}
+        onClose={() => setShowCompleteModal(false)}
+      />}
     </div>
   );
 }

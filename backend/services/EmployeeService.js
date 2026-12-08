@@ -5,7 +5,7 @@ const Bug = require('../models/Bug');
 const Setting = require('../models/Setting');
 const bcrypt = require('bcryptjs');
 const { logAudit } = require('../utils/notifier');
-const SocketService = require('../src/sockets/socketService');
+const SocketService = require('../infrastructure/sockets/SocketService');
 const { uploadToCloudinary } = require('../infrastructure/storage/cloudinaryService');
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

@@ -1,5 +1,5 @@
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Lock } from 'lucide-react';
 
 const priorityColors = {
   low: 'bg-slate-100 text-slate-700 border-slate-200',
@@ -17,9 +17,10 @@ const statusColors = {
   done: 'bg-emerald-50 text-emerald-700 border-emerald-200'
 };
 
-export default function TaskDetailView({ tasks = [], users = [], token, fetchAllData }) {
+export default function TaskDetailView({ tasks = [], users = [], sprints = [], token, fetchAllData }) {
   const { id } = useParams();
   const task = tasks.find(t => t._id === id || t.taskId === id) || tasks[0];
+  const taskSprint = task && (sprints.find(sprint => String(sprint._id) === String(task.sprintId?._id || task.sprintId || '')) || task.sprintId);
 
   if (!task) {
     return (
@@ -46,6 +47,7 @@ export default function TaskDetailView({ tasks = [], users = [], token, fetchAll
               <span className={`text-xs px-2.5 py-1 rounded-full font-semibold uppercase border ${statusColors[task.status] || statusColors.todo}`}>
                 {String(task.status || 'todo').replace('_', ' ')}
               </span>
+              {String(taskSprint?.status || '').toLowerCase() === 'completed' && <span title="Task locked because the sprint is completed." aria-label="Task locked because the sprint is completed." className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-500"><Lock className="h-3.5 w-3.5" /></span>}
             </div>
             <h2 className="text-2xl font-extrabold text-[#0F172A] mt-1">{task.title}</h2>
           </div>

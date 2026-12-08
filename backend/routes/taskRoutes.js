@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { getTasks, getTaskById, createTask, updateTask, markTaskCompleted, deleteTask, handleApprovalAction, addComment, addWorkLog, addAttachment, deleteAttachment } = require('../controllers/taskController');
 const { authenticateToken } = require('../middleware/auth');
+const { requireMutableTask, requireOpenSprintForTask } = require('../middleware/taskSprintProtection');
+const { validateTaskAssignment } = require('../middleware/taskAssignmentValidation');
 const upload = require('../middleware/upload');
 
 const requireAdmin = (req, res, next) => {
@@ -13,15 +15,15 @@ const requireAdmin = (req, res, next) => {
 
 router.get('/', authenticateToken, getTasks);
 router.get('/:id', authenticateToken, getTaskById);
-router.post('/', authenticateToken, requireAdmin, createTask);
-router.patch('/:id/complete', authenticateToken, markTaskCompleted);
-router.patch('/:id', authenticateToken, updateTask);
-router.delete('/:id/attachments/:attachmentId', authenticateToken, deleteAttachment);
-router.delete('/:id', authenticateToken, requireAdmin, deleteTask);
-router.post('/:id/approval', authenticateToken, requireAdmin, handleApprovalAction);
-router.post('/:id/comments', authenticateToken, addComment);
-router.post('/:id/worklogs', authenticateToken, addWorkLog);
-router.post('/:id/worklog', authenticateToken, addWorkLog);
-router.post('/:id/attachments', authenticateToken, upload.single('file'), addAttachment);
+router.post('/', authenticateToken, requireAdmin, validateTaskAssignment, requireOpenSprintForTask, createTask);
+router.patch('/:id/complete', authenticateToken, requireMutableTask, markTaskCompleted);
+router.patch('/:id', authenticateToken, requireMutableTask, validateTaskAssignment, requireOpenSprintForTask, updateTask);
+router.delete('/:id/attachments/:attachmentId', authenticateToken, requireMutableTask, deleteAttachment);
+router.delete('/:id', authenticateToken, requireAdmin, requireMutableTask, deleteTask);
+router.post('/:id/approval', authenticateToken, requireAdmin, requireMutableTask, handleApprovalAction);
+router.post('/:id/comments', authenticateToken, requireMutableTask, addComment);
+router.post('/:id/worklogs', authenticateToken, requireMutableTask, addWorkLog);
+router.post('/:id/worklog', authenticateToken, requireMutableTask, addWorkLog);
+router.post('/:id/attachments', authenticateToken, requireMutableTask, upload.single('file'), addAttachment);
 
 module.exports = router;

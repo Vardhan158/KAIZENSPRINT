@@ -1,8 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
-import { CheckSquare, X, MessageSquare, Clock, Paperclip, Calendar, Eye, Trash2 } from 'lucide-react';
+import { CheckSquare, Lock, X, MessageSquare, Clock, Paperclip, Calendar, Eye, Trash2 } from 'lucide-react';
 import toast from '../utils/toast';
-
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+import { API_BASE } from '../config/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 
@@ -34,6 +33,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const taskIsLocked = String(task?.sprintId?.status || '').toLowerCase() === 'completed';
 
   const activeToken = token || localStorage.getItem('jira_token');
 
@@ -72,7 +72,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
 
   const handleAddComment = async (e) => {
     e.preventDefault();
-    if (!commentText.trim() || !task) return;
+    if (taskIsLocked || !commentText.trim() || !task) return;
     try {
       setSubmitting(true);
       const authHeader = activeToken ? `Bearer ${activeToken}` : '';
@@ -98,7 +98,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
 
   const handleAddWorkLog = async (e) => {
     e.preventDefault();
-    if (!workHours || !task) return;
+    if (taskIsLocked || !workHours || !task) return;
     try {
       setSubmitting(true);
       const authHeader = activeToken ? `Bearer ${activeToken}` : '';
@@ -124,7 +124,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
 
   const handleAddAttachment = async (e) => {
     e.preventDefault();
-    if (!task) return;
+    if (taskIsLocked || !task) return;
     if (!selectedFile) {
       toast.warning('Please select an image file to upload.');
       return;
@@ -169,7 +169,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
   };
 
   const handleDeleteAttachment = async (attachmentId) => {
-    if (!task) return;
+    if (taskIsLocked || !task) return;
     try {
       setSubmitting(true);
       const authHeader = activeToken ? `Bearer ${activeToken}` : '';
@@ -251,6 +251,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
 
         {/* Drawer Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {!loading && task && taskIsLocked && <div role="status" className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-xs font-medium text-slate-700"><Lock className="h-4 w-4 shrink-0" />Task locked because the sprint is completed.</div>}
           {loading ? (
             <div className="py-20 text-center text-xs text-[#475569]">Loading task details...</div>
           ) : !task ? (
@@ -299,7 +300,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
 
               {activeTab === 'comments' && (
                 <div className="space-y-6 text-xs">
-                  <form onSubmit={handleAddComment} className="space-y-3">
+                  {!taskIsLocked && <form onSubmit={handleAddComment} className="space-y-3">
                     <label className={labelClass}>Add Comment</label>
                     <textarea
                       rows={3}
@@ -312,7 +313,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
                     <button type="submit" disabled={submitting} className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-5 py-2 font-semibold shadow-sm cursor-pointer">
                       Post Comment
                     </button>
-                  </form>
+                  </form>}
 
                   <div className="space-y-3 pt-4 border-t border-slate-200">
                     {(task.comments || []).map((c, i) => (
@@ -330,7 +331,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
 
               {activeTab === 'worklog' && (
                 <div className="space-y-6 text-xs">
-                  <form onSubmit={handleAddWorkLog} className="space-y-3">
+                  {!taskIsLocked && <form onSubmit={handleAddWorkLog} className="space-y-3">
                     <label className={labelClass}>Log Hours</label>
                     <div className="flex space-x-3">
                       <input
@@ -355,7 +356,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
                     <button type="submit" disabled={submitting} className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-5 py-2 font-semibold shadow-sm cursor-pointer">
                       Log Time
                     </button>
-                  </form>
+                  </form>}
 
                   <div className="space-y-3 pt-4 border-t border-slate-200">
                     {(task.workLogs || []).map((w, i) => (
@@ -373,7 +374,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
 
               {activeTab === 'attachments' && (
                 <div className="space-y-6 text-xs">
-                  <form onSubmit={handleAddAttachment} className="space-y-4">
+                  {!taskIsLocked && <form onSubmit={handleAddAttachment} className="space-y-4">
                     <div>
                       <label className={labelClass}>Upload Image (PNG, JPG, JPEG, WEBP - Max 10MB)</label>
                       <div className="flex space-x-3">
@@ -388,7 +389,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
                         </button>
                       </div>
                     </div>
-                  </form>
+                  </form>}
 
                   <div className="space-y-3 pt-4 border-t border-slate-200">
                     <h4 className="font-bold text-[#0F172A] text-xs">Attached Images ({task?.attachments?.length || 0})</h4>
@@ -409,14 +410,14 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
                               <Eye className="w-3.5 h-3.5" />
                               <span>View</span>
                             </button>
-                            <button
+                            {!taskIsLocked && <button
                               type="button"
                               onClick={() => handleDeleteAttachment(att._id || att.url)}
                               className="p-1.5 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 transition cursor-pointer"
                               title="Delete Attachment"
                             >
                               <Trash2 className="w-4 h-4" />
-                            </button>
+                            </button>}
                           </div>
                         </div>
                       );

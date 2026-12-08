@@ -22,10 +22,16 @@ const createSprint = async (req, res) => {
 const updateSprintStatus = async (req, res) => {
   try {
     if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
-    const sprint = await SprintService.updateSprintStatus(req.params.id, req.body.status, req.user, req.io);
+    const sprint = await SprintService.updateSprintStatus(
+      req.params.id,
+      req.body.status,
+      req.user,
+      req.io,
+      Object.hasOwn(req.body || {}, 'carryoverSprintId') ? req.body.carryoverSprintId : undefined
+    );
     res.json(sprint);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message, ...(err.pendingTaskCount !== undefined ? { pendingTaskCount: err.pendingTaskCount } : {}) });
   }
 };
 
