@@ -104,6 +104,9 @@ export default function EmployeeProjectsView({ currentUser, token }) {
         const taskCount = Number(project.totalTasks) || 0;
         const completedCount = Number(project.completedTasks) || 0;
         const progress = Number(project.progressPercent) || 0;
+        const memberLabel = teamMembers.length === 1 ? 'member' : 'members';
+        const activeSprintCount = Number(project.activeSprints) || 0;
+        const sprintLabel = activeSprintCount === 1 ? 'active sprint' : 'active sprints';
         const isLead = idOf(project.lead) === userId;
         const status = String(project.status || 'Active');
         const priority = String(project.priority || '');
@@ -137,14 +140,14 @@ export default function EmployeeProjectsView({ currentUser, token }) {
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
             <div className="flex items-center gap-3">
-              <div className="flex items-center" aria-label={`${teamMembers.length} team members`}>
+              <div className="flex items-center" aria-label={`${teamMembers.length} ${memberLabel}`}>
                 {teamMembers.slice(0, 4).map((member, index) => <span key={idOf(member)} className="relative -ml-2 first:ml-0" style={{ zIndex: 5 - index }} title={member.name}>
                   {member.avatar ? <img src={member.avatar} alt={member.name || ''} className="h-7 w-7 rounded-full border-2 border-white object-cover" /> : <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-slate-200 text-[9px] font-bold text-slate-600">{initials(member.name)}</span>}
                 </span>)}
                 {teamMembers.length > 4 && <span className="relative -ml-2 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-indigo-100 text-[9px] font-bold text-indigo-700" title={`${teamMembers.length - 4} more team members`}>+{teamMembers.length - 4}</span>}
               </div>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600"><UsersRound className="h-3.5 w-3.5 text-slate-400" />{teamMembers.length} members</span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600"><Layers3 className="h-3.5 w-3.5 text-violet-500" />{Number(project.activeSprints) || 0} active sprints</span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600"><UsersRound className="h-3.5 w-3.5 text-slate-400" />{teamMembers.length} {memberLabel}</span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600"><Layers3 className="h-3.5 w-3.5 text-violet-500" />{activeSprintCount} {sprintLabel}</span>
             </div>
             <div className="flex w-full items-center justify-between gap-3 text-[10px] font-medium text-slate-500 sm:w-auto sm:justify-end">
               <span className="inline-flex items-center gap-1 whitespace-nowrap"><CalendarDays className="h-3 w-3 text-blue-500" />{formatDate(project.startDate)}</span>
