@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Lock, Play, CheckCircle2 } from 'lucide-react';
 import TaskDetailModal from '../modals/TaskDetailModal';
+import CompleteSprintModal from '../modals/CompleteSprintModal';
 import toast from '../utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
@@ -12,6 +13,8 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
   const activeSprintDefault = safeSprints.find(s => String(s.status || '').toLowerCase() === 'active') || safeSprints[0];
   const [selectedSprintId, setSelectedSprintId] = useState(activeSprintDefault?._id || 'all');
   const [selectedTask, setSelectedTask] = useState(null);
+  const [showCompleteModal, setShowCompleteModal] = useState(false);
+  const [sprintActionLoading, setSprintActionLoading] = useState(false);
 
   const currentSprint = selectedSprintId === 'all' ? null : (safeSprints.find(s => String(s._id) === String(selectedSprintId)) || safeSprints[0]);
   const isTaskLocked = task => {
@@ -68,11 +71,12 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
     }
   };
 
-  const updateSprintStatus = async (sprintId, newStatus) => {
+  const updateSprintStatus = async (sprintId, newStatus, carryoverSprintId) => {
     if (currentUser?.role !== 'admin') {
       toast.warning('Only Admin can start or complete a sprint.');
       return;
     }
+    setSprintActionLoading(true);
     try {
       const res = await fetch(`${API_BASE}/sprints/${sprintId}/status`, {
         method: 'PATCH',
@@ -80,19 +84,32 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ status: newStatus })
+        body: JSON.stringify({ status: newStatus, ...(newStatus === 'completed' && carryoverSprintId !== undefined ? { carryoverSprintId } : {}) })
       });
       if (res.ok) {
         if (fetchAllData) fetchAllData();
         toast.success(`Sprint status updated to ${newStatus}!`);
+        if (newStatus === 'completed') setShowCompleteModal(false);
+        return true;
       } else {
         const data = await res.json();
         toast.error(data.error || 'Failed to update sprint status');
+        return false;
       }
     } catch {
       toast.error('Failed to update sprint status');
+      return false;
+    } finally {
+      setSprintActionLoading(false);
     }
   };
+
+  const currentProjectId = String(currentSprint?.projectId?._id || currentSprint?.projectId || '');
+  const plannedDestinationSprints = safeSprints.filter(sprint =>
+    String(sprint._id) !== String(currentSprint?._id)
+    && String(sprint.projectId?._id || sprint.projectId || '') === currentProjectId
+    && ['planned', 'planning'].includes(String(sprint.status || '').toLowerCase())
+  );
 
   return (
     <div className="space-y-6 font-sans">
@@ -153,7 +170,7 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
                 {currentSprint.status === 'active' && (
                   <button
                     type="button"
-                    onClick={() => updateSprintStatus(currentSprint._id, 'completed')}
+                    onClick={() => setShowCompleteModal(true)}
                     className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-sm flex items-center space-x-1.5 transition cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
@@ -231,6 +248,14 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
       {selectedTask && (
         <TaskDetailModal task={selectedTask} token={token} readOnly={isTaskLocked(selectedTask) || String(currentSprint?.status || '').toLowerCase() === 'completed'} onClose={() => setSelectedTask(null)} fetchAllData={fetchAllData} />
       )}
+      {showCompleteModal && currentSprint && <CompleteSprintModal
+        sprint={currentSprint}
+        tasks={sprintTasks}
+        destinationSprints={plannedDestinationSprints}
+        loading={sprintActionLoading}
+        onConfirm={carryoverSprintId => updateSprintStatus(currentSprint._id, 'completed', carryoverSprintId)}
+        onClose={() => setShowCompleteModal(false)}
+      />}
     </div>
   );
 }
