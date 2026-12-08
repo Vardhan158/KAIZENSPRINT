@@ -4,6 +4,7 @@ const sprintSchema = new mongoose.Schema({
   sprintId: { type: String, default: () => `SPRINT-2025-${Math.floor(100 + Math.random() * 900)}` },
   sprintCode: { type: String, default: () => `SPRINT-2025-${Math.floor(100 + Math.random() * 900)}` },
   name: { type: String, required: true },
+  sprintNameKey: { type: String, select: false },
   projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', required: true },
   goal: { type: String, default: '' },
   startDate: { type: String, default: '' },
@@ -18,6 +19,9 @@ const sprintSchema = new mongoose.Schema({
 });
 
 sprintSchema.pre('save', function (next) {
+  if (this.isModified('name') || this.isNew) {
+    this.sprintNameKey = String(this.name || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+  }
   if (this.sprintId && !this.sprintCode) {
     this.sprintCode = this.sprintId;
   }
@@ -27,5 +31,12 @@ sprintSchema.pre('save', function (next) {
   next();
 });
 
+sprintSchema.index({ projectId: 1, sprintNameKey: 1 }, {
+  unique: true,
+  name: 'uniq_sprint_project_name_key',
+  partialFilterExpression: { sprintNameKey: { $type: 'string' } }
+});
+
 module.exports = mongoose.models.Sprint || mongoose.model('Sprint', sprintSchema, 'sprints');
+
 
