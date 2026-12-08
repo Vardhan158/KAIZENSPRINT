@@ -67,6 +67,7 @@ router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
     const updated = await Sprint.findByIdAndUpdate(req.params.id, updates, { new: true });
     if (addedMembers.length) await queueAssignmentEmail({ eventType: 'sprint_assigned', sourceType: 'sprint', sourceId: updated._id, recipientIds: addedMembers, actorId: req.user.id, eventVersion: updated.emailNotificationVersion });
     if (endDateChanged || startDateChanged) await queueAssignmentEmail({ eventType: 'sprint_deadline_changed', sourceType: 'sprint', sourceId: updated._id, recipientIds: updated.members, actorId: req.user.id, details: { startDate: updated.startDate, endDate: updated.endDate }, eventVersion: updated.emailNotificationVersion });
+    if (req.io) req.io.emit('sprint_updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });

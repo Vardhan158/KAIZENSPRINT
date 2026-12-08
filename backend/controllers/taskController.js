@@ -179,6 +179,7 @@ const deleteTask = async (req, res) => {
     const { id } = req.params;
     const deleted = await Task.findByIdAndDelete(id);
     if (!deleted) return res.status(404).json({ error: 'Task not found' });
+    if (req.io) req.io.emit('task_deleted', { _id: String(deleted._id), projectId: String(deleted.projectId) });
     res.json({ message: 'Task deleted successfully' });
   } catch (err) {
     res.status(500).json({ error: err.message });

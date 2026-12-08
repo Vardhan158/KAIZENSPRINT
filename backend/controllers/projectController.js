@@ -2,16 +2,21 @@ const Project = require('../models/Project');
 const Task = require('../models/Task');
 const Sprint = require('../models/Sprint');
 const Bug = require('../models/Bug');
+const { getProjectMetrics } = require('../services/projectMetrics');
 const { sendNotification, logAudit } = require('../utils/notifier');
 const { queueAssignmentEmail } = require('../services/EmailNotificationService');
 
 const getProjects = async (req, res) => {
   try {
-    const projects = await Project.find()
+    const filter = String(req.user?.role || '').toLowerCase() === 'admin'
+      ? {}
+      : { $or: [{ lead: req.user.id }, { members: req.user.id }] };
+    const projects = await Project.find(filter)
       .populate('lead', 'name email avatar designation employeeId role')
       .populate('members', 'name email avatar designation employeeId role')
       .lean();
-    res.json(projects);
+    const metrics = await getProjectMetrics(projects.map(project => project._id));
+    res.json(projects.map(project => ({ ...project, ...(metrics.get(String(project._id)) || {}) })));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
