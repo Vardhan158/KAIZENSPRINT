@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Play, CheckCircle2 } from 'lucide-react';
+import { Lock, Play, CheckCircle2 } from 'lucide-react';
 import TaskDetailModal from '../modals/TaskDetailModal';
 import toast from '../utils/toast';
 
@@ -14,6 +14,11 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
   const [selectedTask, setSelectedTask] = useState(null);
 
   const currentSprint = selectedSprintId === 'all' ? null : (safeSprints.find(s => String(s._id) === String(selectedSprintId)) || safeSprints[0]);
+  const isTaskLocked = task => {
+    const taskSprint = safeSprints.find(sprint => String(sprint._id) === String(task?.sprintId?._id || task?.sprintId || ''))
+      || (task?.sprintId && typeof task.sprintId === 'object' ? task.sprintId : null);
+    return String(taskSprint?.status || '').toLowerCase() === 'completed';
+  };
 
   const sprintTasks = safeTasks.filter(t => {
     if (selectedSprintId === 'all') return true;
@@ -32,8 +37,9 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
 
   const updateTaskStatus = async (taskId, newStatus, e) => {
     e.stopPropagation();
-    if (currentSprint?.status === 'completed') {
-      toast.warning('Completed sprints are immutable. Task status cannot be changed.');
+    const task = safeTasks.find(item => String(item._id) === String(taskId));
+    if (isTaskLocked(task) || String(currentSprint?.status || '').toLowerCase() === 'completed') {
+      toast.warning('Task locked because the sprint is completed.');
       return;
     }
     if (newStatus === 'done' && currentUser?.role !== 'admin') {
@@ -198,9 +204,11 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
                         </div>
                       ) : <span className="text-[10px] text-[#475569]">Unassigned</span>}
 
-                      <select
+                      {isTaskLocked(task) ? (
+                        <span title="Task locked because the sprint is completed." aria-label="Task locked because the sprint is completed." className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-500"><Lock className="h-3.5 w-3.5" /></span>
+                      ) : <select
                         value={task.status}
-                        disabled={currentSprint?.status === 'completed'}
+                        disabled={String(currentSprint?.status || '').toLowerCase() === 'completed'}
                         onClick={e => e.stopPropagation()}
                         onChange={e => updateTaskStatus(task._id, e.target.value, e)}
                         className="bg-white text-[11px] text-[#0F172A] rounded-lg px-2 py-1 border border-slate-300 focus:outline-none focus:border-[#2563EB] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
@@ -210,7 +218,7 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
                         <option value="review">Review</option>
                         <option value="testing">Testing</option>
                         <option value="done">Done</option>
-                      </select>
+                      </select>}
                     </div>
                   </div>
                 ))}
@@ -221,8 +229,9 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
       </div>
 
       {selectedTask && (
-        <TaskDetailModal task={selectedTask} token={token} onClose={() => setSelectedTask(null)} fetchAllData={fetchAllData} />
+        <TaskDetailModal task={selectedTask} token={token} readOnly={isTaskLocked(selectedTask) || String(currentSprint?.status || '').toLowerCase() === 'completed'} onClose={() => setSelectedTask(null)} fetchAllData={fetchAllData} />
       )}
     </div>
   );
 }
+
