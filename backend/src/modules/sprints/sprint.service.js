@@ -4,6 +4,7 @@ const Project = require('../../../models/Project');
 const User = require('../../../models/User');
 const Task = require('../../../models/Task');
 const mongoose = require('mongoose');
+const { getSprintMetrics } = require('../../../services/sprintMetricsService');
 const { sendNotification, logAudit } = require('../../../utils/notifier');
 const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
 
@@ -130,12 +131,8 @@ class SprintService {
         }
       }
       if (activeSprints.length) {
-        await SprintRepository.markActiveSprintsCompleted(targetSprint.projectId);
-        if (io) {
-          for (const activeSprint of activeSprints) {
-            const completedSprint = await SprintRepository.findById(activeSprint._id);
-            if (completedSprint) io.emit('sprint_updated', completedSprint);
-          }
+        for (const activeSprint of activeSprints) {
+          await this.updateSprintStatus(activeSprint._id, 'completed', user, io, null);
         }
       }
     }
@@ -158,7 +155,12 @@ class SprintService {
             return;
           }
 
-          const unfinishedTasks = await Task.find({ sprintId: id, status: { $ne: 'done' } }).select('_id').session(session).lean();
+          const committedTasks = await Task.find({ sprintId: id })
+            .populate('assigneeId', 'name')
+            .session(session)
+            .lean();
+          const unfinishedTasks = committedTasks.filter(task => String(task.status || '').toLowerCase() !== 'done');
+          const completedTasks = committedTasks.filter(task => String(task.status || '').toLowerCase() === 'done');
           pendingCount = unfinishedTasks.length;
           movedTaskIds = unfinishedTasks.map(task => task._id);
           if (pendingCount && carryoverSprintId === undefined) {
@@ -169,6 +171,7 @@ class SprintService {
           }
 
           let destinationId = null;
+          let carryoverDestination = { type: 'none', sprintId: null, sprintName: '' };
           if (pendingCount && carryoverSprintId) {
             const destination = await Sprint.findById(carryoverSprintId).select('_id projectId status').session(session).lean();
             if (!destination || String(destination.projectId) !== String(sprint.projectId)) {
@@ -182,11 +185,47 @@ class SprintService {
               throw error;
             }
             destinationId = destination._id;
+            carryoverDestination = { type: 'sprint', sprintId: destination._id, sprintName: destination.name || '' };
           } else if (pendingCount && carryoverSprintId !== null) {
             const error = new Error('Choose a planned sprint in the same project, or move tasks to the project backlog.');
             error.status = 400;
             throw error;
           }
+          if (pendingCount && destinationId === null) carryoverDestination = { type: 'backlog', sprintId: null, sprintName: '' };
+
+          const closureMetrics = await getSprintMetrics(id, { session, sprint, tasks: committedTasks });
+          const toClosureTask = task => ({
+            taskMongoId: task._id,
+            taskId: task.taskId || '',
+            title: task.title || '',
+            description: task.description || '',
+            status: task.status || '',
+            priority: task.priority || '',
+            storyPoints: Number(task.storyPoints) || 0,
+            estimatedHours: Number(task.estimatedHours) || 0,
+            assigneeId: task.assigneeId?._id || task.assigneeId || null,
+            assigneeName: task.assigneeId?.name || '',
+            dueDate: task.dueDate || ''
+          });
+          const completionPercentage = committedTasks.length
+            ? Math.round((completedTasks.length / committedTasks.length) * 100)
+            : 0;
+          const closureSnapshot = {
+            committedTaskCount: committedTasks.length,
+            completedTaskCount: completedTasks.length,
+            carriedOverTaskCount: unfinishedTasks.length,
+            committedTasks: committedTasks.map(toClosureTask),
+            completedTasks: completedTasks.map(toClosureTask),
+            carriedOverTasks: unfinishedTasks.map(toClosureTask),
+            plannedStoryPoints: Number(closureMetrics?.plannedStoryPoints) || 0,
+            completedStoryPoints: Number(closureMetrics?.completedPoints) || 0,
+            originalAllocatedHours: committedTasks.reduce((sum, task) => sum + (Number(task.estimatedHours) || 0), 0),
+            sprintCapacityHours: closureMetrics?.capacityHours ?? null,
+            capacityConfigurationWarning: closureMetrics?.capacityConfigurationWarning || '',
+            completionPercentage,
+            closedAt: new Date(),
+            carryoverDestination
+          };
 
           if (pendingCount) {
             const moveResult = await Task.updateMany(
@@ -203,7 +242,7 @@ class SprintService {
 
           const sprintUpdate = await Sprint.updateOne(
             { _id: id, status: { $ne: 'completed' } },
-            { $set: { status: 'completed', emailNotificationVersion: (sprint.emailNotificationVersion || 0) + 1 } },
+            { $set: { status: 'completed', closureSnapshot, emailNotificationVersion: (sprint.emailNotificationVersion || 0) + 1 } },
             { session }
           );
           if (sprintUpdate.modifiedCount !== 1) {
