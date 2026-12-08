@@ -16,8 +16,8 @@ const toInputDate = value => {
 };
 const activeEmployee = user => String(user?.role || '').toLowerCase() === 'employee'
   && !user?.deletedAt
-  && !['archived', 'inactive', 'pending invitation', 'pending_invitation'].includes(String(user?.accountStatus || '').toLowerCase())
-  && !['archived', 'inactive', 'pending invitation', 'pending_invitation'].includes(String(user?.status || '').toLowerCase());
+  && String(user?.accountStatus || '').toLowerCase() === 'active'
+  && String(user?.status || '').toLowerCase() === 'active';
 const extractList = payload => {
   const records = Array.isArray(payload) ? payload : (payload?.users || payload?.projects || payload?.sprints || payload?.data?.users || payload?.data?.projects || payload?.data?.sprints || payload?.data);
   return Array.isArray(records) ? records : [];
@@ -51,6 +51,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   const [sprintId, setSprintId] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
   const [description, setDescription] = useState('');
+  const [acceptanceCriteria, setAcceptanceCriteria] = useState('');
   const [priority, setPriority] = useState('high');
   const [storyPoints, setStoryPoints] = useState(3);
   const [estimatedHours, setEstimatedHours] = useState('');
@@ -95,7 +96,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
     if (dueDate && (dueDate < sprintStart || dueDate > sprintEnd)) return 'Due date must fall within the selected sprint timeline.';
     return '';
   })();
-  const formValid = Boolean(title.trim() && projectId && selectedProject && dueDate && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours))
+  const formValid = Boolean(title.trim() && projectId && selectedProject && acceptanceCriteria.trim() && dueDate && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours))
     && Number(estimatedHours) >= 0 && !dateValidationError
     && (!assigneeId || eligibleAssignees.some(user => getId(user) === assigneeId)));
 
@@ -115,7 +116,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
     setError('');
 
     if (!formValid) {
-      const msg = dateValidationError || 'Enter a task title, project, due date and valid estimated hours.';
+      const msg = dateValidationError || 'Enter a task title, project, acceptance criteria, due date and valid estimated hours.';
       setError(msg);
       toast.warning(msg);
       return;
@@ -133,6 +134,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
           sprintId: sprintId || null,
           assigneeId: assigneeId || null,
           description: description.trim(),
+          acceptanceCriteria: acceptanceCriteria.trim(),
           priority,
           storyPoints: Number(storyPoints),
           estimatedHours: Number(estimatedHours),
@@ -267,6 +269,11 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
                 className={inputClass}
                 placeholder="Detailed task description..."
               />
+            </div>
+
+            <div>
+              <label className={labelClass}>Acceptance Criteria *</label>
+              <textarea rows={3} required value={acceptanceCriteria} onChange={e => setAcceptanceCriteria(e.target.value)} className={inputClass} />
             </div>
 
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
