@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Briefcase, Kanban, CheckSquare, Zap, ArrowLeft, ListTodo, CircleCheck, Users, Rocket, CalendarDays, Gauge, Mail, Hash, Search, Plus, Eye, Target, Layers3 } from 'lucide-react';
+import { Briefcase, Kanban, CheckSquare, Zap, ArrowLeft, ListTodo, CircleCheck, Users, Rocket, CalendarDays, Gauge, Mail, Hash, Search, Plus, Eye, Target, Layers3, Pencil, Trash2 } from 'lucide-react';
 import KanbanBoardView from '../KanbanBoardView';
 import TaskBacklogView from '../TaskBacklogView';
 import CreateSprintModal from '../../modals/CreateSprintModal';
+import EditSprintModal from '../../modals/EditSprintModal';
 import { formatDate } from '../../utils/dateFormatter';
+import toast from '../../utils/toast';
+
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 
 const getInitials = (name = '') => String(name).split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
 
@@ -276,6 +280,9 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
 function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users, currentUser, token, fetchAllData, showCreateSprintModal, onCreateSprint, onCloseCreateSprint }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [editingSprint, setEditingSprint] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deletingSprint, setDeletingSprint] = useState(false);
   const isAdmin = String(currentUser?.role || '').toLowerCase() === 'admin';
   const getSprintCategory = sprint => {
     const status = String(sprint.status || '').toLowerCase();
@@ -299,6 +306,25 @@ function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users,
     return matchesSearch && (statusFilter === 'All' || getSprintCategory(sprint) === statusFilter);
   });
   const initialMembers = project.lead ? [String(project.lead?._id || project.lead)] : [];
+  const handleDeleteSprint = async () => {
+    if (!pendingDelete || deletingSprint) return;
+    setDeletingSprint(true);
+    try {
+      const response = await fetch(`${API_BASE}/sprints/${pendingDelete._id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to delete sprint.');
+      toast.success('Planned sprint deleted.');
+      setPendingDelete(null);
+      await fetchAllData?.();
+    } catch (error) {
+      toast.error(error.message || 'Unable to delete sprint.');
+    } finally {
+      setDeletingSprint(false);
+    }
+  };
 
   return <div className="space-y-5 font-sans">
     <section className="relative overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-white to-blue-50/60 p-5 shadow-sm sm:p-6">
@@ -365,7 +391,15 @@ function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users,
             {sprintTasks.length > 3 && <p className="pl-2 text-[10px] font-semibold text-slate-500">+{sprintTasks.length - 3} more assigned tasks</p>}
           </div>}
           <div className="mt-3"><div className="mb-1.5 flex items-center justify-between text-[10px]"><span className="font-bold uppercase tracking-wide text-slate-500">Progress</span><span className="font-extrabold tabular-nums text-slate-700">{progress}% <span className="font-medium text-slate-400">({completedTasks}/{sprintTasks.length})</span></span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-blue-600 to-violet-500 transition-[width] duration-500" style={{ width: `${progress}%` }} /></div></div>
-          <div className="mt-4 flex justify-end border-t border-slate-100 pt-3"><Link to={`/admin/projects/${project._id}/sprints/${sprint._id}`} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold text-blue-700 transition hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"><Eye className="h-3.5 w-3.5" />View Sprint</Link></div>
+          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+            <div className="flex items-center gap-1">
+              {isAdmin && category === 'Planned' && <>
+                <button type="button" onClick={() => setEditingSprint(sprint)} title="Edit planned sprint" aria-label={`Edit ${sprint.name}`} className="rounded-lg p-2 text-slate-500 transition hover:bg-blue-50 hover:text-blue-700"><Pencil className="h-3.5 w-3.5" /></button>
+                <button type="button" onClick={() => setPendingDelete(sprint)} title="Delete planned sprint" aria-label={`Delete ${sprint.name}`} className="rounded-lg p-2 text-slate-500 transition hover:bg-rose-50 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button>
+              </>}
+            </div>
+            <Link to={`/admin/projects/${project._id}/sprints/${sprint._id}`} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold text-blue-700 transition hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"><Eye className="h-3.5 w-3.5" />View Sprint</Link>
+          </div>
         </article>;
       })}
     </div>}
@@ -373,6 +407,7 @@ function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users,
     {showCreateSprintModal && <CreateSprintModal
       projects={[project]}
       users={users}
+      sprints={projectSprints}
       token={token}
       fixedProjectId={project._id}
       fixedProjectName={project.name}
@@ -381,6 +416,19 @@ function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users,
       onClose={onCloseCreateSprint}
       onCreated={fetchAllData}
     />}
+    {editingSprint && <EditSprintModal sprint={editingSprint} users={users} sprints={projectSprints} token={token} onClose={() => setEditingSprint(null)} onUpdated={fetchAllData} />}
+    {pendingDelete && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm" role="presentation">
+      <section role="dialog" aria-modal="true" aria-labelledby="delete-sprint-title" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600"><Trash2 className="h-5 w-5" /></span>
+        <h3 id="delete-sprint-title" className="mt-4 text-lg font-bold text-slate-900">Delete planned sprint?</h3>
+        <p className="mt-2 text-sm leading-6 text-slate-600">Delete <strong>{pendingDelete.name}</strong>? Sprints with linked tasks, issues or standup history are protected.</p>
+        <div className="mt-6 flex justify-end gap-3">
+          <button type="button" disabled={deletingSprint} onClick={() => setPendingDelete(null)} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Cancel</button>
+          <button type="button" disabled={deletingSprint} onClick={handleDeleteSprint} className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60">{deletingSprint ? 'Deleting…' : 'Delete Sprint'}</button>
+        </div>
+      </section>
+    </div>}
   </div>;
 }
+
 
