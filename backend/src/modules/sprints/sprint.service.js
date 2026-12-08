@@ -69,6 +69,16 @@ class SprintService {
     if (!start || !end || end <= start) { const error = new Error('Sprint dates are invalid; end date must be after start date.'); error.status = 400; throw error; }
     const project = await Project.findById(data.projectId).select('_id lead members startDate endDate');
     if (!project) { const error = new Error('Project not found.'); error.status = 404; throw error; }
+    const existingNames = await Sprint.find({ projectId: project._id }).select('name').lean();
+    const nameKey = String(data.name).normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+    if (existingNames.some(sprint => String(sprint.name || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase() === nameKey)) {
+      const error = new Error('A sprint with this name already exists in this project.'); error.status = 409; throw error;
+    }
+    await Sprint.collection.createIndex({ projectId: 1, sprintNameKey: 1 }, {
+      unique: true,
+      name: 'uniq_sprint_project_name_key',
+      partialFilterExpression: { sprintNameKey: { $type: 'string' } }
+    });
     const projectStart = parseDate(project.startDate);
     const projectEnd = parseDate(project.endDate);
     if ((projectStart && start < projectStart) || (projectEnd && end > projectEnd)) { const error = new Error('Sprint dates must fall within the project timeline.'); error.status = 400; throw error; }
@@ -144,4 +154,5 @@ class SprintService {
 }
 
 module.exports = SprintService;
+
 
