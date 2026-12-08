@@ -7,7 +7,7 @@ const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 
-export default function CreateSprintModal({ projects = [], users = [], token, onClose, onCreated }) {
+export default function CreateSprintModal({ projects = [], users = [], token, onClose, onCreated, fixedProjectId = '', fixedProjectName = '', fixedProjectKey = '', initialMembers = [] }) {
   const [fetchedUsers, setFetchedUsers] = useState(Array.isArray(users) ? users : []);
   const [fetchedProjects, setFetchedProjects] = useState(Array.isArray(projects) ? projects : []);
 
@@ -27,12 +27,15 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
     return () => { cancelled = true; };
   }, [token]);
 
+  const initialMemberIds = [...new Set(initialMembers.map(member => String(member?._id || member)).filter(Boolean))];
   const [name, setName] = useState('');
-  const [projectId, setProjectId] = useState(fetchedProjects[0]?._id || '');
+  const [projectId, setProjectId] = useState(fixedProjectId || fetchedProjects[0]?._id || '');
   const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
   const [endDate, setEndDate] = useState(new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]);
   const [durationWeeks, setDurationWeeks] = useState(2);
-  const [members, setMembers] = useState(fetchedUsers.filter(u => u.role === 'employee' || u.role === 'EMPLOYEE').map(u => u._id));
+  const [members, setMembers] = useState(() => fixedProjectId
+    ? initialMemberIds
+    : fetchedUsers.filter(u => u.role === 'employee' || u.role === 'EMPLOYEE').map(u => String(u._id)));
   const [workingDays, setWorkingDays] = useState(10);
   const [hoursPerDay, setHoursPerDay] = useState(6);
   const [plannedStoryPoints, setPlannedStoryPoints] = useState(34);
@@ -47,12 +50,18 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
     title: p.name,
     subtitle: `Project Key: ${p.key}`
   }));
+  const allowedMemberIds = new Set(initialMemberIds);
+  const availableUsers = fetchedUsers.filter(u =>
+    (u.role === 'employee' || u.role === 'EMPLOYEE')
+    && (!fixedProjectId || allowedMemberIds.has(String(u._id)))
+  );
 
   const handleMemberToggle = (userId) => {
-    if (members.includes(userId)) {
-      setMembers(members.filter(id => id !== userId));
+    const normalizedId = String(userId);
+    if (members.includes(normalizedId)) {
+      setMembers(members.filter(id => id !== normalizedId));
     } else {
-      setMembers([...members, userId]);
+      setMembers([...members, normalizedId]);
     }
   };
 
@@ -67,6 +76,27 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
       return;
     }
 
+    if (!projectId || !startDate || !endDate) {
+      const msg = 'Project, start date and end date are required.';
+      setError(msg);
+      toast.warning(msg);
+      return;
+    }
+
+    if (new Date(startDate) > new Date(endDate)) {
+      const msg = 'Sprint start date cannot be later than its end date.';
+      setError(msg);
+      toast.warning(msg);
+      return;
+    }
+
+    if (fixedProjectId && !description.trim()) {
+      const msg = 'Sprint goal is required.';
+      setError(msg);
+      toast.warning(msg);
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch(`${API_BASE}/sprints`, {
@@ -75,7 +105,7 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
         body: JSON.stringify({
           name: name.trim(),
           projectId,
-          goal: description.trim() || 'Sprint Backlog',
+          goal: description.trim() || (fixedProjectId ? '' : 'Sprint Backlog'),
           startDate,
           endDate,
           durationWeeks: Number(durationWeeks),
@@ -141,15 +171,22 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
               />
             </div>
 
-            <div>
-              <label className={labelClass}>Project *</label>
-              <CustomSelectDropdown
-                options={projectOptions}
-                value={projectId}
-                onChange={setProjectId}
-                placeholder="Select project..."
-              />
-            </div>
+            {fixedProjectId ? (
+              <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3">
+                <p className={labelClass}>Project</p>
+                <p className="text-sm font-bold text-slate-800">{fixedProjectName}<span className="ml-2 font-mono text-xs text-blue-700">{fixedProjectKey}</span></p>
+              </div>
+            ) : (
+              <div>
+                <label className={labelClass}>Project *</label>
+                <CustomSelectDropdown
+                  options={projectOptions}
+                  value={projectId}
+                  onChange={setProjectId}
+                  placeholder="Select project..."
+                />
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -174,7 +211,7 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-4">
+            {!fixedProjectId && <div className="grid grid-cols-3 gap-4">
               <div>
                 <label className={labelClass}>Working Days</label>
                 <input
@@ -208,12 +245,12 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
                   className={inputClass}
                 />
               </div>
-            </div>
+            </div>}
 
-            <div>
+            {!fixedProjectId && <div>
               <label className={labelClass}>Team Members ({members.length} Selected • Calculated Capacity: {calculatedCapacity} hrs)</label>
               <div className="max-h-36 overflow-y-auto border border-slate-300 rounded-xl p-2 space-y-1 bg-slate-50">
-                {fetchedUsers.filter(u => u.role === 'employee' || u.role === 'EMPLOYEE').map(u => (
+                {availableUsers.map(u => (
                   <label key={u._id} className="flex items-center space-x-3 p-2 rounded-lg hover:bg-white transition cursor-pointer">
                     <input
                       type="checkbox"
@@ -226,16 +263,17 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
                   </label>
                 ))}
               </div>
-            </div>
+            </div>}
 
             <div>
-              <label className={labelClass}>Description</label>
+              <label className={labelClass}>{fixedProjectId ? 'Sprint Goal *' : 'Description'}</label>
               <textarea
                 rows={2}
+                required={Boolean(fixedProjectId)}
                 value={description}
                 onChange={e => setDescription(e.target.value)}
                 className={inputClass}
-                placeholder="Optional sprint details..."
+                placeholder={fixedProjectId ? 'What should this sprint deliver?' : 'Optional sprint details...'}
               />
             </div>
           </form>

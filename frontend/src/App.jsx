@@ -341,6 +341,7 @@ export default function App() {
 
     socket.on('task_created', refreshTasks);
     socket.on('task_updated', refreshTasks);
+    socket.on('sprint_created', refreshSprints);
     socket.on('sprint_updated', refreshSprints);
     socket.on('bug_created', refreshBugs);
     socket.on('bug_updated', refreshBugs);
