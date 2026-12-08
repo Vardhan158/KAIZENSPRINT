@@ -105,11 +105,11 @@ router.post('/:id/start', authenticateToken, requireAdmin, async (req, res) => {
 // POST /sprints/:id/complete (Admin only)
 router.post('/:id/complete', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { carryoverSprintId } = req.body;
+    const carryoverSprintId = Object.hasOwn(req.body || {}, 'carryoverSprintId') ? req.body.carryoverSprintId : undefined;
     const updated = await SprintService.updateSprintStatus(req.params.id, 'completed', req.user, req.io, carryoverSprintId);
     res.json(updated);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message, ...(err.pendingTaskCount !== undefined ? { pendingTaskCount: err.pendingTaskCount } : {}) });
   }
 });
 
