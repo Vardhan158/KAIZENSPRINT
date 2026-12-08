@@ -28,6 +28,8 @@ const EmployeeDashboardView = lazy(() => import('./views/employee/EmployeeDashbo
 const EmployeeProjectsView = lazy(() => import('./views/employee/EmployeeProjectsView'));
 const EmployeeProjectDetailView = lazy(() => import('./views/employee/EmployeeProjectDetailView'));
 const EmployeeTasksView = lazy(() => import('./views/employee/EmployeeTasksView'));
+const EmployeeTaskAssignmentView = lazy(() => import('./views/employee/EmployeeTaskAssignmentView'));
+const EmployeeSprintAssignmentView = lazy(() => import('./views/employee/EmployeeSprintAssignmentView'));
 const EmployeeBoardView = lazy(() => import('./views/employee/EmployeeBoardView'));
 const EmployeeStandupView = lazy(() => import('./views/employee/EmployeeStandupView'));
 const EmployeeTimeLogsView = lazy(() => import('./views/employee/EmployeeTimeLogsView'));
@@ -491,6 +493,8 @@ export default function App() {
                       <Route path="/employee/projects" element={<EmployeeProjectsView currentUser={currentUser} projects={projects} />} />
                       <Route path="/employee/projects/:id" element={<EmployeeProjectDetailView token={token} />} />
                       <Route path="/employee/tasks" element={<EmployeeTasksView currentUser={currentUser} tasks={tasks} projects={projects} token={token} fetchAllData={fetchAllData} />} />
+                      <Route path="/employee/tasks/:id" element={<EmployeeTaskAssignmentView token={token} />} />
+                      <Route path="/employee/sprints/:id" element={<EmployeeSprintAssignmentView token={token} />} />
                       <Route path="/employee/board" element={<EmployeeBoardView currentUser={currentUser} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />
                       <Route path="/employee/standups" element={<EmployeeStandupView currentUser={currentUser} progressLogs={progressLogs} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />
                       <Route path="/employee/time-logs" element={<EmployeeTimeLogsView currentUser={currentUser} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />

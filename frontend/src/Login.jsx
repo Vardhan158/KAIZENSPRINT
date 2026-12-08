@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Sparkles, AlertCircle, ArrowRight, Lock, Mail, Eye, EyeOff, CheckCircle2, Kanban, Circle, ShieldCheck, Loader2 } from 'lucide-react';
 import toast from './utils/toast';
 
@@ -14,6 +14,14 @@ export default function Login({ setToken, setCurrentUser }) {
   const [submitting, setSubmitting] = useState(false);
 
   const navigate = useNavigate();
+  const location = useLocation();
+  const postLoginPath = () => {
+    const from = location.state?.from;
+    const intendedPath = from ? `${from.pathname || ''}${from.search || ''}${from.hash || ''}` : '';
+    return intendedPath.startsWith('/') && !intendedPath.startsWith('//')
+      ? intendedPath
+      : '';
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -35,11 +43,9 @@ export default function Login({ setToken, setCurrentUser }) {
         localStorage.setItem('jira_user', JSON.stringify(data.user));
         toast.success(`Welcome back, ${data.user.name || 'User'}!`);
 
-        if (data.user.role === 'employee' || data.user.role === 'EMPLOYEE') {
-          navigate('/employee/dashboard');
-        } else {
-          navigate('/admin/dashboard');
-        }
+        navigate(postLoginPath() || ((data.user.role === 'employee' || data.user.role === 'EMPLOYEE')
+          ? '/employee/dashboard'
+          : '/admin/dashboard'), { replace: true });
       } else {
         const errText = data.error || 'Invalid credentials. Please check email and password.';
         setErrorMessage(errText);
@@ -96,11 +102,9 @@ export default function Login({ setToken, setCurrentUser }) {
                 localStorage.setItem('jira_user', JSON.stringify(data.user));
                 toast.success(`Welcome via Google, ${data.user.name || 'User'}!`);
 
-                if (data.user.role === 'employee' || data.user.role === 'EMPLOYEE') {
-                  navigate('/employee/dashboard');
-                } else {
-                  navigate('/admin/dashboard');
-                }
+                navigate(postLoginPath() || ((data.user.role === 'employee' || data.user.role === 'EMPLOYEE')
+                  ? '/employee/dashboard'
+                  : '/admin/dashboard'), { replace: true });
               } else {
                 setToken(null);
                 setCurrentUser(null);

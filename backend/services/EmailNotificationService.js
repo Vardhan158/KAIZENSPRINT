@@ -111,7 +111,13 @@ async function processOne() {
   const { subject, htmlContent } = buildAssignmentEmail({ eventType: job.eventType, recipient, actor, source: entity, project, details: job.details });
 
   try {
-    const result = await EmailService.sendAssignmentEmail({ toEmail: recipient.email, toName: recipient.name, subject, htmlContent });
+    const result = await EmailService.sendAssignmentEmail({
+      toEmail: recipient.email,
+      toName: recipient.name,
+      subject,
+      htmlContent,
+      disableClickTracking: true
+    });
     if (!result?.delivered) {
       const deliveryError = new Error(result?.error || 'Brevo API delivery failed.');
       deliveryError.code = result?.errorCode || 'BREVO_API_ERROR';

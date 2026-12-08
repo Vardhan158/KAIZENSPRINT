@@ -5,7 +5,7 @@ const nodemailer = require('nodemailer');
 const isConnectionFailure = (error) => ['ECONNECTION', 'ETIMEDOUT', 'ECONNREFUSED', 'ESOCKET', 'EHOSTUNREACH', 'ENETUNREACH'].includes(error?.code)
   && (!error?.command || error.command === 'CONN');
 
-async function sendBrevoApiEmail({ toEmail, toName, subject, htmlContent }) {
+async function sendBrevoApiEmail({ toEmail, toName, subject, htmlContent, disableClickTracking = false }) {
   const apiKey = process.env.BREVO_API_KEY;
   const senderEmail = process.env.BREVO_SENDER_EMAIL || process.env.BREVO_FROM_EMAIL;
   const senderName = process.env.BREVO_SENDER_NAME || process.env.EMAIL_FROM_NAME || 'Kaizen Sprint';
@@ -25,7 +25,11 @@ async function sendBrevoApiEmail({ toEmail, toName, subject, htmlContent }) {
       },
       body: JSON.stringify({
         sender: { name: senderName, email: senderEmail },
-        to: [{ email: toEmail, name: toName }],
+        to: [{
+          email: toEmail,
+          name: toName,
+          ...(disableClickTracking ? { contactPixelTrackingConsent: false } : {})
+        }],
         subject,
         htmlContent
       })

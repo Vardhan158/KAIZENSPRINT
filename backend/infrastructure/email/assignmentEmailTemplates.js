@@ -27,16 +27,32 @@ const eventLabels = {
 
 const assignmentPath = (eventType, sourceId) => {
   if (eventType.startsWith('project_')) return `/employee/projects/${encodeURIComponent(String(sourceId))}`;
-  if (eventType.startsWith('sprint_')) return '/employee/board';
+  if (eventType.startsWith('sprint_')) return `/employee/sprints/${encodeURIComponent(String(sourceId))}`;
+  if (eventType.startsWith('task_')) return `/employee/tasks/${encodeURIComponent(String(sourceId))}`;
   if (eventType.startsWith('bug_')) return '/employee/bugs';
-  return '/employee/tasks';
+  return '/employee/dashboard';
+};
+
+const getFrontendUrl = () => {
+  const configuredUrl = String(process.env.FRONTEND_URL || process.env.PUBLIC_APP_URL || '').trim();
+  let parsed;
+  try {
+    parsed = new URL(configuredUrl);
+  } catch {
+    throw new Error('A valid FRONTEND_URL is required to generate assignment links.');
+  }
+  const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname);
+  if (parsed.protocol !== 'https:' && (process.env.NODE_ENV === 'production' || !isLocalHost)) {
+    throw new Error('Assignment email frontend URL must use HTTPS.');
+  }
+  return parsed.origin;
 };
 
 function buildAssignmentEmail({ eventType, recipient, actor, source, project, details = {} }) {
   const label = eventLabels[eventType] || 'You have a new assignment';
   const sourceType = source.type;
   const title = source.title || source.name || source.key || 'Assignment';
-  const frontendUrl = String(process.env.FRONTEND_URL || '').replace(/\/$/, '');
+  const frontendUrl = getFrontendUrl();
   const path = assignmentPath(eventType, source.id);
   const viewUrl = `${frontendUrl}${path}`;
   const actorName = actor?.name || 'KaizenSprint Admin';

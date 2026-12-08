@@ -39,6 +39,10 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
 router.get('/:id', authenticateToken, async (req, res) => {
   try {
     const sprint = await Sprint.findById(req.params.id).populate('projectId').populate('members');
+    if (!sprint) return res.status(404).json({ error: 'Sprint not found' });
+    const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
+    const isAssigned = (sprint.members || []).some(member => String(member._id || member) === String(req.user.id));
+    if (!isAdmin && !isAssigned) return res.status(403).json({ error: 'Access denied. You are not assigned to this sprint.' });
     res.json(sprint);
   } catch (err) {
     res.status(500).json({ error: err.message });
