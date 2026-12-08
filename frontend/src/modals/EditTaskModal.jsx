@@ -6,6 +6,13 @@ import toast from '../utils/toast';
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
+const toDateInputValue = value => {
+  const raw = String(value || '').trim();
+  const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  const dmy = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : '';
+};
 
 export default function EditTaskModal({ task, projects = [], sprints = [], users = [], token, onClose, onUpdated }) {
   const [fetchedUsers, setFetchedUsers] = useState(Array.isArray(users) ? users : []);
@@ -23,9 +30,9 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     ]).then(([uData, pData, sData]) => {
       if (cancelled) return;
       const userList = Array.isArray(uData) ? uData : (uData?.users || []);
-      if (userList.length > 0) setFetchedUsers(userList);
-      if (Array.isArray(pData) && pData.length > 0) setFetchedProjects(pData);
-      if (Array.isArray(sData) && sData.length > 0) setFetchedSprints(sData);
+      if (Array.isArray(userList)) setFetchedUsers(userList);
+      if (Array.isArray(pData)) setFetchedProjects(pData);
+      if (Array.isArray(sData)) setFetchedSprints(sData);
     });
     return () => { cancelled = true; };
   }, [token]);
@@ -38,8 +45,10 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
   const [description, setDescription] = useState(task?.description || '');
   const [acceptanceCriteria, setAcceptanceCriteria] = useState(task?.acceptanceCriteria || '');
   const [priority, setPriority] = useState(task?.priority || 'high');
-  const [storyPoints, setStoryPoints] = useState(task?.storyPoints || 3);
-  const [dueDate, setDueDate] = useState(task?.dueDate || new Date().toISOString().split('T')[0]);
+  const [storyPoints, setStoryPoints] = useState(task?.storyPoints ?? 3);
+  const [estimatedHours, setEstimatedHours] = useState(task?.estimatedHours ?? '');
+  const [startDate, setStartDate] = useState(toDateInputValue(task?.startDate));
+  const [dueDate, setDueDate] = useState(toDateInputValue(task?.dueDate));
   const [status, setStatus] = useState(task?.status || 'todo');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -49,6 +58,16 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     title: p.name,
     subtitle: `Project Key: ${p.key}`
   }));
+
+  const eligibleSprints = fetchedSprints.filter(sprint =>
+    String(sprint.projectId?._id || sprint.projectId || '') === String(projectId)
+    && ['planned', 'active'].includes(String(sprint.status || '').toLowerCase())
+  );
+
+  const handleProjectChange = nextProjectId => {
+    if (String(nextProjectId) !== String(projectId)) setSprintId('');
+    setProjectId(nextProjectId);
+  };
 
   const assigneeOptions = fetchedUsers.map(u => ({
     id: u._id,
@@ -60,8 +79,14 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     e.preventDefault();
     setError('');
 
-    if (!title.trim() || !acceptanceCriteria.trim()) {
-      const msg = 'Complete all required fields (Task Title, Acceptance Criteria).';
+    if (!title.trim() || !acceptanceCriteria.trim() || !dueDate || (estimatedHours !== '' && (!Number.isFinite(Number(estimatedHours)) || Number(estimatedHours) < 0))) {
+      const msg = 'Complete all required fields and enter a valid estimated-hours value.';
+      setError(msg);
+      toast.warning(msg);
+      return;
+    }
+    if (sprintId && !eligibleSprints.some(sprint => String(sprint._id) === String(sprintId))) {
+      const msg = 'Select a planned or active sprint in this project, or choose No Sprint (Backlog).';
       setError(msg);
       toast.warning(msg);
       return;
@@ -82,6 +107,8 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
           acceptanceCriteria: acceptanceCriteria.trim(),
           priority,
           storyPoints: Number(storyPoints),
+          estimatedHours: Number(estimatedHours) || 0,
+          startDate: startDate || '',
           dueDate,
           status
         })
@@ -146,7 +173,7 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
                 <CustomSelectDropdown
                   options={projectOptions}
                   value={projectId}
-                  onChange={setProjectId}
+                  onChange={handleProjectChange}
                   placeholder="Select project..."
                 />
               </div>
@@ -165,6 +192,14 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
                   <option value="done">Done</option>
                 </select>
               </div>
+            </div>
+
+            <div>
+              <label className={labelClass}>Sprint</label>
+              <select value={sprintId} onChange={event => setSprintId(event.target.value)} className={inputClass}>
+                <option value="">No Sprint (Backlog)</option>
+                {eligibleSprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name} Â· {String(sprint.status || '').toLowerCase()}</option>)}
+              </select>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -230,6 +265,18 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
               </div>
 
               <div>
+                <label className={labelClass}>Estimated Hours</label>
+                <input type="number" min="0" step="0.25" value={estimatedHours} onChange={event => setEstimatedHours(event.target.value)} className={inputClass} />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className={labelClass}>Start Date</label>
+                <input type="date" value={startDate} onChange={event => setStartDate(event.target.value)} className={inputClass} />
+              </div>
+
+              <div>
                 <label className={labelClass}>Due Date *</label>
                 <input
                   type="date"
@@ -265,3 +312,4 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     </div>
   );
 }
+
