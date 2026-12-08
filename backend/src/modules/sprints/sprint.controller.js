@@ -5,7 +5,7 @@ const getSprints = async (req, res) => {
     const sprints = await SprintService.getAllSprints();
     res.json(sprints);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 };
 
@@ -30,3 +30,4 @@ const updateSprintStatus = async (req, res) => {
 };
 
 module.exports = { getSprints, createSprint, updateSprintStatus };
+
