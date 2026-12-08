@@ -215,7 +215,7 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
                   <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-violet-600">People</p>
                   <h3 className="mt-1 text-base font-bold text-slate-900">Project team</h3>
                 </div>
-                <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-bold tabular-nums text-violet-700">{teamMembers.length}</span>
+                <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-bold tabular-nums text-violet-700">{teamMembers.length} {teamMembers.length === 1 ? 'member' : 'members'}</span>
               </div>
               {teamMembers.length > 0 ? (
                 <div className="grid grid-cols-1 gap-3">

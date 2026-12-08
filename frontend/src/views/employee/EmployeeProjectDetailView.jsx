@@ -102,7 +102,7 @@ export default function EmployeeProjectDetailView({ token, currentUser }) {
     <div className="grid gap-4 sm:grid-cols-3">
       <MetricCard icon={<CheckCircle2 className="h-4 w-4 text-blue-600" />} label="Task progress" value={`${completedTasks} / ${totalTasks}`} detail={`${progress}% complete`} />
       <MetricCard icon={<Layers3 className="h-4 w-4 text-violet-600" />} label="Active sprints" value={Number(overview.activeSprints) || 0} detail="Current project sprints" />
-      <MetricCard icon={<UsersRound className="h-4 w-4 text-indigo-600" />} label="Team members" value={teamMembers.length} detail="Assigned to this project" />
+      <MetricCard icon={<UsersRound className="h-4 w-4 text-indigo-600" />} label="Team members" value={teamMembers.length} detail={`${teamMembers.length} assigned ${teamMembers.length === 1 ? 'member' : 'members'}`} />
     </div>
 
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
