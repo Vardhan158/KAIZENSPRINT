@@ -209,7 +209,7 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
               </div>
               <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{project.description || 'No project description has been added.'}</p>
               <div className="mt-5 grid grid-cols-1 gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2">
-                <InfoItem icon={CalendarDays} label="Project timeline" value={`${formatDate(project.startDate)} – ${formatDate(project.endDate)}`} />
+                <InfoItem icon={CalendarDays} label="Project timeline" value={`${formatDate(project.startDate)} â€“ ${formatDate(project.endDate)}`} />
                 <InfoItem icon={Gauge} label="Methodology" value={project.methodology || 'Not specified'} />
                 <InfoItem icon={Briefcase} label="Project status" value={project.status || 'Active'} />
                 <InfoItem icon={Hash} label="Project key" value={project.key} />
@@ -236,7 +236,7 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
                             <p className="max-w-full truncate text-xs font-bold text-slate-900">{member.name || 'Team Member'}</p>
                             {isLead && <span className="inline-flex shrink-0 items-center rounded-full border border-blue-200 bg-white px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#2563EB]">Project Lead</span>}
                           </div>
-                          <p className="mt-0.5 truncate text-[10px] text-slate-500">{member.designation || 'Team Member'}{member.employeeId ? ` · ${member.employeeId}` : ''}</p>
+                          <p className="mt-0.5 truncate text-[10px] text-slate-500">{member.designation || 'Team Member'}{member.employeeId ? ` Â· ${member.employeeId}` : ''}</p>
                           {member.email && <p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[10px] text-slate-500"><Mail className="h-3 w-3 shrink-0" /><span className="truncate">{member.email}</span></p>}
                         </div>
                       </article>
@@ -252,7 +252,7 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
       )}
 
       {subTab === 'backlog' && (
-        <TaskBacklogView tasks={projectTasks} users={users} sprints={sprints} token={token} fetchAllData={fetchAllData} />
+        <TaskBacklogView tasks={projectTasks} users={users} projects={projects} sprints={sprints} currentUser={currentUser} token={token} fetchAllData={fetchAllData} />
       )}
 
       {subTab === 'sprints' && (
@@ -381,7 +381,7 @@ function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users,
           </div>
           <h4 className="mt-3 truncate text-base font-extrabold tracking-tight text-slate-900" title={sprint.name}>{sprint.name}</h4>
           <div className="mt-2 flex items-start gap-2 rounded-xl bg-slate-50/80 p-3"><Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-600" /><p className="line-clamp-2 break-words text-xs leading-5 text-slate-600">{sprint.goal || 'No sprint goal added.'}</p></div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] font-medium text-slate-500"><span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 text-blue-500" />{formatDate(sprint.startDate)} – {formatDate(sprint.endDate)}</span><span className="inline-flex items-center gap-1.5"><ListTodo className="h-3.5 w-3.5 text-indigo-500" />{sprintTasks.length} assigned tasks</span></div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] font-medium text-slate-500"><span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 text-blue-500" />{formatDate(sprint.startDate)} â€“ {formatDate(sprint.endDate)}</span><span className="inline-flex items-center gap-1.5"><ListTodo className="h-3.5 w-3.5 text-indigo-500" />{sprintTasks.length} assigned tasks</span></div>
           {sprintTasks.length > 0 && <div className="mt-2 space-y-1.5">
             {sprintTasks.slice(0, 3).map(task => <div key={task._id} className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-100 px-2.5 py-1.5">
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${String(task.status || '').toLowerCase() === 'done' ? 'bg-emerald-500' : 'bg-blue-500'}`} />
@@ -424,7 +424,7 @@ function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users,
         <p className="mt-2 text-sm leading-6 text-slate-600">Delete <strong>{pendingDelete.name}</strong>? Sprints with linked tasks, issues or standup history are protected.</p>
         <div className="mt-6 flex justify-end gap-3">
           <button type="button" disabled={deletingSprint} onClick={() => setPendingDelete(null)} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Cancel</button>
-          <button type="button" disabled={deletingSprint} onClick={handleDeleteSprint} className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60">{deletingSprint ? 'Deleting…' : 'Delete Sprint'}</button>
+          <button type="button" disabled={deletingSprint} onClick={handleDeleteSprint} className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60">{deletingSprint ? 'Deletingâ€¦' : 'Delete Sprint'}</button>
         </div>
       </section>
     </div>}
