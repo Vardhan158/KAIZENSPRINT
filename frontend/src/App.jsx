@@ -417,7 +417,7 @@ export default function App() {
 
   useEffect(() => {
     const title = getHeaderTitle();
-    document.title = `${title} â€” KaizenSprint`;
+    document.title = `${title} - KaizenSprint`;
   }, [location.pathname]);
 
   const isEmployee = currentUser?.role === 'employee' || currentUser?.role === 'EMPLOYEE';
