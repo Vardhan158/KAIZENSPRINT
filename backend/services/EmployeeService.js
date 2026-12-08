@@ -60,7 +60,16 @@ class EmployeeService {
 
   static async getUsersAndOptions() {
     const adminEmail = process.env.ADMIN_EMAIL || 'admin@kaizensprint.io';
-    const users = await User.find({ email: { $ne: adminEmail }, role: { $in: ['employee', 'EMPLOYEE'] }, accountStatus: { $nin: ['Archived', 'ARCHIVED'] }, status: { $nin: ['ARCHIVED', 'Archived'] }, deletedAt: null })
+    // Older MongoDB records may have mixed-case role/status values. Exact
+    // `$in` matching caused those employees to disappear from assignment
+    // selectors even though they are valid, non-archived employee records.
+    const users = await User.find({
+      email: { $ne: adminEmail },
+      role: /^employee$/i,
+      accountStatus: { $not: /^archived$/i },
+      status: { $not: /^archived$/i },
+      deletedAt: null
+    })
       .select('-password -passwordHash')
       .sort({ createdAt: -1 });
 

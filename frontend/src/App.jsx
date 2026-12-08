@@ -54,7 +54,15 @@ const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'https://kaizensprint.onre
 const filterDeletedUsers = users => (Array.isArray(users) ? users : []).filter(user =>
   !user.deletedAt && String(user.accountStatus || '').toLowerCase() !== 'archived' && String(user.status || '').toLowerCase() !== 'archived'
 );
-const extractUsers = payload => filterDeletedUsers(Array.isArray(payload) ? payload : payload?.users);
+// The legacy endpoint returns { users, options }, while newer employee routes
+// may wrap the same list in data/employees. Normalize the envelope once so a
+// valid API response cannot silently turn the project lead dropdown empty.
+const extractUsers = payload => {
+  const candidates = Array.isArray(payload)
+    ? payload
+    : (payload?.users ?? payload?.employees ?? payload?.data?.users ?? payload?.data?.employees ?? payload?.data);
+  return filterDeletedUsers(candidates);
+};
 
 export default function App() {
   const [token, setToken] = useState(localStorage.getItem('jira_token') || '');
