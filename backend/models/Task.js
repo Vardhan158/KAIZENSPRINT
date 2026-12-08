@@ -1,4 +1,16 @@
 const mongoose = require('mongoose');
+const Sprint = require('./Sprint');
+
+const assertTasksBelongToOpenSprints = async tasks => {
+  const sprintIds = [...new Set((tasks || []).map(task => String(task.sprintId?._id || task.sprintId || '')).filter(Boolean))];
+  if (!sprintIds.length) return;
+  const completedSprint = await Sprint.findOne({ _id: { $in: sprintIds }, status: /^completed$/i }).select('_id').lean();
+  if (completedSprint) {
+    const error = new Error('Task locked because its sprint is completed.');
+    error.code = 'TASK_SPRINT_COMPLETED';
+    throw error;
+  }
+};
 
 const commentSchema = new mongoose.Schema({
   author: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -65,6 +77,15 @@ const taskSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
+taskSchema.pre('save', async function protectCompletedSprintTask() {
+  await assertTasksBelongToOpenSprints([this]);
+});
+
+taskSchema.pre(['findOneAndUpdate', 'updateOne', 'updateMany', 'findOneAndDelete', 'deleteOne', 'deleteMany'], async function protectCompletedSprintTasks() {
+  const affectedTasks = await this.model.find(this.getFilter()).select('sprintId').lean();
+  await assertTasksBelongToOpenSprints(affectedTasks);
+});
+
 // The list, employee, sprint board, and calendar views all filter by these fields.
 taskSchema.index({ assigneeId: 1, status: 1, createdAt: -1 });
 taskSchema.index({ projectId: 1, orderIndex: 1, createdAt: -1 });
@@ -72,3 +93,4 @@ taskSchema.index({ sprintId: 1, orderIndex: 1, createdAt: -1 });
 taskSchema.index({ status: 1, dueDate: 1 });
 
 module.exports = mongoose.models.Task || mongoose.model('Task', taskSchema);
+
