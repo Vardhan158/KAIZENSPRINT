@@ -24,12 +24,17 @@ const toDateOnly = value => {
   return null;
 };
 
-const sprintDurationInWeeks = (startValue, endValue) => {
+const configuredWorkingDaysInRange = (startValue, endValue, configuredDays) => {
   const start = toDateOnly(startValue);
   const end = toDateOnly(endValue);
   if (!start || !end || end < start) return null;
-  const durationDays = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
-  return durationDays / 7;
+  const activeDays = new Set(configuredDays);
+  const weekdayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  let count = 0;
+  for (let date = start; date <= end; date.setUTCDate(date.getUTCDate() + 1)) {
+    if (activeDays.has(weekdayNames[date.getUTCDay()])) count += 1;
+  }
+  return count;
 };
 
 async function getSprintMetrics(sprintId) {
@@ -45,15 +50,15 @@ async function getSprintMetrics(sprintId) {
     : [];
   const hoursPerDay = Number(settings?.workingDays?.standardHoursPerDay);
   const configuredHoursPerDay = Number.isFinite(hoursPerDay) && hoursPerDay > 0 ? hoursPerDay : null;
-  const durationWeeks = sprintDurationInWeeks(sprint.startDate, sprint.endDate);
+  const workingDays = configuredWorkingDaysInRange(sprint.startDate, sprint.endDate, configuredDays);
   const configurationWarnings = [];
   if (!settings || configuredDays.length === 0) configurationWarnings.push('Organization working days are not configured. Update Administration Settings to calculate sprint capacity.');
   if (configuredHoursPerDay === null) configurationWarnings.push('Organization working hours are not configured. Update Administration Settings to calculate sprint capacity.');
-  if (durationWeeks === null) configurationWarnings.push('Sprint dates are not valid, so capacity cannot be calculated.');
+  if (workingDays === null) configurationWarnings.push('Sprint dates are not valid, so capacity cannot be calculated.');
   const memberCount = new Set((sprint.members || []).map(member => String(member?._id || member))).size;
   const capacityHours = configurationWarnings.length
     ? null
-    : memberCount * configuredDays.length * configuredHoursPerDay * durationWeeks;
+    : memberCount * workingDays * configuredHoursPerDay;
   const allocatedHours = tasks.reduce((total, task) => total + (Number(task.estimatedHours) || 0), 0);
   const plannedStoryPoints = tasks.reduce((total, task) => total + (Number(task.storyPoints) || 0), 0);
   const completedPoints = tasks.filter(task => String(task.status || '').toLowerCase() === 'done')
@@ -64,8 +69,7 @@ async function getSprintMetrics(sprintId) {
   return {
     sprintId: String(sprint._id),
     memberCount,
-    durationWeeks,
-    workingDaysPerWeek: configuredDays.length,
+    workingDays,
     hoursPerDay: configuredHoursPerDay,
     capacityHours,
     capacityConfigurationWarning: configurationWarnings.join(' '),
