@@ -30,3 +30,4 @@ const updateSprintStatus = async (req, res) => {
 };
 
 module.exports = { getSprints, createSprint, updateSprintStatus };
+

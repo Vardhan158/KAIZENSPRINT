@@ -193,3 +193,4 @@ export default function CalendarTimelineView({ tasks = [], sprints = [], project
     </section>
   );
 }
+

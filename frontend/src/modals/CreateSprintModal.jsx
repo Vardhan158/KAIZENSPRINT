@@ -390,3 +390,4 @@ export default function CreateSprintModal({ projects = [], users = [], token, on
     </div>
   );
 }
+

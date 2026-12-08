@@ -278,3 +278,4 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
     </div>
   );
 }
+
