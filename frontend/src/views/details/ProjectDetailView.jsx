@@ -262,6 +262,7 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
           fetchAllData={fetchAllData}
           showCreateSprintModal={showCreateSprintModal}
           onCreateSprint={() => setShowCreateSprintModal(true)}
+          onCloseCreateSprint={() => setShowCreateSprintModal(false)}
         />
       )}
 
@@ -272,7 +273,7 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
   );
 }
 
-function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users, currentUser, token, fetchAllData, showCreateSprintModal, onCreateSprint }) {
+function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users, currentUser, token, fetchAllData, showCreateSprintModal, onCreateSprint, onCloseCreateSprint }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const isAdmin = String(currentUser?.role || '').toLowerCase() === 'admin';
@@ -381,7 +382,7 @@ function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users,
       fixedProjectName={project.name}
       fixedProjectKey={project.key}
       initialMembers={initialMembers}
-      onClose={() => setShowCreateSprintModal(false)}
+      onClose={onCloseCreateSprint}
       onCreated={fetchAllData}
     />}
   </div>;
