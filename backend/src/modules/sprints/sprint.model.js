@@ -13,7 +13,7 @@ const sprintSchema = new mongoose.Schema({
   capacityHours: { type: Number, default: 480 },
   plannedStoryPoints: { type: Number, default: 34 },
   description: { type: String, default: '' },
-  status: { type: String, default: 'planning' },
+  status: { type: String, default: 'planned' },
   createdAt: { type: Date, default: Date.now }
 });
 
@@ -28,3 +28,4 @@ sprintSchema.pre('save', function (next) {
 });
 
 module.exports = mongoose.models.Sprint || mongoose.model('Sprint', sprintSchema, 'sprints');
+
