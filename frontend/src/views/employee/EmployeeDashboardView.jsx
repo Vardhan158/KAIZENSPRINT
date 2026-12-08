@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckSquare, Clock, Eye, CheckCircle2, Sparkles } from 'lucide-react';
+import { CheckSquare, Clock, Eye, CheckCircle2, Lock, Sparkles } from 'lucide-react';
 import toast from '../../utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
@@ -18,8 +18,15 @@ export default function EmployeeDashboardView({ currentUser, tasks = [], project
   const completedPoints = doneTasks.reduce((acc, t) => acc + (Number(t.storyPoints) || 3), 0);
 
   const activeSprint = sprints.find(s => String(s.status || '').toLowerCase() === 'active');
+  const isTaskLocked = task => {
+    const taskSprint = sprints.find(sprint => String(sprint._id) === String(task?.sprintId?._id || task?.sprintId || ''))
+      || (task?.sprintId && typeof task.sprintId === 'object' ? task.sprintId : null);
+    return String(taskSprint?.status || '').toLowerCase() === 'completed';
+  };
 
   const handleComplete = async (taskId) => {
+    const task = myTasks.find(item => String(item._id) === String(taskId));
+    if (isTaskLocked(task)) return;
     try {
       const res = await fetch(`${API_BASE}/tasks/${taskId}/complete`, {
         method: 'PATCH',
@@ -115,10 +122,12 @@ export default function EmployeeDashboardView({ currentUser, tasks = [], project
                 </div>
 
                 <div className="flex items-center space-x-2 shrink-0">
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
-                    <input type="checkbox" checked={task.status === 'done'} disabled={task.status === 'done'} onChange={() => handleComplete(task._id)} className="h-4 w-4 accent-[#2563EB]" />
-                    {task.status === 'done' ? 'Completed' : 'Mark complete'}
-                  </label>
+                  {isTaskLocked(task)
+                    ? <span title="Task locked because the sprint is completed." aria-label="Task locked because the sprint is completed." className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-500"><Lock className="h-4 w-4" /></span>
+                    : <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
+                      <input type="checkbox" checked={task.status === 'done'} disabled={task.status === 'done'} onChange={() => handleComplete(task._id)} className="h-4 w-4 accent-[#2563EB]" />
+                      {task.status === 'done' ? 'Completed' : 'Mark complete'}
+                    </label>}
                 </div>
               </div>
             ))
@@ -145,3 +154,4 @@ function MetricWidget({ title, value, label, icon }) {
     </div>
   );
 }
+
