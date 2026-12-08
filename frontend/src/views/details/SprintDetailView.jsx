@@ -136,14 +136,22 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
     );
   }
 
-  const assignedTasks = tasks;
+  const completedSprint = String(sprint.status || '').toLowerCase() === 'completed';
+  const closureSnapshot = sprint.closureSnapshot || null;
+  const historicalSnapshotUnavailable = completedSprint && !closureSnapshot;
+  const assignedTasks = completedSprint
+    ? (closureSnapshot?.committedTasks || []).map(task => ({ ...task, _id: task.taskMongoId || task._id }))
+    : tasks;
+  const carriedOverTaskIds = new Set((closureSnapshot?.carriedOverTasks || []).map(task => String(task.taskMongoId || task._id || '')));
   const projectIdForSprint = String(sprint.projectId?._id || sprint.projectId || '');
   const plannedDestinationSprints = availableSprints.filter(item =>
     String(item._id) !== String(sprint._id)
     && String(item.projectId?._id || item.projectId || '') === projectIdForSprint
     && ['planned', 'planning'].includes(String(item.status || '').toLowerCase())
   );
-  const completedTasks = assignedTasks.filter(t => t.status === 'done');
+  const completedTasks = completedSprint && closureSnapshot
+    ? (closureSnapshot.completedTasks || [])
+    : assignedTasks.filter(t => t.status === 'done');
   const capacityAvailable = metrics?.capacityHours !== null && metrics?.capacityHours !== undefined;
   const allocatedHours = Number(metrics?.allocatedHours) || 0;
   const remainingCapacity = capacityAvailable ? Number(metrics.capacityHours) - allocatedHours : null;
@@ -220,11 +228,13 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
 
           <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-[#0F172A] text-sm">Assigned Sprint Tasks ({assignedTasks.length})</h3>
-              <span className="text-xs font-semibold text-[#2563EB]">{completedTasks.length} / {assignedTasks.length} Completed</span>
+              <h3 className="font-bold text-[#0F172A] text-sm">{completedSprint ? 'Committed Sprint Tasks' : 'Assigned Sprint Tasks'} ({historicalSnapshotUnavailable ? 'â€”' : assignedTasks.length})</h3>
+              <span className="text-xs font-semibold text-[#2563EB]">{historicalSnapshotUnavailable ? 'Historical data unavailable' : `${completedTasks.length} / ${assignedTasks.length} Completed`}</span>
             </div>
 
-            {assignedTasks.length === 0 ? (
+            {historicalSnapshotUnavailable ? (
+              <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">Historical closure records were not saved for this sprint. Current task assignments are not used to reconstruct past sprint totals.</p>
+            ) : assignedTasks.length === 0 ? (
               <p className="text-xs text-[#475569]">No tasks currently assigned to this sprint.</p>
             ) : (
               <div className="space-y-3">
@@ -234,6 +244,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
                       <div className="flex items-center space-x-2">
                         <span className="font-mono text-xs font-bold text-[#2563EB]">{t.taskId || 'TASK'}</span>
                         <span className="text-xs font-semibold text-[#0F172A]">{t.title}</span>
+                        {carriedOverTaskIds.has(String(t._id)) && <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-bold uppercase text-amber-700">Carried over</span>}
                       </div>
                       <p className="text-[11px] text-[#475569] mt-1">{t.description || 'No description'}</p>
                     </div>
@@ -270,30 +281,37 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Sprint Capacity:</span>
-                <span className="font-bold text-[#2563EB]">{metrics?.capacityHours === null ? 'Not configured' : metrics ? `${(Number(metrics.capacityHours) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} Hours` : 'â€”'}</span>
+                <span className="font-bold text-[#2563EB]">{historicalSnapshotUnavailable ? 'Unavailable' : metrics?.capacityHours === null ? 'Not configured' : metrics ? `${(Number(metrics.capacityHours) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} Hours` : 'â€”'}</span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Allocated Hours:</span>
-                <span className="font-bold text-[#0F172A]">{metrics ? `${formatHours(allocatedHours)} Hours` : 'â€”'}</span>
+                <span className="font-bold text-[#0F172A]">{historicalSnapshotUnavailable ? 'Unavailable' : metrics ? `${formatHours(allocatedHours)} Hours` : 'â€”'}</span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Remaining Capacity:</span>
                 <span className={`font-bold ${remainingCapacity !== null && remainingCapacity < 0 ? 'text-rose-600' : 'text-[#0F172A]'}`}>
-                  {remainingCapacity === null ? metrics ? 'Not configured' : 'â€”' : `${formatHours(remainingCapacity)} Hours`}
+                  {historicalSnapshotUnavailable ? 'Unavailable' : remainingCapacity === null ? metrics ? 'Not configured' : 'â€”' : `${formatHours(remainingCapacity)} Hours`}
                 </span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Capacity Utilization:</span>
                 <span className={`font-bold ${metrics?.isExceeded ? 'text-rose-600' : 'text-[#0F172A]'}`}>
                   {metrics?.capacityUtilization === null || metrics?.capacityUtilization === undefined
-                    ? metrics ? (metrics.isExceeded ? 'Over capacity' : 'Not configured') : 'â€”'
+                    ? historicalSnapshotUnavailable ? 'Unavailable' : metrics ? (metrics.isExceeded ? 'Over capacity' : 'Not configured') : 'â€”'
                     : `${Number(metrics.capacityUtilization).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`}
                 </span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Planned Story Points:</span>
-                <span className="font-bold text-[#0F172A]">{Number(metrics?.plannedStoryPoints) || 0} pts</span>
+                <span className="font-bold text-[#0F172A]">{historicalSnapshotUnavailable ? 'Unavailable' : `${Number(metrics?.plannedStoryPoints) || 0} pts`}</span>
               </div>
+              {completedSprint && closureSnapshot && <>
+                <div className="flex justify-between pb-2 border-b border-slate-100"><span className="text-[#475569]">Completed Story Points:</span><span className="font-bold text-emerald-700">{Number(closureSnapshot.completedStoryPoints) || 0} pts</span></div>
+                <div className="flex justify-between pb-2 border-b border-slate-100"><span className="text-[#475569]">Carried Over Tasks:</span><span className="font-bold text-[#0F172A]">{Number(closureSnapshot.carriedOverTaskCount) || 0}</span></div>
+                <div className="flex justify-between pb-2 border-b border-slate-100"><span className="text-[#475569]">Completion:</span><span className="font-bold text-[#0F172A]">{Number(closureSnapshot.completionPercentage) || 0}%</span></div>
+                <div className="flex justify-between pb-2 border-b border-slate-100"><span className="text-[#475569]">Closed:</span><span className="font-bold text-[#0F172A]">{closureSnapshot.closedAt ? formatDate(closureSnapshot.closedAt) : 'â€”'}</span></div>
+                <div className="flex justify-between pb-2 border-b border-slate-100"><span className="text-[#475569]">Carryover Destination:</span><span className="max-w-[58%] truncate text-right font-bold text-[#0F172A]">{closureSnapshot.carryoverDestination?.type === 'sprint' ? closureSnapshot.carryoverDestination.sprintName : closureSnapshot.carryoverDestination?.type === 'backlog' ? 'Project Backlog' : 'None'}</span></div>
+              </>}
             </div>
 
             {metrics?.capacityConfigurationWarning && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] leading-5 text-amber-800">{metrics.capacityConfigurationWarning}</div>}
