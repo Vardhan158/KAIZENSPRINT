@@ -9,6 +9,7 @@ const { getPaginationAndFilters } = require('../../middleware/pagination');
 const { sendNotification, logAudit } = require('../../../utils/notifier');
 const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
 const { requireMutableTask, requireOpenSprintForTask } = require('../../../middleware/taskSprintProtection');
+const { validateTaskAssignment } = require('../../../middleware/taskAssignmentValidation');
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role || '').toLowerCase() !== 'admin') {
@@ -78,7 +79,7 @@ router.get('/', authenticateToken, async (req, res) => {
 });
 
 // POST /issues (Admin only - task creation & initial assignment)
-router.post('/', authenticateToken, requireAdmin, requireOpenSprintForTask, async (req, res) => {
+router.post('/', authenticateToken, requireAdmin, validateTaskAssignment, requireOpenSprintForTask, async (req, res) => {
   try {
     const { projectId, assigneeId } = req.body;
     if (projectId && assigneeId) {
@@ -142,7 +143,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
 });
 
 // PATCH /issues/:id (With Optimistic Concurrency Control & Assignment Checks)
-router.patch('/:id', authenticateToken, authorizeIssueModification, requireMutableTask, requireOpenSprintForTask, async (req, res) => {
+router.patch('/:id', authenticateToken, authorizeIssueModification, requireMutableTask, validateTaskAssignment, requireOpenSprintForTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -217,7 +218,7 @@ router.patch('/:id/status', authenticateToken, authorizeIssueModification, requi
 });
 
 // PATCH /issues/:id/assign (Admin only)
-router.patch('/:id/assign', authenticateToken, requireAdmin, requireMutableTask, async (req, res) => {
+router.patch('/:id/assign', authenticateToken, requireAdmin, requireMutableTask, validateTaskAssignment, async (req, res) => {
   try {
     const { assigneeId } = req.body;
     const task = await Task.findById(req.params.id);
