@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CalendarDays, FolderKanban, Hash } from 'lucide-react';
+import { ArrowLeft, CalendarDays, FolderKanban, Hash, Lock } from 'lucide-react';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 
@@ -34,14 +34,14 @@ export default function EmployeeTaskAssignmentView({ token }) {
     return () => controller.abort();
   }, [id, token]);
 
-  if (loading) return <div className="rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500 shadow-sm" role="status">Loading assigned task…</div>;
+  if (loading) return <div className="rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500 shadow-sm" role="status">Loading assigned taskâ€¦</div>;
   if (error || !task) return <section className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm"><p className="text-sm font-semibold text-slate-700">{error || 'Task not found.'}</p><Link to="/employee/tasks" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-blue-600"><ArrowLeft className="h-4 w-4" />Back to my tasks</Link></section>;
 
   const projectId = task.projectId?._id || task.projectId;
   return <div className="space-y-5 font-sans">
     <Link to="/employee/tasks" className="inline-flex items-center gap-2 text-sm font-semibold text-blue-600 hover:text-blue-700"><ArrowLeft className="h-4 w-4" />Back to my tasks</Link>
     <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-      <div className="flex flex-wrap items-center gap-3"><span className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700"><Hash className="h-3.5 w-3.5" />{task.taskId || 'Task'}</span><span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold capitalize text-slate-700">{String(task.status || 'todo').replace('_', ' ')}</span><span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold capitalize text-indigo-700">{task.priority || 'medium'} priority</span></div>
+      <div className="flex flex-wrap items-center gap-3"><span className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700"><Hash className="h-3.5 w-3.5" />{task.taskId || 'Task'}</span><span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold capitalize text-slate-700">{String(task.status || 'todo').replace('_', ' ')}</span><span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold capitalize text-indigo-700">{task.priority || 'medium'} priority</span>{String(task.sprintId?.status || '').toLowerCase() === 'completed' && <span title="Task locked because the sprint is completed." aria-label="Task locked because the sprint is completed." className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-500"><Lock className="h-4 w-4" /></span>}</div>
       <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900">{task.title}</h1>
       <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{task.description || 'No task description has been added.'}</p>
       <div className="mt-6 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2">
@@ -51,3 +51,4 @@ export default function EmployeeTaskAssignmentView({ token }) {
     </section>
   </div>;
 }
+
