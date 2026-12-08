@@ -168,13 +168,14 @@ router.get('/:id/metrics', authenticateToken, async (req, res) => {
     const isAssigned = (sprint.members || []).some(member => String(member) === String(req.user?.id));
     if (!isAdmin && !isAssigned) return res.status(403).json({ error: 'Access denied.' });
     const metrics = await getSprintMetrics(req.params.id);
+    const historicalUnavailable = metrics?.historicalSnapshotAvailable === false;
     res.json({
       ...metrics,
-      baselineStoryPoints: metrics?.plannedStoryPoints || 0,
-      currentScopePoints: metrics?.plannedStoryPoints || 0,
-      remainingWorkPoints: Math.max(0, (metrics?.plannedStoryPoints || 0) - (metrics?.completedPoints || 0)),
-      scopeChangePoints: 0,
-      velocity: metrics?.completedPoints || 0
+      baselineStoryPoints: historicalUnavailable ? null : metrics?.plannedStoryPoints ?? 0,
+      currentScopePoints: historicalUnavailable ? null : metrics?.plannedStoryPoints ?? 0,
+      remainingWorkPoints: historicalUnavailable ? null : Math.max(0, (metrics?.plannedStoryPoints || 0) - (metrics?.completedPoints || 0)),
+      scopeChangePoints: historicalUnavailable ? null : 0,
+      velocity: historicalUnavailable ? null : metrics?.completedPoints ?? 0
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
