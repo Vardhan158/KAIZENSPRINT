@@ -10,7 +10,8 @@ const statusStyle = {
   Planning: 'bg-purple-50 text-purple-700 border-purple-200 font-medium',
   active: 'bg-emerald-50 text-emerald-700 border-emerald-200 font-medium',
   completed: 'bg-blue-50 text-blue-700 border-blue-200 font-medium',
-  planning: 'bg-amber-50 text-amber-700 border-amber-200 font-medium'
+  planning: 'bg-amber-50 text-amber-700 border-amber-200 font-medium',
+  planned: 'bg-amber-50 text-amber-700 border-amber-200 font-medium'
 };
 
 export default function CalendarTimelineView({ tasks = [], sprints = [], projects = [], users = [], token, fetchAllData }) {

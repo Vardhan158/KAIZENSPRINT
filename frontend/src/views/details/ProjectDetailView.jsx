@@ -298,11 +298,7 @@ function SprintPlanningWorkspace({ project, projectSprints, projectTasks, users,
       .some(value => String(value || '').toLowerCase().includes(query));
     return matchesSearch && (statusFilter === 'All' || getSprintCategory(sprint) === statusFilter);
   });
-  const teamMembers = [
-    ...(Array.isArray(project.members) ? project.members : []),
-    ...(project.lead ? [project.lead] : [])
-  ].map(member => member?._id || member).filter(Boolean);
-  const initialMembers = [...new Set(teamMembers.map(String))];
+  const initialMembers = project.lead ? [String(project.lead?._id || project.lead)] : [];
 
   return <div className="space-y-5 font-sans">
     <section className="relative overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-white to-blue-50/60 p-5 shadow-sm sm:p-6">
