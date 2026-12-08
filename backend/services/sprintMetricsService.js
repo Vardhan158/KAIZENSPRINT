@@ -1,0 +1,77 @@
+const mongoose = require('mongoose');
+const Sprint = require('../models/Sprint');
+const Task = require('../models/Task');
+const Setting = require('../models/Setting');
+
+const toDateOnly = value => {
+  if (!value) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+  }
+  const raw = String(value).trim();
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    const [year, month, day] = iso.slice(1).map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date : null;
+  }
+  const dmy = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (dmy) {
+    const [day, month, year] = dmy.slice(1).map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date : null;
+  }
+  return null;
+};
+
+const configuredWorkingDaysInRange = (startValue, endValue, configuredDays) => {
+  const start = toDateOnly(startValue);
+  const end = toDateOnly(endValue);
+  if (!start || !end || end < start || !Array.isArray(configuredDays)) return 0;
+  const activeDays = new Set(configuredDays.map(day => String(day).trim().toLowerCase()));
+  const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  let count = 0;
+  for (let cursor = start; cursor <= end; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+    if (activeDays.has(weekdays[cursor.getUTCDay()])) count += 1;
+  }
+  return count;
+};
+
+async function getSprintMetrics(sprintId) {
+  if (!mongoose.isValidObjectId(sprintId)) return null;
+  const sprint = await Sprint.findById(sprintId).select('members startDate endDate');
+  if (!sprint) return null;
+  const [settings, tasks] = await Promise.all([
+    Setting.findOne().select('workingDays').lean(),
+    Task.find({ sprintId: sprint._id }).select('storyPoints estimatedHours status').lean()
+  ]);
+  const workingDays = configuredWorkingDaysInRange(sprint.startDate, sprint.endDate, settings?.workingDays?.workDays);
+  const hoursPerDay = Number(settings?.workingDays?.standardHoursPerDay);
+  const configuredHoursPerDay = Number.isFinite(hoursPerDay) && hoursPerDay > 0 ? hoursPerDay : 0;
+  const memberCount = new Set((sprint.members || []).map(member => String(member?._id || member))).size;
+  const capacityHours = memberCount * workingDays * configuredHoursPerDay;
+  const allocatedHours = tasks.reduce((total, task) => total + (Number(task.estimatedHours) || 0), 0);
+  const plannedStoryPoints = tasks.reduce((total, task) => total + (Number(task.storyPoints) || 0), 0);
+  const completedPoints = tasks.filter(task => String(task.status || '').toLowerCase() === 'done')
+    .reduce((total, task) => total + (Number(task.storyPoints) || 0), 0);
+  const capacityPercentage = capacityHours > 0 ? Math.round((allocatedHours / capacityHours) * 100) : 0;
+  const completionPercentage = plannedStoryPoints > 0 ? Math.round((completedPoints / plannedStoryPoints) * 100) : 0;
+
+  return {
+    sprintId: String(sprint._id),
+    memberCount,
+    workingDays,
+    hoursPerDay: configuredHoursPerDay,
+    capacityHours,
+    allocatedHours,
+    capacityPercentage,
+    isExceeded: allocatedHours > capacityHours,
+    plannedStoryPoints,
+    taskCount: tasks.length,
+    completedPoints,
+    completionPercentage
+  };
+}
+
+module.exports = { getSprintMetrics };
+
