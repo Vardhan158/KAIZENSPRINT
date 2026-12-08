@@ -33,12 +33,12 @@ const sprintDurationDays = (startValue, endValue) => {
 
 const formatHours = value => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
-export default function SprintDetailView({ token, currentUser, fetchAllData, onSprintUpdated, users = [] }) {
+export default function SprintDetailView({ token, currentUser, fetchAllData, onSprintUpdated, users = [], tasks: taskRecords = [], taskDataLoaded = false }) {
   const { projectId, sprintId } = useParams();
 
   const [sprint, setSprint] = useState(null);
   const [availableSprints, setAvailableSprints] = useState([]);
-  const [tasks, setTasks] = useState([]);
+  const [boardTasks, setBoardTasks] = useState([]);
   const [metrics, setMetrics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -70,7 +70,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
         const [sTasks, sprintMetrics] = await Promise.all([tRes.json(), mRes.json()]);
         if (!tRes.ok) throw new Error(sTasks.error || 'Failed to load sprint tasks.');
         if (!mRes.ok) throw new Error(sprintMetrics.error || 'Failed to load sprint metrics.');
-        setTasks(Array.isArray(sTasks) ? sTasks : []);
+        setBoardTasks(Array.isArray(sTasks) ? sTasks : []);
         setMetrics(sprintMetrics);
       }
     } catch (err) {
@@ -87,6 +87,21 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
     loadSprintDetails(controller.signal);
     return () => controller.abort();
   }, [loadSprintDetails]);
+
+  useEffect(() => {
+    if (!taskDataLoaded || !sprint?._id) return undefined;
+    const controller = new AbortController();
+    fetch(`${API_BASE}/sprints/${sprint._id}/metrics`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal
+    }).then(async response => {
+      const data = await response.json();
+      if (response.ok) setMetrics(data);
+    }).catch(error => {
+      if (error.name !== 'AbortError') toast.error('Unable to refresh sprint capacity metrics.');
+    });
+    return () => controller.abort();
+  }, [taskRecords, taskDataLoaded, sprint?._id, token]);
 
   const handleUpdateStatus = async (newStatus, carryoverSprintId) => {
     if (!sprint) return;
@@ -139,9 +154,10 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
   const completedSprint = String(sprint.status || '').toLowerCase() === 'completed';
   const closureSnapshot = sprint.closureSnapshot || null;
   const historicalSnapshotUnavailable = completedSprint && !closureSnapshot;
+  const liveSprintTasks = taskRecords.filter(task => String(task.sprintId?._id || task.sprintId || '') === String(sprint._id));
   const assignedTasks = completedSprint
     ? (closureSnapshot?.committedTasks || []).map(task => ({ ...task, _id: task.taskMongoId || task._id }))
-    : tasks;
+    : taskDataLoaded ? liveSprintTasks : boardTasks;
   const carriedOverTaskIds = new Set((closureSnapshot?.carriedOverTasks || []).map(task => String(task.taskMongoId || task._id || '')));
   const projectIdForSprint = String(sprint.projectId?._id || sprint.projectId || '');
   const plannedDestinationSprints = availableSprints.filter(item =>
@@ -378,7 +394,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
       {showCompleteModal && (
         <CompleteSprintModal
           sprint={sprint}
-          tasks={tasks}
+          tasks={assignedTasks}
           destinationSprints={plannedDestinationSprints}
           loading={actionLoading}
           onConfirm={carryoverSprintId => handleUpdateStatus('completed', carryoverSprintId)}
