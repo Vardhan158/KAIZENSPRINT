@@ -66,7 +66,6 @@ export default function CompleteSprintModal({ sprint, tasks = [], destinationSpr
           </button>
           <button
             type="button"
-            disabled={loading}
             onClick={() => onConfirm(pendingTasks.length ? (destination === 'backlog' ? null : destination) : undefined)}
             disabled={loading || (pendingTasks.length > 0 && !destination)}
             className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 text-xs font-semibold shadow-sm transition cursor-pointer disabled:opacity-60 flex items-center space-x-1.5"
