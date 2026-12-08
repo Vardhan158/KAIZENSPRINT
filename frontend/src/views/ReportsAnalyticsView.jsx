@@ -21,8 +21,11 @@ export default function ReportsAnalyticsView({ tasks = [], bugs = [], sprints = 
   const todoTasks = safeTasks.filter(t => t.status === 'todo' || t.status === 'backlog').length;
   const overdueTasks = safeTasks.filter(t => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== 'done');
 
-  const totalStoryPoints = safeTasks.reduce((sum, t) => sum + (Number(t.storyPoints) || 3), 0);
-  const completedStoryPoints = safeTasks.filter(t => t.status === 'done').reduce((sum, t) => sum + (Number(t.storyPoints) || 3), 0);
+  const closedSprintHistory = safeSprints.filter(sprint => String(sprint.status || '').toLowerCase() === 'completed');
+  const availableClosureSnapshots = closedSprintHistory.map(sprint => sprint.closureSnapshot).filter(Boolean);
+  const totalStoryPoints = availableClosureSnapshots.reduce((sum, snapshot) => sum + (Number(snapshot.plannedStoryPoints) || 0), 0);
+  const completedStoryPoints = availableClosureSnapshots.reduce((sum, snapshot) => sum + (Number(snapshot.completedStoryPoints) || 0), 0);
+  const sprintsMissingClosureHistory = closedSprintHistory.filter(sprint => !sprint.closureSnapshot);
 
   const openBugs = safeBugs.filter(b => b.workflowStatus !== 'Closed').length;
   const resolvedBugs = safeBugs.filter(b => b.workflowStatus === 'Closed').length;
@@ -187,10 +190,11 @@ export default function ReportsAnalyticsView({ tasks = [], bugs = [], sprints = 
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50">
                 <span className="text-[#475569] block font-medium">Average Sprint Velocity</span>
                 <span className="text-2xl font-extrabold text-purple-700 mt-1 block">
-                  {safeSprints.length ? Math.round(completedStoryPoints / safeSprints.length) : completedStoryPoints} pts / sprint
+                  {availableClosureSnapshots.length ? `${Math.round(completedStoryPoints / availableClosureSnapshots.length)} pts / sprint` : 'â€”'}
                 </span>
               </div>
             </div>
+            {sprintsMissingClosureHistory.length > 0 && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">Historical closure snapshots are unavailable for {sprintsMissingClosureHistory.length} completed sprint{sprintsMissingClosureHistory.length === 1 ? '' : 's'}. Those totals are excluded rather than reconstructed from current task assignments.</p>}
           </div>
         )}
 
@@ -281,3 +285,4 @@ export default function ReportsAnalyticsView({ tasks = [], bugs = [], sprints = 
     </section>
   );
 }
+
