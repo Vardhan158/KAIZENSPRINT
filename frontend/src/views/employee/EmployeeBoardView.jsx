@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, FolderKanban, ListTodo } from 'lucide-react';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
-const columns = [['To Do', ['todo', 'backlog']], ['In Progress', ['in_progress']], ['In Review', ['review', 'testing']], ['Completed', ['done']]];
+const columns = [['To Do', ['todo', 'backlog']], ['In Progress', ['in_progress']], ['In Review', ['review', 'testing']], ['Completed', ['done', 'completed']]];
 const formatSprintStatus = value => String(value || '').trim().toLowerCase().replace(/\b\w/g, character => character.toUpperCase());
 
 export default function EmployeeBoardView({ currentUser, tasks: taskRecords = [], token }) {
-  const [board, setBoard] = useState({ projects: [], sprints: [], selectedSprint: null, tasks: [], historicalSnapshotAvailable: true });
+  const [board, setBoard] = useState({ projects: [], sprints: [], selectedSprint: null, tasks: [], historicalSnapshotAvailable: true, historicalTaskDataAvailable: true, historicalDataSource: null });
   const [projectId, setProjectId] = useState('');
   const [sprintId, setSprintId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -37,7 +37,9 @@ export default function EmployeeBoardView({ currentUser, tasks: taskRecords = []
           sprints: Array.isArray(data.sprints) ? data.sprints : [],
           selectedSprint: data.selectedSprint || null,
           tasks: Array.isArray(data.tasks) ? data.tasks : [],
-          historicalSnapshotAvailable: data.historicalSnapshotAvailable !== false
+          historicalSnapshotAvailable: data.historicalSnapshotAvailable !== false,
+          historicalTaskDataAvailable: data.historicalTaskDataAvailable !== false,
+          historicalDataSource: data.historicalDataSource || null
         });
         if (!sprintId && data.selectedSprint?._id) setSprintId(String(data.selectedSprint._id));
       } catch (loadError) {
@@ -65,7 +67,7 @@ export default function EmployeeBoardView({ currentUser, tasks: taskRecords = []
   const employeeId = currentUser?.id || currentUser?._id;
   const ownedTasks = board.tasks.filter(task => {
     const taskAssigneeId = task.assigneeId?._id || task.assigneeId;
-    return task.historical || String(taskAssigneeId || '') === String(employeeId || '');
+    return String(taskAssigneeId || '') === String(employeeId || '');
   });
 
   return <div className="space-y-6 font-sans">
@@ -109,7 +111,9 @@ export default function EmployeeBoardView({ currentUser, tasks: taskRecords = []
       <CalendarDays className="mx-auto h-9 w-9 text-blue-500" />
       <h3 className="mt-3 text-base font-bold text-slate-900">No active sprint available</h3>
       <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-slate-500">Choose a project and sprint above to view your assigned work, including historical sprints.</p>
-    </section> : isCompletedSprint && !board.historicalSnapshotAvailable ? <section role="status" className="rounded-2xl border border-amber-200 bg-amber-50 px-6 py-8 text-center text-sm text-amber-800">Historical task details are unavailable for this completed sprint.</section> : <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
+    </section> : isCompletedSprint && !board.historicalTaskDataAvailable ? <section role="status" className="rounded-2xl border border-amber-200 bg-amber-50 px-6 py-8 text-center text-sm text-amber-800">Historical task details are unavailable for this completed sprint.</section> : <div className="space-y-3">
+      {isCompletedSprint && !board.historicalSnapshotAvailable && board.historicalDataSource === 'task_records' && <p role="status" className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs text-blue-800">Historical tasks were recovered from existing MongoDB records and are shown read-only.</p>}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
       {columns.map(([title, statuses]) => {
         const items = ownedTasks.filter(task => statuses.includes(String(task.status || '').toLowerCase()));
         return <section key={title} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -124,6 +128,7 @@ export default function EmployeeBoardView({ currentUser, tasks: taskRecords = []
           </div>
         </section>;
       })}
+      </div>
     </div>}
   </div>;
 }
