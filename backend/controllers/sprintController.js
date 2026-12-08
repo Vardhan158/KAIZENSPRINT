@@ -7,6 +7,7 @@ const DailyStandup = require('../src/database/models/DailyStandup');
 const { getSprintMetrics } = require('../services/sprintMetricsService');
 const { sendNotification, logAudit } = require('../utils/notifier');
 const { queueAssignmentEmail } = require('../services/EmailNotificationService');
+const SprintService = require('../src/modules/sprints/sprint.service');
 
 const parseDate = value => {
   if (!value) return null;
@@ -213,67 +214,19 @@ const deleteSprint = async (req, res) => {
 
 const updateSprintStatus = async (req, res) => {
   try {
-    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
-    const { id } = req.params;
-    const { status } = req.body; // 'planning', 'active', 'completed'
-
-    const targetSprint = await Sprint.findById(id);
-    if (!targetSprint) return res.status(404).json({ error: 'Sprint not found' });
-
-    if (targetSprint.status === 'completed' && status !== 'completed') {
-      return res.status(400).json({ error: 'Unauthorized modification: Completed sprints are immutable and cannot be modified or reactivated.' });
-    }
-
-    if (status === 'active') {
-      await Sprint.updateMany({ projectId: targetSprint.projectId, status: 'active' }, { status: 'completed' });
-    }
-
-    const statusChanged = targetSprint.status !== status;
-    const updated = await Sprint.findByIdAndUpdate(id, { status, ...(statusChanged ? { emailNotificationVersion: (targetSprint.emailNotificationVersion || 0) + 1 } : {}) }, { new: true })
-      .populate('projectId')
-      .populate('members', 'name email avatar designation');
-
-    // Notifications for Sprint Members
-    if (updated.members && updated.members.length > 0) {
-      for (const member of updated.members) {
-        if (status === 'active') {
-          await sendNotification(
-            member._id,
-            'Sprint Launched! 🚀',
-            `Sprint "${updated.name}" (${updated.sprintId}) has officially started. Goal: ${updated.goal}`,
-            'sprint_started',
-            req.io
-          );
-        } else if (status === 'completed') {
-          await sendNotification(
-            member._id,
-            'Sprint Completed 🏆',
-            `Sprint "${updated.name}" (${updated.sprintId}) has been successfully completed.`,
-            'sprint_completed',
-            req.io
-          );
-        }
-      }
-    }
-    if (status === 'active' && statusChanged) await queueAssignmentEmail({ eventType: 'sprint_started', sourceType: 'sprint', sourceId: id, recipientIds: updated.members.map((member) => member._id || member), actorId: req.user.id, eventVersion: updated.emailNotificationVersion });
-
-    await logAudit(
-      req.user.id,
-      req.user.name || 'Admin',
-      `SPRINT_${status.toUpperCase()}`,
-      'Sprints',
-      `Sprint ${updated.sprintId} status updated to: ${status}`
+    if (String(req.user?.role || '').toLowerCase() !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+    const updated = await SprintService.updateSprintStatus(
+      req.params.id,
+      req.body.status,
+      req.user,
+      req.io,
+      Object.hasOwn(req.body || {}, 'carryoverSprintId') ? req.body.carryoverSprintId : undefined
     );
-
-    if (req.io) {
-      req.io.emit('sprint_updated', updated);
-    }
     res.json(updated);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message, ...(err.pendingTaskCount !== undefined ? { pendingTaskCount: err.pendingTaskCount } : {}) });
   }
 };
-
 module.exports = { getSprints, getSprintMetricsController, createSprint, updateSprint, deleteSprint, updateSprintStatus };
 
 
