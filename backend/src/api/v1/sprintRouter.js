@@ -6,6 +6,7 @@ const Task = require('../../../models/Task');
 const Setting = require('../../../models/Setting');
 const { authenticateToken } = require('../../../middleware/auth');
 const SprintService = require('../../modules/sprints/sprint.service');
+const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role || '').toLowerCase() !== 'admin') {
@@ -51,7 +52,17 @@ router.patch('/:id', authenticateToken, requireAdmin, async (req, res) => {
     if (existing && existing.status === 'completed') {
       return res.status(400).json({ error: 'Unauthorized modification: Completed sprints are immutable and cannot be modified.' });
     }
-    const updated = await Sprint.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!existing) return res.status(404).json({ error: 'Sprint not found' });
+    const updates = { ...req.body };
+    delete updates.emailNotificationVersion;
+    const oldMembers = new Set((existing.members || []).map(String));
+    const addedMembers = Array.isArray(updates.members) ? updates.members.filter((id) => !oldMembers.has(String(id))) : [];
+    const endDateChanged = updates.endDate && String(updates.endDate) !== String(existing.endDate || '');
+    const startDateChanged = updates.startDate && String(updates.startDate) !== String(existing.startDate || '');
+    if (addedMembers.length || endDateChanged || startDateChanged) updates.emailNotificationVersion = (existing.emailNotificationVersion || 0) + 1;
+    const updated = await Sprint.findByIdAndUpdate(req.params.id, updates, { new: true });
+    if (addedMembers.length) await queueAssignmentEmail({ eventType: 'sprint_assigned', sourceType: 'sprint', sourceId: updated._id, recipientIds: addedMembers, actorId: req.user.id, eventVersion: updated.emailNotificationVersion });
+    if (endDateChanged || startDateChanged) await queueAssignmentEmail({ eventType: 'sprint_deadline_changed', sourceType: 'sprint', sourceId: updated._id, recipientIds: updated.members, actorId: req.user.id, details: { startDate: updated.startDate, endDate: updated.endDate }, eventVersion: updated.emailNotificationVersion });
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });

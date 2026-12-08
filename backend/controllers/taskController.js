@@ -1,6 +1,7 @@
 const Task = require('../models/Task');
 const Project = require('../models/Project');
 const { logAudit } = require('../utils/notifier');
+const { queueAssignmentEmail } = require('../services/EmailNotificationService');
 const { uploadToCloudinary, cloudinary } = require('../infrastructure/storage/cloudinaryService');
 const fs = require('fs/promises');
 const path = require('path');
@@ -71,6 +72,7 @@ const createTask = async (req, res) => {
         timestamp: new Date()
       }]
     });
+    if (newTask.assigneeId) await queueAssignmentEmail({ eventType: 'task_assigned', sourceType: 'task', sourceId: newTask._id, recipientIds: [newTask.assigneeId], actorId: req.user.id, eventVersion: newTask.emailNotificationVersion });
 
     await logAudit(
       req.user.id,
@@ -107,6 +109,12 @@ const updateTask = async (req, res) => {
     }
 
     const updates = { ...req.body };
+    delete updates.emailNotificationVersion;
+    const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
+    const previousAssigneeId = String(task.assigneeId || '');
+    const assignmentChanged = isAdmin && updates.assigneeId && String(updates.assigneeId) !== previousAssigneeId;
+    const deadlineChanged = isAdmin && updates.dueDate && String(updates.dueDate) !== String(task.dueDate || '');
+    if (assignmentChanged || deadlineChanged) updates.emailNotificationVersion = (task.emailNotificationVersion || 0) + 1;
     if (updates.status && updates.status !== task.status) {
       task.auditHistory = task.auditHistory || [];
       task.auditHistory.push({
@@ -119,6 +127,9 @@ const updateTask = async (req, res) => {
 
     Object.assign(task, updates);
     await task.save();
+
+    if (assignmentChanged) await queueAssignmentEmail({ eventType: previousAssigneeId ? 'task_reassigned' : 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, eventVersion: task.emailNotificationVersion });
+    if (deadlineChanged && task.assigneeId) await queueAssignmentEmail({ eventType: 'task_deadline_changed', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, details: { dueDate: task.dueDate }, eventVersion: task.emailNotificationVersion });
 
     const updated = await Task.findById(id)
       .populate('assigneeId', 'name email avatar designation')
@@ -183,6 +194,8 @@ const handleApprovalAction = async (req, res) => {
 
     task.auditHistory = task.auditHistory || [];
 
+    const oldAssigneeId = String(task.assigneeId || '');
+    let notificationType = '';
     if (action === 'Approve') {
       task.status = 'done';
       task.auditHistory.push({
@@ -192,6 +205,7 @@ const handleApprovalAction = async (req, res) => {
         timestamp: new Date()
       });
     } else if (action === 'Request Changes') {
+      notificationType = 'task_changes_requested';
       task.status = 'in_progress';
       task.auditHistory.push({
         action: 'CHANGES_REQUESTED',
@@ -209,6 +223,7 @@ const handleApprovalAction = async (req, res) => {
       });
     } else if (action === 'Reassign' && newAssigneeId) {
       task.assigneeId = newAssigneeId;
+      if (String(newAssigneeId) !== oldAssigneeId) notificationType = 'task_reassigned';
       task.auditHistory.push({
         action: 'TASK_REASSIGNED',
         performedBy: req.user.id,
@@ -217,7 +232,9 @@ const handleApprovalAction = async (req, res) => {
       });
     }
 
+    if (notificationType) task.emailNotificationVersion = (task.emailNotificationVersion || 0) + 1;
     await task.save();
+    if (notificationType && task.assigneeId) await queueAssignmentEmail({ eventType: notificationType, sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, details: notificationType === 'task_changes_requested' ? { feedback: String(feedback || '').trim() } : {}, eventVersion: task.emailNotificationVersion });
     const updated = await Task.findById(id)
       .populate('assigneeId', 'name email avatar designation')
       .populate('projectId')

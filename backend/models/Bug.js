@@ -21,6 +21,7 @@ const bugSchema = new mongoose.Schema({
   },
   reportedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  emailNotificationVersion: { type: Number, default: 1 },
   createdAt: { type: Date, default: Date.now }
 });
 

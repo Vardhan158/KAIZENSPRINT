@@ -2,6 +2,7 @@ const SprintRepository = require('./sprint.repository');
 const Sprint = require('../../../models/Sprint');
 const Task = require('../../../models/Task');
 const { sendNotification, logAudit } = require('../../../utils/notifier');
+const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
 
 async function generateSprintId() {
   const year = new Date().getFullYear();
@@ -53,6 +54,7 @@ class SprintService {
 
     const created = await SprintRepository.create(sprintData);
     const populated = await SprintRepository.findById(created._id);
+    await queueAssignmentEmail({ eventType: 'sprint_assigned', sourceType: 'sprint', sourceId: created._id, recipientIds: created.members, actorId: user.id, eventVersion: created.emailNotificationVersion });
 
     await logAudit(user.id, user.name || 'Admin', 'SPRINT_PLANNED', 'Sprints', `Planned new sprint: ${sprintId} ("${data.name}")`);
 
@@ -83,7 +85,8 @@ class SprintService {
       }
     }
 
-    const updated = await SprintRepository.updateById(id, { status });
+    const statusChanged = targetSprint.status !== status;
+    const updated = await SprintRepository.updateById(id, { status, ...(statusChanged ? { emailNotificationVersion: (targetSprint.emailNotificationVersion || 0) + 1 } : {}) });
 
     if (updated.members && updated.members.length > 0) {
       for (const member of updated.members) {
@@ -94,6 +97,7 @@ class SprintService {
         }
       }
     }
+    if (status === 'active' && statusChanged) await queueAssignmentEmail({ eventType: 'sprint_started', sourceType: 'sprint', sourceId: id, recipientIds: updated.members.map((member) => member._id || member), actorId: user.id, eventVersion: updated.emailNotificationVersion });
 
     await logAudit(user.id, user.name || 'Admin', `SPRINT_${status.toUpperCase()}`, 'Sprints', `Sprint ${updated.sprintId} status updated to: ${status}`);
 

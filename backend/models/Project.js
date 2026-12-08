@@ -12,6 +12,7 @@ const projectSchema = new mongoose.Schema({
   methodology: { type: String, enum: ['Scrum', 'Kanban'], default: 'Scrum' },
   status: { type: String, enum: ['Planned', 'Active', 'On Hold', 'Completed'], default: 'Active' },
   projectColor: { type: String, default: 'from-indigo-500 to-purple-500' },
+  emailNotificationVersion: { type: Number, default: 1 },
   createdAt: { type: Date, default: Date.now }
 });
 

@@ -26,6 +26,7 @@ const ProjectsView = lazy(() => import('./views/ProjectsView'));
 
 const EmployeeDashboardView = lazy(() => import('./views/employee/EmployeeDashboardView'));
 const EmployeeProjectsView = lazy(() => import('./views/employee/EmployeeProjectsView'));
+const EmployeeProjectDetailView = lazy(() => import('./views/employee/EmployeeProjectDetailView'));
 const EmployeeTasksView = lazy(() => import('./views/employee/EmployeeTasksView'));
 const EmployeeBoardView = lazy(() => import('./views/employee/EmployeeBoardView'));
 const EmployeeStandupView = lazy(() => import('./views/employee/EmployeeStandupView'));
@@ -480,6 +481,7 @@ export default function App() {
                       {/* EMPLOYEE ROUTES (Dedicated Separate URLs) */}
                       <Route path="/employee/dashboard" element={<EmployeeDashboardView currentUser={currentUser} tasks={tasks} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />
                       <Route path="/employee/projects" element={<EmployeeProjectsView currentUser={currentUser} projects={projects} />} />
+                      <Route path="/employee/projects/:id" element={<EmployeeProjectDetailView token={token} />} />
                       <Route path="/employee/tasks" element={<EmployeeTasksView currentUser={currentUser} tasks={tasks} projects={projects} token={token} fetchAllData={fetchAllData} />} />
                       <Route path="/employee/board" element={<EmployeeBoardView currentUser={currentUser} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />
                       <Route path="/employee/standups" element={<EmployeeStandupView currentUser={currentUser} progressLogs={progressLogs} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />

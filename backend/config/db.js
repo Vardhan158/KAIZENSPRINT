@@ -26,7 +26,7 @@ const connectDB = async (onConnected) => {
       family: 4
     });
     console.log(`Successfully connected to MongoDB (${process.env.NODE_ENV || 'development'} environment database: ${mongoose.connection.name})!`);
-    if (onConnected) onConnected(true);
+    if (onConnected) await onConnected(true);
   } catch (err) {
     console.error('MongoDB connection error:', err.message);
     process.exit(1);

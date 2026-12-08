@@ -4,6 +4,7 @@ const router = express.Router();
 const Task = require('../../../models/Task');
 const { authenticateToken } = require('../../../middleware/auth');
 const { sendNotification, logAudit } = require('../../../utils/notifier');
+const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role || '').toLowerCase() !== 'admin') {
@@ -54,10 +55,12 @@ router.post('/:id/request-changes', authenticateToken, requireAdmin, async (req,
     const feedback = req.body.feedback || 'Please address review feedback.';
     task.comments.push({ author: req.user.id, text: `[Review Feedback]: ${feedback}` });
     task.auditHistory.push({ action: 'REQUESTED_CHANGES', performedBy: req.user.id, details: feedback });
+    task.emailNotificationVersion = (task.emailNotificationVersion || 0) + 1;
     await task.save();
 
     if (task.assigneeId) {
       await sendNotification(task.assigneeId, 'Changes Requested on Task', `Reviewer requested changes on ${task.taskId}: ${feedback}`, 'changes_requested', req.io);
+      await queueAssignmentEmail({ eventType: 'task_changes_requested', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, details: { feedback: String(feedback).trim() }, eventVersion: task.emailNotificationVersion });
     }
 
     res.json(task);

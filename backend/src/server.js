@@ -7,6 +7,7 @@ const { connectDB } = require('../config/db');
 const { seedInitialData } = require('../seed');
 const Logger = require('../utils/logger');
 const SocketService = require('../infrastructure/sockets/SocketService');
+const { startEmailNotificationWorker } = require('../services/EmailNotificationService');
 
 process.on('unhandledRejection', (reason) => {
   Logger.error('Unhandled Rejection:', reason);
@@ -36,5 +37,6 @@ server.listen(PORT, '0.0.0.0', () => {
   Logger.info(`KaizenSprint Server running on port ${PORT}`);
   connectDB(async (isDbConnected) => {
     await seedInitialData(isDbConnected);
+    if (isDbConnected) await startEmailNotificationWorker();
   });
 });

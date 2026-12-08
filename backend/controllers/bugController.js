@@ -3,6 +3,7 @@ const Bug = require('../models/Bug');
 const User = require('../models/User');
 const { sendNotification, logAudit } = require('../utils/notifier');
 const { uploadToCloudinary } = require('../infrastructure/storage/cloudinaryService');
+const { queueAssignmentEmail } = require('../services/EmailNotificationService');
 
 const getBugs = async (req, res) => {
   try {
@@ -60,6 +61,7 @@ const createBug = async (req, res) => {
 
     if (populated.assignedTo) {
       await sendNotification(populated.assignedTo._id, 'New Bug Assigned', `Bug ${populated.bugId}: "${populated.title}" has been assigned to you.`, 'bug_assigned', req.io);
+      await queueAssignmentEmail({ eventType: 'bug_assigned', sourceType: 'bug', sourceId: created._id, recipientIds: [populated.assignedTo._id], actorId: req.user.id, eventVersion: created.emailNotificationVersion });
     }
 
     if (req.io) req.io.emit('bug_created', populated);
@@ -110,6 +112,15 @@ const updateAssignedBug = async (req, res) => {
     if (!isAdmin && !isAssignee) {
       return res.status(403).json({ error: 'Access denied. You can only work on your assigned bugs.' });
     }
+    if (req.body.assignedTo && !isAdmin) return res.status(403).json({ error: 'Only admins can assign bugs.' });
+
+    const previousAssigneeId = String(bug.assignedTo || '');
+    const nextAssigneeId = req.body.assignedTo ? String(req.body.assignedTo) : previousAssigneeId;
+    const assignmentChanged = isAdmin && nextAssigneeId !== previousAssigneeId;
+    if (assignmentChanged) {
+      bug.assignedTo = req.body.assignedTo || null;
+      bug.emailNotificationVersion = (bug.emailNotificationVersion || 0) + 1;
+    }
 
     if (req.file) {
       const uploadResult = await uploadToCloudinary(req.file.buffer, 'bug_evidence');
@@ -119,6 +130,8 @@ const updateAssignedBug = async (req, res) => {
       bug.notes = req.body.note;
     }
     await bug.save();
+
+    if (assignmentChanged && bug.assignedTo) await queueAssignmentEmail({ eventType: previousAssigneeId ? 'bug_reassigned' : 'bug_assigned', sourceType: 'bug', sourceId: bug._id, recipientIds: [bug.assignedTo], actorId: req.user.id, eventVersion: bug.emailNotificationVersion });
 
     const updated = await Bug.findById(bug._id)
       .populate('assignedTo', 'name email avatar designation')

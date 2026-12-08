@@ -61,6 +61,7 @@ const taskSchema = new mongoose.Schema({
     default: 'task'
   },
   orderIndex: { type: Number, default: 0 },
+  emailNotificationVersion: { type: Number, default: 1 },
   createdAt: { type: Date, default: Date.now }
 });
 

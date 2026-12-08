@@ -36,6 +36,7 @@ const sprintSchema = new mongoose.Schema({
   plannedStoryPoints: { type: Number, default: 34 },
   description: { type: String, default: '' },
   status: { type: String, default: 'planning' },
+  emailNotificationVersion: { type: Number, default: 1 },
   retrospective: retrospectiveSchema,
   createdAt: { type: Date, default: Date.now }
 });

@@ -1,5 +1,6 @@
 const Project = require('../models/Project');
 const { sendNotification, logAudit } = require('../utils/notifier');
+const { queueAssignmentEmail } = require('../services/EmailNotificationService');
 
 const getProjects = async (req, res) => {
   try {
@@ -69,6 +70,10 @@ const createProject = async (req, res) => {
         );
       }
     }
+    const leadId = String(populated.lead?._id || populated.lead);
+    const memberIds = (populated.members || []).map((member) => String(member._id || member)).filter((id) => id !== leadId);
+    if (leadId) await queueAssignmentEmail({ eventType: 'project_lead_assigned', sourceType: 'project', sourceId: created._id, recipientIds: [leadId], actorId: req.user.id, eventVersion: created.emailNotificationVersion });
+    if (memberIds.length) await queueAssignmentEmail({ eventType: 'project_assigned', sourceType: 'project', sourceId: created._id, recipientIds: memberIds, actorId: req.user.id, eventVersion: created.emailNotificationVersion });
 
     await logAudit(
       req.user.id,
@@ -110,9 +115,29 @@ const updateProject = async (req, res) => {
       req.body.key = normalizedKey;
     }
 
-    const updated = await Project.findByIdAndUpdate(id, req.body, { new: true })
+    const before = await Project.findById(id).lean();
+    if (!before) return res.status(404).json({ error: 'Project not found' });
+    const updateData = { ...req.body };
+    delete updateData.emailNotificationVersion;
+    const leadChanged = updateData.lead && String(updateData.lead) !== String(before.lead);
+    const newMembers = Array.isArray(updateData.members)
+      ? updateData.members.filter((memberId) => !(before.members || []).some((existing) => String(existing) === String(memberId)))
+      : [];
+    const endDateChanged = updateData.endDate && String(updateData.endDate) !== String(before.endDate);
+    if (leadChanged || newMembers.length || endDateChanged) updateData.emailNotificationVersion = (before.emailNotificationVersion || 0) + 1;
+    const updated = await Project.findByIdAndUpdate(id, updateData, { new: true })
       .populate('lead', 'name email avatar designation employeeId role')
       .populate('members', 'name email avatar designation employeeId role');
+
+    const newLeadId = leadChanged ? String(updated.lead?._id || updated.lead) : '';
+    const memberIds = [...new Set([...newMembers.map(String), ...(newLeadId ? [newLeadId] : [])])];
+    if (newLeadId) await queueAssignmentEmail({ eventType: 'project_lead_assigned', sourceType: 'project', sourceId: id, recipientIds: [newLeadId], actorId: req.user.id, eventVersion: updated.emailNotificationVersion });
+    const others = memberIds.filter((memberId) => memberId !== newLeadId);
+    if (others.length) await queueAssignmentEmail({ eventType: 'project_assigned', sourceType: 'project', sourceId: id, recipientIds: others, actorId: req.user.id, eventVersion: updated.emailNotificationVersion });
+    if (endDateChanged) {
+      const recipients = [...new Set([String(updated.lead?._id || updated.lead), ...(updated.members || []).map((member) => String(member._id || member))])];
+      await queueAssignmentEmail({ eventType: 'project_deadline_changed', sourceType: 'project', sourceId: id, recipientIds: recipients, actorId: req.user.id, details: { endDate: updated.endDate }, eventVersion: updated.emailNotificationVersion });
+    }
 
     await logAudit(
       req.user.id,

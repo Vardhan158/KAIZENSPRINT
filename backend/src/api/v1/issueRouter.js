@@ -7,6 +7,7 @@ const { authenticateToken } = require('../../../middleware/auth');
 const { authorizeIssueModification } = require('../../../middleware/authorization');
 const { getPaginationAndFilters } = require('../../middleware/pagination');
 const { sendNotification, logAudit } = require('../../../utils/notifier');
+const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role || '').toLowerCase() !== 'admin') {
@@ -92,9 +93,10 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
 
     const count = await Task.countDocuments();
     const taskId = `KGS-${101 + count}`;
-    const taskData = { ...req.body, taskId, reporterId: req.user.id };
+    const taskData = { ...req.body, taskId, reporterId: req.user.id, emailNotificationVersion: 1 };
 
     const created = await Task.create(taskData);
+    if (created.assigneeId) await queueAssignmentEmail({ eventType: 'task_assigned', sourceType: 'task', sourceId: created._id, recipientIds: [created.assigneeId], actorId: req.user.id, eventVersion: created.emailNotificationVersion });
     const populated = await Task.findById(created._id)
       .populate('assigneeId', 'name email avatar designation')
       .populate('projectId');
@@ -165,9 +167,18 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, async (req, 
       }
     }
 
-    Object.assign(task, req.body);
+    const oldAssigneeId = String(task.assigneeId || '');
+    const assignmentChanged = Boolean(req.body.assigneeId && String(req.body.assigneeId) !== oldAssigneeId);
+    const deadlineChanged = Boolean(String(req.user?.role || '').toLowerCase() === 'admin' && req.body.dueDate && String(req.body.dueDate) !== String(task.dueDate || ''));
+    const nextNotificationVersion = (task.emailNotificationVersion || 0) + (assignmentChanged || deadlineChanged ? 1 : 0);
+    const safeUpdates = { ...req.body };
+    delete safeUpdates.emailNotificationVersion;
+    Object.assign(task, safeUpdates);
+    task.emailNotificationVersion = nextNotificationVersion;
     task.version = (task.version || 0) + 1;
     await task.save();
+    if (assignmentChanged) await queueAssignmentEmail({ eventType: oldAssigneeId ? 'task_reassigned' : 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, eventVersion: task.emailNotificationVersion });
+    if (deadlineChanged && task.assigneeId) await queueAssignmentEmail({ eventType: 'task_deadline_changed', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, details: { dueDate: task.dueDate }, eventVersion: task.emailNotificationVersion });
 
     const updated = await Task.findById(task._id)
       .populate('assigneeId', 'name email avatar designation')
@@ -211,7 +222,11 @@ router.patch('/:id/assign', authenticateToken, requireAdmin, async (req, res) =>
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
 
+    const oldAssigneeId = String(task.assigneeId || '');
+    const nextAssigneeId = String(assigneeId || '');
+    const assignmentChanged = oldAssigneeId !== nextAssigneeId;
     task.assigneeId = assigneeId || null;
+    if (assignmentChanged) task.emailNotificationVersion = (task.emailNotificationVersion || 0) + 1;
     task.version = (task.version || 0) + 1;
     await task.save();
 
@@ -219,8 +234,9 @@ router.patch('/:id/assign', authenticateToken, requireAdmin, async (req, res) =>
       .populate('assigneeId', 'name email avatar designation')
       .populate('projectId');
 
-    if (updated.assigneeId) {
+    if (assignmentChanged && updated.assigneeId) {
       await sendNotification(updated.assigneeId._id, 'Task Assigned', `You have been assigned to task ${updated.taskId}: "${updated.title}".`, 'task_assigned', req.io);
+      await queueAssignmentEmail({ eventType: oldAssigneeId ? 'task_reassigned' : 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: [updated.assigneeId._id], actorId: req.user.id, eventVersion: task.emailNotificationVersion });
     }
 
     if (req.io) req.io.emit('task_assigned', updated);

@@ -1,11 +1,18 @@
+const smtpTransporters = new Map();
+let preferredSmtpPort = null;
+const nodemailer = require('nodemailer');
+
+const isConnectionFailure = (error) => ['ECONNECTION', 'ETIMEDOUT', 'ECONNREFUSED', 'ESOCKET', 'EHOSTUNREACH', 'ENETUNREACH'].includes(error?.code)
+  && (!error?.command || error.command === 'CONN');
+
 async function sendBrevoApiEmail({ toEmail, toName, subject, htmlContent }) {
-  const apiKey = process.env.BREVO_API_KEY || process.env.SMTP_PASS || process.env.BREVO_PASS;
-  const senderEmail = process.env.BREVO_SENDER_EMAIL || process.env.BREVO_FROM_EMAIL || 'harshavardhandevang@gmail.com';
+  const apiKey = process.env.BREVO_API_KEY;
+  const senderEmail = process.env.BREVO_SENDER_EMAIL || process.env.BREVO_FROM_EMAIL;
   const senderName = process.env.BREVO_SENDER_NAME || process.env.EMAIL_FROM_NAME || 'Kaizen Sprint';
 
-  if (!apiKey) {
-    console.warn('[Brevo API Warning] BREVO_API_KEY not configured.');
-    return { delivered: false, error: 'BREVO_API_KEY not configured' };
+  if (!apiKey || !senderEmail) {
+    console.warn('[Brevo API Warning] Email provider configuration is incomplete.');
+    return { delivered: false, error: 'Email provider configuration is incomplete.' };
   }
 
   try {
@@ -24,18 +31,73 @@ async function sendBrevoApiEmail({ toEmail, toName, subject, htmlContent }) {
       })
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
     if (response.ok) {
-      console.log(`[Brevo API Success] Email delivered to ${toEmail} (Message ID: ${data.messageId || 'sent'})`);
       return { delivered: true, messageId: data.messageId };
     } else {
-      console.warn(`[Brevo API Failed] Email: ${toEmail}, Reason: ${JSON.stringify(data)}`);
-      return { delivered: false, error: data.message || 'Brevo API error' };
+      const retryable = response.status === 429 || response.status >= 500;
+      return {
+        delivered: false,
+        error: `Brevo API rejected the request (HTTP ${response.status}).`,
+        errorCode: `BREVO_HTTP_${response.status}`,
+        retryable
+      };
     }
-  } catch (err) {
-    console.warn(`[Brevo API Error] Email: ${toEmail}, Reason: ${err.message}`);
-    return { delivered: false, error: err.message };
+  } catch (error) {
+    return {
+      delivered: false,
+      error: 'Brevo API request failed before a response was received.',
+      errorCode: String(error?.code || 'BREVO_NETWORK_ERROR').slice(0, 80),
+      retryable: true
+    };
   }
+}
+
+async function sendSmtpEmail({ toEmail, toName, subject, htmlContent }) {
+  const host = process.env.SMTP_HOST;
+  const port = Number(process.env.SMTP_PORT) || 587;
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  const from = process.env.SMTP_FROM;
+  if (!host || !user || !pass || !from) throw new Error('Brevo SMTP configuration is incomplete.');
+  if (![465, 587, 2525].includes(port)) throw new Error('Unsupported Brevo SMTP port.');
+  const ports = [...new Set([preferredSmtpPort || port, port, 465, 587, 2525])];
+  let lastError;
+  for (const smtpPort of ports) {
+    let transporter = smtpTransporters.get(smtpPort);
+    if (!transporter) {
+      transporter = nodemailer.createTransport({
+        host,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        requireTLS: smtpPort !== 465,
+        pool: true,
+        maxConnections: 3,
+        maxMessages: 100,
+        connectionTimeout: 20_000,
+        greetingTimeout: 20_000,
+        socketTimeout: 45_000,
+        auth: { user, pass }
+      });
+      smtpTransporters.set(smtpPort, transporter);
+    }
+    try {
+      const result = await transporter.sendMail({
+        from: process.env.EMAIL_FROM_NAME ? { name: process.env.EMAIL_FROM_NAME, address: from } : from,
+        to: { name: toName || '', address: toEmail },
+        subject,
+        html: htmlContent
+      });
+      preferredSmtpPort = smtpPort;
+      return { delivered: true, messageId: result.messageId };
+    } catch (error) {
+      lastError = error;
+      if (!isConnectionFailure(error)) throw error;
+      transporter.close();
+      smtpTransporters.delete(smtpPort);
+    }
+  }
+  throw lastError || new Error('Brevo SMTP connection failed.');
 }
 
 async function sendEmployeeInvitation({ email, name, token, employeeId }) {
@@ -77,4 +139,4 @@ async function sendPasswordResetEmail({ email, name, token }) {
   return await sendBrevoApiEmail({ toEmail: email, toName: name, subject, htmlContent });
 }
 
-module.exports = { sendEmployeeInvitation, sendPasswordResetEmail };
+module.exports = { sendBrevoApiEmail, sendEmployeeInvitation, sendPasswordResetEmail, sendSmtpEmail };

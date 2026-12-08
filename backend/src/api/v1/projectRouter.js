@@ -6,6 +6,7 @@ const Task = require('../../../models/Task');
 const { authenticateToken } = require('../../../middleware/auth');
 const { authorizeProjectAccess } = require('../../../middleware/authorization');
 const { getPaginationAndFilters } = require('../../middleware/pagination');
+const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role || '').toLowerCase() !== 'admin') {
@@ -40,7 +41,11 @@ router.get('/', authenticateToken, async (req, res) => {
 // POST /projects (Admin only)
 router.post('/', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const created = await Project.create(req.body);
+    const created = await Project.create({ ...req.body, emailNotificationVersion: 1 });
+    const leadId = String(created.lead || '');
+    const memberIds = [...new Set((created.members || []).map(String).filter((id) => id !== leadId))];
+    if (leadId) await queueAssignmentEmail({ eventType: 'project_lead_assigned', sourceType: 'project', sourceId: created._id, recipientIds: [leadId], actorId: req.user.id, eventVersion: created.emailNotificationVersion });
+    if (memberIds.length) await queueAssignmentEmail({ eventType: 'project_assigned', sourceType: 'project', sourceId: created._id, recipientIds: memberIds, actorId: req.user.id, eventVersion: created.emailNotificationVersion });
     res.json(created);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -63,7 +68,20 @@ router.get('/:id', authenticateToken, authorizeProjectAccess, async (req, res) =
 // PATCH /projects/:id (Admin only)
 router.patch('/:id', authenticateToken, requireAdmin, authorizeProjectAccess, async (req, res) => {
   try {
-    const updated = await Project.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const before = await Project.findById(req.params.id);
+    if (!before) return res.status(404).json({ error: 'Project not found' });
+    const update = { ...req.body };
+    delete update.emailNotificationVersion;
+    const leadChanged = update.lead && String(update.lead) !== String(before.lead);
+    const newMembers = Array.isArray(update.members) ? update.members.filter((id) => !(before.members || []).some((existing) => String(existing) === String(id))) : [];
+    const deadlineChanged = update.endDate && String(update.endDate) !== String(before.endDate);
+    if (leadChanged || newMembers.length || deadlineChanged) update.emailNotificationVersion = (before.emailNotificationVersion || 0) + 1;
+    const updated = await Project.findByIdAndUpdate(req.params.id, update, { new: true });
+    const leadId = leadChanged ? String(updated.lead || '') : '';
+    if (leadId) await queueAssignmentEmail({ eventType: 'project_lead_assigned', sourceType: 'project', sourceId: updated._id, recipientIds: [leadId], actorId: req.user.id, eventVersion: updated.emailNotificationVersion });
+    const memberIds = [...new Set([...newMembers.map(String), ...(leadId ? [leadId] : [])])].filter((id) => id !== leadId);
+    if (memberIds.length) await queueAssignmentEmail({ eventType: 'project_assigned', sourceType: 'project', sourceId: updated._id, recipientIds: memberIds, actorId: req.user.id, eventVersion: updated.emailNotificationVersion });
+    if (deadlineChanged) await queueAssignmentEmail({ eventType: 'project_deadline_changed', sourceType: 'project', sourceId: updated._id, recipientIds: [updated.lead, ...updated.members], actorId: req.user.id, details: { endDate: updated.endDate }, eventVersion: updated.emailNotificationVersion });
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -85,9 +103,11 @@ router.post('/:id/members', authenticateToken, requireAdmin, authorizeProjectAcc
   try {
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ error: 'Project not found' });
-    if (req.body.employeeId && !project.members.includes(req.body.employeeId)) {
+    if (req.body.employeeId && !project.members.some((memberId) => String(memberId) === String(req.body.employeeId))) {
       project.members.push(req.body.employeeId);
+      project.emailNotificationVersion = (project.emailNotificationVersion || 0) + 1;
       await project.save();
+      await queueAssignmentEmail({ eventType: 'project_assigned', sourceType: 'project', sourceId: project._id, recipientIds: [req.body.employeeId], actorId: req.user.id, eventVersion: project.emailNotificationVersion });
     }
     res.json(project);
   } catch (err) {
