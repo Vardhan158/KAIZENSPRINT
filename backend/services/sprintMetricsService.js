@@ -37,14 +37,60 @@ const configuredWorkingDaysInRange = (startValue, endValue, configuredDays) => {
   return count;
 };
 
-async function getSprintMetrics(sprintId) {
+async function getSprintMetrics(sprintId, options = {}) {
   if (!mongoose.isValidObjectId(sprintId)) return null;
-  const sprint = await Sprint.findById(sprintId).select('members startDate endDate');
+  const sprint = options.sprint || await Sprint.findById(sprintId).select('members startDate endDate status closureSnapshot').session(options.session || null);
   if (!sprint) return null;
-  const [settings, tasks] = await Promise.all([
-    Setting.findOne().lean(),
-    Task.find({ sprintId: sprint._id }).select('storyPoints estimatedHours status').lean()
-  ]);
+  const snapshot = sprint.closureSnapshot;
+  if (String(sprint.status || '').toLowerCase() === 'completed') {
+    if (!snapshot) {
+      return {
+        sprintId: String(sprint._id),
+        memberCount: new Set((sprint.members || []).map(member => String(member?._id || member))).size,
+        historicalSnapshotAvailable: false,
+        capacityHours: null,
+        allocatedHours: null,
+        plannedStoryPoints: null,
+        taskCount: null,
+        completedPoints: null,
+        completionPercentage: null,
+        capacityUtilization: null,
+        capacityConfigurationWarning: 'Historical closure data is unavailable for this completed sprint.'
+      };
+    }
+    const capacity = snapshot.sprintCapacityHours;
+    const allocatedHours = Number(snapshot.originalAllocatedHours) || 0;
+    return {
+      sprintId: String(sprint._id),
+      memberCount: new Set((sprint.members || []).map(member => String(member?._id || member))).size,
+      historicalSnapshotAvailable: true,
+      capacityHours: capacity === null || capacity === undefined ? null : Number(capacity),
+      allocatedHours,
+      capacityPercentage: capacity > 0 ? Math.round((allocatedHours / capacity) * 100) : 0,
+      capacityUtilization: capacity === null || capacity === undefined ? null : capacity > 0 ? Number(((allocatedHours / capacity) * 100).toFixed(2)) : null,
+      isExceeded: capacity !== null && capacity !== undefined && allocatedHours > Number(capacity),
+      plannedStoryPoints: Number(snapshot.plannedStoryPoints) || 0,
+      taskCount: Number(snapshot.committedTaskCount) || 0,
+      completedTaskCount: Number(snapshot.completedTaskCount) || 0,
+      carriedOverTaskCount: Number(snapshot.carriedOverTaskCount) || 0,
+      completedPoints: Number(snapshot.completedStoryPoints) || 0,
+      completionPercentage: Number(snapshot.completionPercentage) || 0,
+      committedTasks: snapshot.committedTasks || [],
+      completedTasks: snapshot.completedTasks || [],
+      carriedOverTasks: snapshot.carriedOverTasks || [],
+      closedAt: snapshot.closedAt,
+      carryoverDestination: snapshot.carryoverDestination || null,
+      capacityConfigurationWarning: capacity === null || capacity === undefined ? (snapshot.capacityConfigurationWarning || 'Sprint capacity was not configured when this sprint closed.') : ''
+    };
+  }
+
+  const session = options.session || null;
+  const settingsQuery = Setting.findOne().lean();
+  const tasksQuery = options.tasks
+    ? Promise.resolve(options.tasks)
+    : Task.find({ sprintId: sprint._id }).select('storyPoints estimatedHours status').session(session).lean();
+  if (session) settingsQuery.session(session);
+  const [settings, tasks] = await Promise.all([settingsQuery, tasksQuery]);
   const configuredDays = Array.isArray(settings?.workingDays?.workDays)
     ? [...new Set(settings.workingDays.workDays.map(day => String(day).trim().toLowerCase()).filter(Boolean))]
     : [];
