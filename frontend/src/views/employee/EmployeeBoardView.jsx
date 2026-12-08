@@ -3,6 +3,7 @@ import { CalendarDays, FolderKanban, ListTodo } from 'lucide-react';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const columns = [['To Do', ['todo', 'backlog']], ['In Progress', ['in_progress']], ['In Review', ['review', 'testing']], ['Completed', ['done']]];
+const formatSprintStatus = value => String(value || '').trim().toLowerCase().replace(/\b\w/g, character => character.toUpperCase());
 
 export default function EmployeeBoardView({ currentUser, tasks: taskRecords = [], token }) {
   const [board, setBoard] = useState({ projects: [], sprints: [], selectedSprint: null, tasks: [], historicalSnapshotAvailable: true });
@@ -80,14 +81,14 @@ export default function EmployeeBoardView({ currentUser, tasks: taskRecords = []
             <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-wide text-slate-500">Project</span>
             <select value={projectId} onChange={handleProjectChange} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
               <option value="">All assigned projects</option>
-              {board.projects.map(project => <option key={project._id} value={project._id}>{project.key ? `${project.key} Â· ` : ''}{project.name}</option>)}
+              {board.projects.map(project => <option key={project._id} value={project._id}>{project.key ? `${project.key} · ` : ''}{project.name}</option>)}
             </select>
           </label>
           <label className="block">
             <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-wide text-slate-500">Sprint</span>
             <select value={sprintId} onChange={handleSprintChange} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
               <option value="">Select a sprint</option>
-              {filteredSprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name} Â· {sprint.status}</option>)}
+              {filteredSprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name} &middot; {formatSprintStatus(sprint.status)}</option>)}
             </select>
           </label>
         </div>
@@ -95,7 +96,7 @@ export default function EmployeeBoardView({ currentUser, tasks: taskRecords = []
       {selectedSprint && <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
         <span className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">{selectedSprint.sprintId || selectedSprint.sprintCode}</span>
         <span className="text-sm font-bold text-slate-900">{selectedSprint.name}</span>
-        <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase ${isCompletedSprint ? 'border-slate-200 bg-slate-100 text-slate-600' : String(selectedSprint.status || '').toLowerCase() === 'active' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>{selectedSprint.status}</span>
+        <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${isCompletedSprint ? 'border-slate-200 bg-slate-100 text-slate-600' : String(selectedSprint.status || '').toLowerCase() === 'active' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>{formatSprintStatus(selectedSprint.status)}</span>
         {selectedSprint.projectId?.name && <span className="inline-flex items-center gap-1 text-xs text-slate-500"><FolderKanban className="h-3.5 w-3.5" />{selectedSprint.projectId.name}</span>}
         {isCompletedSprint && <span className="text-[10px] font-medium text-slate-500">Historical, read-only sprint view</span>}
       </div>}
@@ -117,7 +118,7 @@ export default function EmployeeBoardView({ currentUser, tasks: taskRecords = []
             {items.map(task => <article key={task._id || task.taskId} className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/50 p-4 shadow-xs">
               <div className="flex items-start justify-between gap-2"><span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-bold text-[#2563EB]">{task.taskId}</span>{task.historical && <span className="text-[9px] font-semibold uppercase text-slate-500">Historical</span>}</div>
               <h5 className="text-xs font-bold text-[#0F172A]">{task.title}</h5>
-              <span className="inline-flex items-center gap-1 text-[10px] text-[#475569]"><CalendarDays className="h-3 w-3" />Due: {task.dueDate || 'â€”'}</span>
+              <span className="inline-flex items-center gap-1 text-[10px] text-[#475569]"><CalendarDays className="h-3 w-3" />Due: {task.dueDate || '—'}</span>
             </article>)}
             {!items.length && <p className="rounded-xl border border-dashed border-slate-200 px-3 py-6 text-center text-xs text-slate-500">No assigned tasks in this column.</p>}
           </div>
