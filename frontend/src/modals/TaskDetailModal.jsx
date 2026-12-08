@@ -1,22 +1,23 @@
 import { useState } from 'react';
-import { CheckSquare } from 'lucide-react';
+import { CheckSquare, Lock } from 'lucide-react';
 import toast from '../utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 
-export default function TaskDetailModal({ task, token, onClose, fetchAllData }) {
+export default function TaskDetailModal({ task, token, onClose, fetchAllData, readOnly = false }) {
   const [activeTab, setActiveTab] = useState('details');
   const [commentText, setCommentText] = useState('');
   const [workHours, setWorkHours] = useState(4);
   const [workNote, setWorkNote] = useState('');
   const [attachmentUrl, setAttachmentUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const taskIsLocked = readOnly || String(task?.sprintId?.status || '').toLowerCase() === 'completed';
 
   const handleAddComment = async (e) => {
     e.preventDefault();
-    if (!commentText.trim()) return;
+    if (taskIsLocked || !commentText.trim()) return;
     setSubmitting(true);
     try {
       const res = await fetch(`${API_BASE}/tasks/${task._id}/comments`, {
@@ -41,6 +42,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData }) 
 
   const handleAddWorkLog = async (e) => {
     e.preventDefault();
+    if (taskIsLocked) return;
     setSubmitting(true);
     try {
       const res = await fetch(`${API_BASE}/tasks/${task._id}/worklogs`, {
@@ -65,7 +67,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData }) 
 
   const handleAddAttachment = async (e) => {
     e.preventDefault();
-    if (!attachmentUrl.trim()) return;
+    if (taskIsLocked || !attachmentUrl.trim()) return;
     setSubmitting(true);
     try {
       const res = await fetch(`${API_BASE}/tasks/${task._id}/attachments`, {
@@ -104,7 +106,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData }) 
             onClick={onClose}
             className="text-slate-400 hover:text-slate-700 text-sm font-bold px-3 py-1 bg-slate-100 rounded-lg cursor-pointer transition"
           >
-            ✕
+            âœ•
           </button>
         </div>
 
@@ -128,6 +130,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData }) 
 
         {/* Tab Content */}
         <div className="p-8 flex-1 overflow-y-auto space-y-6 bg-slate-50/30">
+          {taskIsLocked && <div role="status" className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-xs font-medium text-slate-700"><Lock className="h-4 w-4 shrink-0" />Task locked because the sprint is completed.</div>}
           {activeTab === 'details' && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
               <div className="md:col-span-2 space-y-6">
@@ -202,7 +205,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData }) 
                 )}
               </div>
 
-              <form onSubmit={handleAddComment} className="space-y-3 pt-4 border-t border-slate-200">
+              {!taskIsLocked && <form onSubmit={handleAddComment} className="space-y-3 pt-4 border-t border-slate-200">
                 <textarea
                   rows="2"
                   value={commentText}
@@ -220,7 +223,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData }) 
                     Post Comment
                   </button>
                 </div>
-              </form>
+              </form>}
             </div>
           )}
 
@@ -242,7 +245,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData }) 
                 )}
               </div>
 
-              <form onSubmit={handleAddWorkLog} className="space-y-3 pt-4 border-t border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-4">
+              {!taskIsLocked && <form onSubmit={handleAddWorkLog} className="space-y-3 pt-4 border-t border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className={labelClass}>Hours Worked</label>
                   <input
@@ -274,7 +277,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData }) 
                     </button>
                   </div>
                 </div>
-              </form>
+              </form>}
             </div>
           )}
 
@@ -290,7 +293,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData }) 
                       rel="noreferrer"
                       className="block rounded-xl border border-slate-200 bg-white p-3 text-xs font-medium text-[#2563EB] hover:bg-blue-50 shadow-xs"
                     >
-                      📎 {att.name || att}
+                      ðŸ“Ž {att.name || att}
                     </a>
                   ))
                 ) : (
@@ -298,7 +301,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData }) 
                 )}
               </div>
 
-              <form onSubmit={handleAddAttachment} className="flex space-x-3 pt-4 border-t border-slate-200">
+              {!taskIsLocked && <form onSubmit={handleAddAttachment} className="flex space-x-3 pt-4 border-t border-slate-200">
                 <input
                   type="url"
                   value={attachmentUrl}
@@ -314,7 +317,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData }) 
                 >
                   Upload URL
                 </button>
-              </form>
+              </form>}
             </div>
           )}
         </div>
@@ -322,3 +325,4 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData }) 
     </div>
   );
 }
+
