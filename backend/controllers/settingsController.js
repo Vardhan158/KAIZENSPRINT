@@ -29,13 +29,6 @@ const getOrCreateSettings = async () => {
         { id: 'DESG-4', name: 'UI/UX Designer', department: 'UI/UX Design', level: 'L2 - Mid Level', status: 'Active' },
         { id: 'DESG-5', name: 'QA Engineer', department: 'Quality Assurance', level: 'L2 - Mid Level', status: 'Active' }
       ],
-      workingDays: {
-        workDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-        standardHoursPerDay: 8,
-        coreHoursStart: '09:00 AM',
-        coreHoursEnd: '05:00 PM',
-        overtimeThresholdHours: 40
-      },
       sprintDefaults: {
         defaultDurationWeeks: 2,
         estimationScale: 'Fibonacci (1,2,3,5,8,13)',
@@ -120,8 +113,49 @@ const updateSettingsSection = async (req, res) => {
     }
     const { section } = req.params;
     const settings = await getOrCreateSettings();
+    let expectedWorkingDays;
+    let expectedStandardHours;
+    let expectedOvertimeThreshold;
+    let expectedCoreHoursStart;
+    let expectedCoreHoursEnd;
 
-    if (req.body[section] !== undefined) {
+    if (section === 'workingDays') {
+      const workingDays = req.body.workingDays ?? req.body;
+      const workDays = Array.isArray(workingDays?.workDays) ? [...new Set(workingDays.workDays)] : null;
+      const standardHoursPerDay = Number(workingDays?.standardHoursPerDay);
+      const overtimeThresholdHours = Number(workingDays?.overtimeThresholdHours);
+      const coreHoursStart = String(workingDays?.coreHoursStart || '').trim();
+      const coreHoursEnd = String(workingDays?.coreHoursEnd || '').trim();
+      expectedWorkingDays = workDays;
+      expectedStandardHours = standardHoursPerDay;
+      expectedOvertimeThreshold = overtimeThresholdHours;
+      expectedCoreHoursStart = coreHoursStart;
+      expectedCoreHoursEnd = coreHoursEnd;
+      const supportedDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+      if (!workDays || workDays.length === 0 || workDays.some(day => !supportedDays.includes(day))) {
+        return res.status(400).json({ error: 'Select at least one valid working day.' });
+      }
+      if (!Number.isFinite(standardHoursPerDay) || standardHoursPerDay < 4 || standardHoursPerDay > 12) {
+        return res.status(400).json({ error: 'Standard hours per day must be between 4 and 12 hours.' });
+      }
+      if (!Number.isFinite(overtimeThresholdHours) || overtimeThresholdHours < 35 || overtimeThresholdHours > 60) {
+        return res.status(400).json({ error: 'Overtime threshold must be between 35 and 60 hours per week.' });
+      }
+      if (!coreHoursStart || !coreHoursEnd) {
+        return res.status(400).json({ error: 'Core hours start and end are required.' });
+      }
+
+      settings.workingDays = {
+        ...(settings.workingDays || {}),
+        workDays,
+        standardHoursPerDay,
+        overtimeThresholdHours,
+        coreHoursStart,
+        coreHoursEnd
+      };
+      settings.markModified('workingDays');
+    } else if (req.body[section] !== undefined) {
       settings[section] = req.body[section];
     } else {
       settings[section] = { ...settings[section], ...req.body };
@@ -129,13 +163,27 @@ const updateSettingsSection = async (req, res) => {
     settings.updatedAt = new Date();
     await settings.save();
 
+    const persistedSettings = section === 'workingDays'
+      ? await Setting.findById(settings._id).lean()
+      : settings;
+    if (section === 'workingDays') {
+      const saved = persistedSettings?.workingDays;
+      const confirmed = Array.isArray(saved?.workDays)
+        && JSON.stringify(saved.workDays) === JSON.stringify(expectedWorkingDays)
+        && Number(saved.standardHoursPerDay) === expectedStandardHours
+        && Number(saved.overtimeThresholdHours) === expectedOvertimeThreshold
+        && saved.coreHoursStart === expectedCoreHoursStart
+        && saved.coreHoursEnd === expectedCoreHoursEnd;
+      if (!confirmed) return res.status(500).json({ error: 'Working hours were not confirmed in MongoDB.' });
+    }
+
     await logAudit(req.user.id, req.user.name || 'Admin', `SETTINGS_UPDATED_${section.toUpperCase()}`, 'Settings', `Updated configuration for section: ${section}`);
 
     if (req.io) {
-      req.io.emit('settings_updated', { section, settings });
+      req.io.emit('settings_updated', { section, settings: persistedSettings });
     }
 
-    res.json(settings);
+    res.json(persistedSettings);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -162,3 +210,4 @@ const getActiveSessions = async (req, res) => {
 };
 
 module.exports = { getSettings, updateSettingsSection, getActiveSessions };
+
