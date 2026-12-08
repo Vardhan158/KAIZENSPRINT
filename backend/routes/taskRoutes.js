@@ -27,3 +27,4 @@ router.post('/:id/worklog', authenticateToken, requireMutableTask, addWorkLog);
 router.post('/:id/attachments', authenticateToken, requireMutableTask, upload.single('file'), addAttachment);
 
 module.exports = router;
+

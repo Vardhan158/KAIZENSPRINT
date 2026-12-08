@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { CheckSquare, Lock, X, MessageSquare, Clock, Paperclip, Calendar, Eye, Trash2 } from 'lucide-react';
 import toast from '../utils/toast';
 import { API_BASE } from '../config/api';
+
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 
@@ -292,7 +293,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
                     </div>
                     <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1">
                       <span className="text-[#475569] font-medium uppercase">Due Date</span>
-                      <span className="font-bold text-amber-700 block">{task.dueDate || '—'}</span>
+                      <span className="font-bold text-amber-700 block">{task.dueDate || 'â€”'}</span>
                     </div>
                   </div>
                 </div>
@@ -399,7 +400,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
                         <div key={i} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between shadow-xs">
                           <div className="truncate pr-4">
                             <span className="font-bold text-[#0F172A] block truncate">{att.name || att.url}</span>
-                            <span className="text-[10px] text-slate-400">Uploaded on {new Date(att.uploadedAt || Date.now()).toLocaleDateString()} {sizeFormatted && `• ${sizeFormatted}`}</span>
+                            <span className="text-[10px] text-slate-400">Uploaded on {new Date(att.uploadedAt || Date.now()).toLocaleDateString()} {sizeFormatted && `â€¢ ${sizeFormatted}`}</span>
                           </div>
                           <div className="flex items-center space-x-2 shrink-0">
                             <button
@@ -439,7 +440,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
                 <Eye className="w-5 h-5 text-[#2563EB]" />
                 <h3 className="text-base font-bold text-[#0F172A] truncate max-w-lg">{previewAttachment.name || 'Image Preview'}</h3>
               </div>
-              <button type="button" onClick={() => setPreviewAttachment(null)} className="text-slate-400 hover:text-slate-700 font-bold text-sm cursor-pointer">✕</button>
+              <button type="button" onClick={() => setPreviewAttachment(null)} className="text-slate-400 hover:text-slate-700 font-bold text-sm cursor-pointer">âœ•</button>
             </div>
 
             <div className="flex-1 overflow-auto bg-slate-100 rounded-xl p-4 flex items-center justify-center min-h-[400px] relative">
@@ -491,3 +492,4 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
     </div>
   );
 }
+

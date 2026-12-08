@@ -353,3 +353,4 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     </div>
   );
 }
+

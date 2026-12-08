@@ -144,8 +144,7 @@ export default function App() {
           setUsers(filterDeletedUsers(cached.users).filter(user => !deletedUserIdsRef.current.has(String(user._id))));
           setProjects(cached.projects || []);
           setSprints(cached.sprints || []);
-          // Task lists are user-scoped and can change while offline, so always
-          // hydrate them from the authenticated API instead of session cache.
+          // Task records can change while offline; hydrate them from the authenticated API.
           setBugs(cached.bugs || []);
           setProgressLogs(cached.progressLogs || []);
           setWorkloadData(cached.workloadData || []);
@@ -237,7 +236,10 @@ export default function App() {
           const taskData = await taskRes.json();
           if (taskFetchVersion === taskFetchVersionRef.current) setTasks(taskData);
         }
-        if (dashRes?.ok) setDashboardData(await dashRes.json());
+        if (dashRes?.ok) {
+          const dashboard = await dashRes.json();
+          if (taskFetchVersion === taskFetchVersionRef.current) setDashboardData(dashboard);
+        }
       } else if (path.includes('/employees')) {
         const userRes = await fetch(`${API_BASE}/users`, { headers });
         if (userRes.ok) setUsers(extractUsers(await userRes.json()));
@@ -588,3 +590,4 @@ export default function App() {
     </Routes>
   );
 }
+

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, FolderKanban, Hash, Lock } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 
+
 export default function EmployeeTaskAssignmentView({ token }) {
   const { id } = useParams();
   const [task, setTask] = useState(null);
@@ -33,7 +34,7 @@ export default function EmployeeTaskAssignmentView({ token }) {
     return () => controller.abort();
   }, [id, token]);
 
-  if (loading) return <div className="rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500 shadow-sm" role="status">Loading assigned task…</div>;
+  if (loading) return <div className="rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500 shadow-sm" role="status">Loading assigned taskâ€¦</div>;
   if (error || !task) return <section className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm"><p className="text-sm font-semibold text-slate-700">{error || 'Task not found.'}</p><Link to="/employee/tasks" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-blue-600"><ArrowLeft className="h-4 w-4" />Back to my tasks</Link></section>;
 
   const projectId = task.projectId?._id || task.projectId;
@@ -50,3 +51,4 @@ export default function EmployeeTaskAssignmentView({ token }) {
     </section>
   </div>;
 }
+

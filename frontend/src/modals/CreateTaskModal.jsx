@@ -273,13 +273,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
 
             <div>
               <label className={labelClass}>Acceptance Criteria *</label>
-              <textarea
-                rows={3}
-                required
-                value={acceptanceCriteria}
-                onChange={e => setAcceptanceCriteria(e.target.value)}
-                className={inputClass}
-              />
+              <textarea rows={3} required value={acceptanceCriteria} onChange={e => setAcceptanceCriteria(e.target.value)} className={inputClass} />
             </div>
 
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -361,3 +355,4 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
     </div>
   );
 }
+

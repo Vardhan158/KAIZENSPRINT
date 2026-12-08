@@ -5,6 +5,7 @@ import CompleteSprintModal from '../modals/CompleteSprintModal';
 import toast from '../utils/toast';
 import { API_BASE } from '../config/api';
 
+
 export default function KanbanBoardView({ tasks = [], sprints = [], currentUser, token, fetchAllData }) {
   const safeSprints = Array.isArray(sprints) ? sprints : [];
   const safeTasks = Array.isArray(tasks) ? tasks : [];
@@ -258,3 +259,4 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
     </div>
   );
 }
+

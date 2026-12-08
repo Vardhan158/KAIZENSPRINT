@@ -42,7 +42,7 @@ router.post('/:id/approve', authenticateToken, requireAdmin, requireMutableTask,
     SocketService.emitTaskChange('task_updated', updated, task.assigneeId);
 
     if (task.assigneeId) {
-      await sendNotification(task.assigneeId, 'Task Approved! 🎉', `Your task ${task.taskId} ("${task.title}") was approved.`, 'task_approved', req.io);
+      await sendNotification(task.assigneeId, 'Task Approved! ðŸŽ‰', `Your task ${task.taskId} ("${task.title}") was approved.`, 'task_approved', req.io);
     }
 
     res.json(updated);
@@ -79,3 +79,4 @@ router.post('/:id/request-changes', authenticateToken, requireAdmin, requireMuta
 });
 
 module.exports = router;
+

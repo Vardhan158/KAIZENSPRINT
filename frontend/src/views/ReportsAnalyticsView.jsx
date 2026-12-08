@@ -190,7 +190,7 @@ export default function ReportsAnalyticsView({ tasks = [], bugs = [], sprints = 
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50">
                 <span className="text-[#475569] block font-medium">Average Sprint Velocity</span>
                 <span className="text-2xl font-extrabold text-purple-700 mt-1 block">
-                  {availableClosureSnapshots.length ? `${Math.round(completedStoryPoints / availableClosureSnapshots.length)} pts / sprint` : '—'}
+                  {availableClosureSnapshots.length ? `${Math.round(completedStoryPoints / availableClosureSnapshots.length)} pts / sprint` : 'â€”'}
                 </span>
               </div>
             </div>
@@ -285,3 +285,4 @@ export default function ReportsAnalyticsView({ tasks = [], bugs = [], sprints = 
     </section>
   );
 }
+

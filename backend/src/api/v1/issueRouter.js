@@ -82,9 +82,6 @@ router.get('/', authenticateToken, async (req, res) => {
 // POST /issues (Admin only - task creation & initial assignment)
 router.post('/', authenticateToken, requireAdmin, validateTaskAssignment, requireOpenSprintForTask, async (req, res) => {
   try {
-    if (!String(req.body?.acceptanceCriteria || '').trim()) {
-      return res.status(400).json({ error: 'Acceptance criteria is required.' });
-    }
     const { projectId, assigneeId } = req.body;
     if (projectId && assigneeId) {
       const project = await Project.findById(projectId);
@@ -99,7 +96,7 @@ router.post('/', authenticateToken, requireAdmin, validateTaskAssignment, requir
 
     const count = await Task.countDocuments();
     const taskId = `KGS-${101 + count}`;
-    const taskData = { ...req.body, acceptanceCriteria: String(req.body.acceptanceCriteria).trim(), taskId, reporterId: req.user.id, emailNotificationVersion: 1 };
+    const taskData = { ...req.body, taskId, reporterId: req.user.id, emailNotificationVersion: 1 };
 
     const created = await Task.create(taskData);
     const populated = await Task.findById(created._id)
@@ -152,9 +149,6 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, requireMutab
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
-    if (Object.hasOwn(req.body || {}, 'acceptanceCriteria') && !String(req.body.acceptanceCriteria || '').trim()) {
-      return res.status(400).json({ error: 'Acceptance criteria is required.' });
-    }
 
     // Optimistic Concurrency Control Check
     if (req.body.version !== undefined && req.body.version !== task.version) {
@@ -186,9 +180,6 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, requireMutab
     const nextNotificationVersion = (task.emailNotificationVersion || 0) + (assignmentChanged || deadlineChanged ? 1 : 0);
     const safeUpdates = { ...req.body };
     delete safeUpdates.emailNotificationVersion;
-    if (Object.hasOwn(safeUpdates, 'acceptanceCriteria')) {
-      safeUpdates.acceptanceCriteria = String(safeUpdates.acceptanceCriteria).trim();
-    }
     Object.assign(task, safeUpdates);
     task.emailNotificationVersion = nextNotificationVersion;
     task.version = (task.version || 0) + 1;
@@ -200,11 +191,10 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, requireMutab
       .populate('reviewerId', 'name email avatar designation')
       .populate('projectId')
       .populate('sprintId');
-    SocketService.emitTaskChange('task_updated', updated, oldAssigneeId);
 
+    SocketService.emitTaskChange('task_updated', updated, oldAssigneeId);
     if (assignmentChanged) await queueAssignmentEmail({ eventType: oldAssigneeId ? 'task_reassigned' : 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, eventVersion: task.emailNotificationVersion });
     if (deadlineChanged && task.assigneeId) await queueAssignmentEmail({ eventType: 'task_deadline_changed', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, details: { dueDate: task.dueDate }, eventVersion: task.emailNotificationVersion });
-
     if (assignmentChanged && updated.assigneeId) {
       await sendNotification(updated.assigneeId._id, oldAssigneeId ? 'Task Reassigned' : 'Task Assigned', `Task ${updated.taskId}: "${updated.title}" is assigned to you.`, oldAssigneeId ? 'task_reassigned' : 'task_assigned', req.io);
     }
@@ -229,12 +219,11 @@ router.patch('/:id/status', authenticateToken, authorizeIssueModification, requi
     const updated = await Task.findById(task._id)
       .populate('assigneeId', 'name email avatar designation')
       .populate('projectId');
-    SocketService.emitTaskChange('task_updated', updated, task.assigneeId);
 
+    SocketService.emitTaskChange('task_updated', updated, task.assigneeId);
     if (String(req.user?.role || '').toLowerCase() === 'admin' && wasCompleted && String(updated.status || '').toLowerCase() !== 'done' && updated.assigneeId) {
       await sendNotification(updated.assigneeId._id || updated.assigneeId, 'Task Reopened', `Task ${updated.taskId}: "${updated.title}" was reopened.`, 'task_reopened', req.io);
     }
-
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -367,3 +356,4 @@ router.get('/:id/activity', authenticateToken, async (req, res) => {
 });
 
 module.exports = router;
+

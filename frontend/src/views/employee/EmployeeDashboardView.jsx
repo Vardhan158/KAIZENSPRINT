@@ -154,3 +154,4 @@ function MetricWidget({ title, value, label, icon }) {
     </div>
   );
 }
+

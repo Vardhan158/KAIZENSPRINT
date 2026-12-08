@@ -168,10 +168,10 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
                 const priority = String(task.priority || '').toLowerCase();
                 return <tr key={task._id} className="transition-colors hover:bg-blue-50/40">
                   <td className="max-w-[280px] px-5 py-4"><Link to={`/admin/tasks/${task._id}`} className="group block"><span className="mb-0.5 block font-mono text-[10px] font-bold text-[#2563EB] group-hover:underline">{task.taskId}</span><span className="block truncate font-semibold text-[#0F172A] group-hover:text-[#2563EB]">{task.title}</span></Link></td>
-                  <td className="max-w-[160px] truncate px-4 py-4 text-xs font-medium text-slate-600" title={project?.name}>{project?.name || '—'}</td>
-                  <td className="max-w-[145px] truncate px-4 py-4 text-xs text-slate-600" title={sprint?.name}>{sprint?.name || '—'}</td>
+                  <td className="max-w-[160px] truncate px-4 py-4 text-xs font-medium text-slate-600" title={project?.name}>{project?.name || 'â€”'}</td>
+                  <td className="max-w-[145px] truncate px-4 py-4 text-xs text-slate-600" title={sprint?.name}>{sprint?.name || 'â€”'}</td>
                   <td className="px-4 py-4">{assignee ? <div className="flex min-w-0 items-center gap-2">{assignee.avatar && <img src={assignee.avatar} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-slate-200" />}<span className="truncate text-xs font-medium text-slate-700">{assignee.name}</span></div> : <span className="text-xs text-slate-400">Unassigned</span>}</td>
-                  <td className="px-4 py-4">{priority ? <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${priorityColors[priority] || 'border-slate-200 bg-slate-50 text-slate-600'}`}>{priority}</span> : '—'}</td>
+                  <td className="px-4 py-4">{priority ? <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${priorityColors[priority] || 'border-slate-200 bg-slate-50 text-slate-600'}`}>{priority}</span> : 'â€”'}</td>
                   <td className="px-4 py-4"><span className="inline-flex whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">{statusLabels[status] || formatLabel(status)}</span></td>
                   <td className="px-5 py-4">{isAdmin && (sprintCompleted
                     ? <span className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-500" title="Task locked because the sprint is completed." aria-label="Task locked because the sprint is completed."><Lock className="h-4 w-4" /></span>
@@ -187,3 +187,4 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
     </div>
   );
 }
+

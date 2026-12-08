@@ -7,6 +7,7 @@ import toast from '../../utils/toast';
 import { formatDate } from '../../utils/dateFormatter';
 import { API_BASE } from '../../config/api';
 
+
 const statusStyle = {
   planning: 'bg-amber-50 text-amber-700 border-amber-200',
   planned: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -409,4 +410,5 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
     </div>
   );
 }
+
 

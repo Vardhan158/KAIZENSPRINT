@@ -251,3 +251,4 @@ export default function EditSprintModal({ sprint, users = [], sprints = [], toke
     </div>
   );
 }
+

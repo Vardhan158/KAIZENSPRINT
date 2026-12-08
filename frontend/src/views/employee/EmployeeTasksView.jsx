@@ -180,7 +180,7 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
                         {t.storyPoints || 3} SP
                       </td>
                       <td className="px-4 py-3 font-medium text-amber-700 whitespace-nowrap">
-                        {t.dueDate || '—'}
+                        {t.dueDate || 'â€”'}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${statusStyle[stat] || statusStyle.todo}`}>
@@ -209,3 +209,4 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
     </div>
   );
 }
+

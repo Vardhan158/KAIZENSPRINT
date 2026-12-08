@@ -123,3 +123,4 @@ router.get('/:id/board', authenticateToken, async (req, res) => {
 });
 
 module.exports = router;
+

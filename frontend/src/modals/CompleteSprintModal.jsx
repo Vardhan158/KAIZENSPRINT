@@ -46,9 +46,9 @@ export default function CompleteSprintModal({ sprint, tasks = [], destinationSpr
 
         {pendingTasks.length > 0 && <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50/60 p-4">
           <label htmlFor="pending-task-destination" className="block text-xs font-bold text-slate-800">Move {pendingTasks.length} pending task{pendingTasks.length === 1 ? '' : 's'} before completion</label>
-          <p className="text-[11px] leading-5 text-slate-600">Task IDs, assignees, status, story points and history will be preserved. Choose this project’s backlog or a planned sprint.</p>
+          <p className="text-[11px] leading-5 text-slate-600">Task IDs, assignees, status, story points and history will be preserved. Choose this projectâ€™s backlog or a planned sprint.</p>
           <select id="pending-task-destination" value={destination} onChange={event => setDestination(event.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-medium text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-            <option value="">Choose a destination…</option>
+            <option value="">Choose a destinationâ€¦</option>
             <option value="backlog">Project Backlog</option>
             {destinationSprints.map(item => <option key={item._id} value={item._id}>{item.name}</option>)}
           </select>
@@ -70,10 +70,11 @@ export default function CompleteSprintModal({ sprint, tasks = [], destinationSpr
             disabled={loading || (pendingTasks.length > 0 && !destination)}
             className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 text-xs font-semibold shadow-sm transition cursor-pointer disabled:opacity-60 flex items-center space-x-1.5"
           >
-            <span>{loading ? 'Finalizing Sprint…' : pendingTasks.length ? 'Move Tasks & Complete Sprint' : 'Confirm & Complete Sprint'}</span>
+            <span>{loading ? 'Finalizing Sprintâ€¦' : pendingTasks.length ? 'Move Tasks & Complete Sprint' : 'Confirm & Complete Sprint'}</span>
           </button>
         </div>
       </div>
     </div>
   );
 }
+

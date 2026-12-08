@@ -210,3 +210,4 @@ const getActiveSessions = async (req, res) => {
 };
 
 module.exports = { getSettings, updateSettingsSection, getActiveSessions };
+

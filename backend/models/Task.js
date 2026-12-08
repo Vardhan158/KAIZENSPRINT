@@ -93,3 +93,4 @@ taskSchema.index({ sprintId: 1, orderIndex: 1, createdAt: -1 });
 taskSchema.index({ status: 1, dueDate: 1 });
 
 module.exports = mongoose.models.Task || mongoose.model('Task', taskSchema);
+

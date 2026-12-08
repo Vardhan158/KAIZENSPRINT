@@ -59,3 +59,4 @@ const requireOpenSprint = async (req, res, next) => {
 };
 
 module.exports = { LOCK_MESSAGE, requireMutableTask, requireMutableTaskFromBody, requireOpenSprintForTask, requireOpenSprint };
+

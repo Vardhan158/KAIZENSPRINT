@@ -132,3 +132,4 @@ export default function EmployeeBoardView({ currentUser, tasks: taskRecords = []
     </div>}
   </div>;
 }
+

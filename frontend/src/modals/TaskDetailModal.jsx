@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CheckSquare, Lock } from 'lucide-react';
 import toast from '../utils/toast';
 import { API_BASE } from '../config/api';
+
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 
@@ -105,7 +106,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData, re
             onClick={onClose}
             className="text-slate-400 hover:text-slate-700 text-sm font-bold px-3 py-1 bg-slate-100 rounded-lg cursor-pointer transition"
           >
-            ✕
+            âœ•
           </button>
         </div>
 
@@ -292,7 +293,7 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData, re
                       rel="noreferrer"
                       className="block rounded-xl border border-slate-200 bg-white p-3 text-xs font-medium text-[#2563EB] hover:bg-blue-50 shadow-xs"
                     >
-                      📎 {att.name || att}
+                      ðŸ“Ž {att.name || att}
                     </a>
                   ))
                 ) : (
@@ -324,3 +325,4 @@ export default function TaskDetailModal({ task, token, onClose, fetchAllData, re
     </div>
   );
 }
+

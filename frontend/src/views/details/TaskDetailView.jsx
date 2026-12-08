@@ -121,7 +121,7 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Due Date:</span>
-                <span className="font-bold text-amber-700">{task.dueDate || '—'}</span>
+                <span className="font-bold text-amber-700">{task.dueDate || 'â€”'}</span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Dependencies:</span>
@@ -175,3 +175,4 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
     </div>
   );
 }
+

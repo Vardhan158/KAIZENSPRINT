@@ -110,3 +110,4 @@ const validateTaskSprintMove = async (req, res, next) => {
 };
 
 module.exports = { validateTaskAssignment, validateTaskSprintMove };
+

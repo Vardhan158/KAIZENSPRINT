@@ -71,10 +71,10 @@ const createTask = async (req, res) => {
     const normalizedDueDate = normalizeTaskDate(dueDate);
     const normalizedStartDate = startDate ? normalizeTaskDate(startDate) : null;
     const hours = Number(estimatedHours);
-    if (!cleanTitle || !String(acceptanceCriteria || '').trim() || !mongoose.Types.ObjectId.isValid(projectId) || !normalizedDueDate
+    if (!cleanTitle || !mongoose.Types.ObjectId.isValid(projectId) || !normalizedDueDate
       || (startDate && !normalizedStartDate) || estimatedHours === undefined || estimatedHours === null
       || String(estimatedHours).trim() === '' || !Number.isFinite(hours) || hours < 0) {
-      return res.status(400).json({ error: 'Task title, project, acceptance criteria, due date and a valid estimated-hours value are required.' });
+      return res.status(400).json({ error: 'Task title, project, due date and a valid estimated-hours value are required.' });
     }
     if (normalizedStartDate && normalizedDueDate < normalizedStartDate) {
       return res.status(400).json({ error: 'Due date must be on or after the start date.' });
@@ -159,6 +159,7 @@ const createTask = async (req, res) => {
     );
 
     if (newTask.assigneeId) await sendNotification(newTask.assigneeId, 'New Task Assigned', `You have been assigned to task ${newTask.taskId}: "${newTask.title}".`, 'task_assigned', req.io);
+
     res.json(newTask);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -183,32 +184,6 @@ const updateTask = async (req, res) => {
 
     const updates = { ...req.body };
     delete updates.emailNotificationVersion;
-    if (Object.hasOwn(updates, 'acceptanceCriteria')) {
-      updates.acceptanceCriteria = String(updates.acceptanceCriteria || '').trim();
-      if (!updates.acceptanceCriteria) return res.status(400).json({ error: 'Acceptance criteria is required.' });
-    }
-    if (Object.hasOwn(updates, 'estimatedHours')) {
-      const hours = Number(updates.estimatedHours);
-      if (String(updates.estimatedHours).trim() === '' || !Number.isFinite(hours) || hours < 0) {
-        return res.status(400).json({ error: 'Enter a valid non-negative estimated-hours value.' });
-      }
-      updates.estimatedHours = hours;
-    }
-    if (Object.hasOwn(updates, 'dueDate')) {
-      const normalizedDueDate = normalizeTaskDate(updates.dueDate);
-      if (!normalizedDueDate) return res.status(400).json({ error: 'A valid due date is required.' });
-      updates.dueDate = normalizedDueDate;
-    }
-    if (Object.hasOwn(updates, 'startDate')) {
-      const normalizedStartDate = updates.startDate ? normalizeTaskDate(updates.startDate) : '';
-      if (updates.startDate && !normalizedStartDate) return res.status(400).json({ error: 'Enter a valid start date.' });
-      updates.startDate = normalizedStartDate;
-    }
-    const nextStartDate = Object.hasOwn(updates, 'startDate') ? updates.startDate : normalizeTaskDate(task.startDate);
-    const nextDueDate = Object.hasOwn(updates, 'dueDate') ? updates.dueDate : normalizeTaskDate(task.dueDate);
-    if (nextStartDate && nextDueDate && nextDueDate < nextStartDate) {
-      return res.status(400).json({ error: 'Due date must be on or after the start date.' });
-    }
     const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
     const previousAssigneeId = String(task.assigneeId || '');
     const assignmentChanged = isAdmin && updates.assigneeId && String(updates.assigneeId) !== previousAssigneeId;
@@ -344,9 +319,9 @@ const handleApprovalAction = async (req, res) => {
     SocketService.emitTaskChange('task_updated', updated, oldAssigneeId);
     if ((notificationType === 'task_changes_requested' || notificationType === 'task_reassigned') && task.assigneeId) await queueAssignmentEmail({ eventType: notificationType, sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, details: notificationType === 'task_changes_requested' ? { feedback: String(feedback || '').trim() } : {}, eventVersion: task.emailNotificationVersion });
     if (notificationType && task.assigneeId) {
-      await sendNotification(task.assigneeId, notificationType === 'task_changes_requested' ? 'Changes Requested on Task' : notificationType === 'task_reopened' ? 'Task Reopened' : 'Task Reassigned',
-        notificationType === 'task_changes_requested' ? `Reviewer requested changes on ${task.taskId}: ${String(feedback || '').trim()}` : notificationType === 'task_reopened' ? `Task ${task.taskId}: "${task.title}" was reopened.` : `Task ${task.taskId} has been reassigned to you.`,
-        notificationType, req.io);
+      const title = notificationType === 'task_changes_requested' ? 'Changes Requested on Task' : notificationType === 'task_reopened' ? 'Task Reopened' : 'Task Reassigned';
+      const message = notificationType === 'task_changes_requested' ? `Reviewer requested changes on ${task.taskId}: ${String(feedback || '').trim()}` : notificationType === 'task_reopened' ? `Task ${task.taskId}: "${task.title}" was reopened.` : `Task ${task.taskId} has been reassigned to you.`;
+      await sendNotification(task.assigneeId, title, message, notificationType, req.io);
     }
     res.json(updated);
   } catch (err) {
@@ -515,3 +490,4 @@ module.exports = {
   addAttachment,
   deleteAttachment
 };
+
