@@ -4,6 +4,7 @@ const router = express.Router();
 const Sprint = require('../../../models/Sprint');
 const Task = require('../../../models/Task');
 const { authenticateToken } = require('../../../middleware/auth');
+const { requireOpenSprint } = require('../../../middleware/taskSprintProtection');
 const SprintService = require('../../modules/sprints/sprint.service');
 const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
 const { getSprintMetrics } = require('../../../services/sprintMetricsService');
@@ -113,7 +114,7 @@ router.post('/:id/complete', authenticateToken, requireAdmin, async (req, res) =
 });
 
 // POST /sprints/:id/issues (Admin only)
-router.post('/:id/issues', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:id/issues', authenticateToken, requireAdmin, requireOpenSprint, async (req, res) => {
   try {
     const { issueId } = req.body;
     await Task.findByIdAndUpdate(issueId, { sprintId: req.params.id });
@@ -124,7 +125,7 @@ router.post('/:id/issues', authenticateToken, requireAdmin, async (req, res) => 
 });
 
 // DELETE /sprints/:id/issues/:issueId (Admin only)
-router.delete('/:id/issues/:issueId', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/:id/issues/:issueId', authenticateToken, requireAdmin, requireOpenSprint, async (req, res) => {
   try {
     await Task.findByIdAndUpdate(req.params.issueId, { sprintId: null });
     res.json({ success: true });
