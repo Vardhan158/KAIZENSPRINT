@@ -10,6 +10,7 @@ const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
 
 const statusStyle = {
   planning: 'bg-amber-50 text-amber-700 border-amber-200',
+  planned: 'bg-amber-50 text-amber-700 border-amber-200',
   active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   completed: 'bg-blue-50 text-blue-700 border-blue-200'
 };
@@ -128,7 +129,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
         {/* Action Buttons (Hidden when COMPLETED) */}
         {currentUser?.role === 'admin' && sprint.status !== 'completed' && (
           <div className="flex items-center space-x-2">
-            {sprint.status === 'planning' && (
+            {(sprint.status === 'planning' || sprint.status === 'planned') && (
               <button
                 type="button"
                 onClick={() => setShowEditModal(true)}
@@ -277,3 +278,4 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, use
     </div>
   );
 }
+
