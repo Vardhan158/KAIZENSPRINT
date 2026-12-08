@@ -8,6 +8,7 @@ const { authorizeIssueModification } = require('../../../middleware/authorizatio
 const { getPaginationAndFilters } = require('../../middleware/pagination');
 const { sendNotification, logAudit } = require('../../../utils/notifier');
 const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
+const { requireMutableTask, requireOpenSprintForTask } = require('../../../middleware/taskSprintProtection');
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role || '').toLowerCase() !== 'admin') {
@@ -77,7 +78,7 @@ router.get('/', authenticateToken, async (req, res) => {
 });
 
 // POST /issues (Admin only - task creation & initial assignment)
-router.post('/', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/', authenticateToken, requireAdmin, requireOpenSprintForTask, async (req, res) => {
   try {
     const { projectId, assigneeId } = req.body;
     if (projectId && assigneeId) {
@@ -141,7 +142,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
 });
 
 // PATCH /issues/:id (With Optimistic Concurrency Control & Assignment Checks)
-router.patch('/:id', authenticateToken, authorizeIssueModification, async (req, res) => {
+router.patch('/:id', authenticateToken, authorizeIssueModification, requireMutableTask, requireOpenSprintForTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -195,7 +196,7 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, async (req, 
 });
 
 // PATCH /issues/:id/status
-router.patch('/:id/status', authenticateToken, authorizeIssueModification, async (req, res) => {
+router.patch('/:id/status', authenticateToken, authorizeIssueModification, requireMutableTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -216,7 +217,7 @@ router.patch('/:id/status', authenticateToken, authorizeIssueModification, async
 });
 
 // PATCH /issues/:id/assign (Admin only)
-router.patch('/:id/assign', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id/assign', authenticateToken, requireAdmin, requireMutableTask, async (req, res) => {
   try {
     const { assigneeId } = req.body;
     const task = await Task.findById(req.params.id);
@@ -247,7 +248,7 @@ router.patch('/:id/assign', authenticateToken, requireAdmin, async (req, res) =>
 });
 
 // PATCH /issues/:id/rank
-router.patch('/:id/rank', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id/rank', authenticateToken, requireAdmin, requireMutableTask, async (req, res) => {
   try {
     const { orderIndex } = req.body;
     const task = await Task.findByIdAndUpdate(req.params.id, { orderIndex: Number(orderIndex) || 0 }, { new: true });
@@ -259,7 +260,7 @@ router.patch('/:id/rank', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // POST /issues/:id/subtasks
-router.post('/:id/subtasks', authenticateToken, authorizeIssueModification, async (req, res) => {
+router.post('/:id/subtasks', authenticateToken, authorizeIssueModification, requireMutableTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -273,7 +274,7 @@ router.post('/:id/subtasks', authenticateToken, authorizeIssueModification, asyn
 });
 
 // POST /issues/:id/dependencies
-router.post('/:id/dependencies', authenticateToken, authorizeIssueModification, async (req, res) => {
+router.post('/:id/dependencies', authenticateToken, authorizeIssueModification, requireMutableTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -289,7 +290,7 @@ router.post('/:id/dependencies', authenticateToken, authorizeIssueModification, 
 });
 
 // POST /issues/:id/comments
-router.post('/:id/comments', authenticateToken, async (req, res) => {
+router.post('/:id/comments', authenticateToken, requireMutableTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -316,7 +317,7 @@ router.get('/:id/comments', authenticateToken, async (req, res) => {
 });
 
 // POST /issues/:id/attachments
-router.post('/:id/attachments', authenticateToken, authorizeIssueModification, async (req, res) => {
+router.post('/:id/attachments', authenticateToken, authorizeIssueModification, requireMutableTask, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -341,3 +342,4 @@ router.get('/:id/activity', authenticateToken, async (req, res) => {
 });
 
 module.exports = router;
+
