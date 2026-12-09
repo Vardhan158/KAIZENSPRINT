@@ -32,8 +32,8 @@ const createProject = async (req, res) => {
 
     const { name, key, description, lead, members, sprintIds, startDate, endDate, priority, methodology, status, projectColor } = req.body;
 
-    if (!String(name || '').trim() || !String(key || '').trim() || !String(description || '').trim() || !lead) {
-      return res.status(400).json({ error: 'Complete all required fields (Name, Key, Description, Project Lead).' });
+    if (!String(name || '').trim() || !String(key || '').trim() || !lead) {
+      return res.status(400).json({ error: 'Complete all required fields (Name, Key, Project Lead).' });
     }
 
     const sprintsArray = Array.isArray(sprintIds) ? sprintIds : (req.body.sprintId ? [req.body.sprintId] : []);
@@ -71,7 +71,7 @@ const createProject = async (req, res) => {
     const created = await Project.create({
       name: String(name).trim(),
       key: normalizedKey,
-      description: String(description).trim(),
+      description: String(description || '').trim(),
       lead,
       members: memberList,
       sprintIds: sprintsArray,
