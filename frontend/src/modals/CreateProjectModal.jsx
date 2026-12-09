@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Briefcase, CalendarDays, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import toast from '../utils/toast';
+import { API_BASE } from '../config/api';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 
 const formatDateInput = date => `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
 const parseDisplayDate = value => {
+  if (!value || !value.trim()) return '';
   const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
   if (!match) return null;
   const [, dayText, monthText, yearText] = match;
@@ -108,7 +109,7 @@ function CalendarDatePicker({ label, value, onChange, minDate }) {
         aria-expanded={open}
         className={`${inputClass} flex items-center justify-between text-left`}
       >
-        <span className={value ? 'text-[#0F172A]' : 'text-slate-400'}>{value || 'DD/MM/YYYY'}</span>
+        <span className={value ? 'text-[#0F172A]' : 'text-slate-400'}>{value || 'DD/MM/YYYY (Optional)'}</span>
         <CalendarDays className="h-4 w-4 text-[#2563EB]" />
       </button>
       {open && createPortal(
@@ -153,7 +154,7 @@ function CalendarDatePicker({ label, value, onChange, minDate }) {
           </div>
           <div className="mt-3 flex justify-between border-t border-slate-100 pt-3">
             <button type="button" onClick={() => { onChange(''); setOpen(false); }} className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-50">Clear</button>
-            <button type="button" onClick={() => { const today = new Date(); if (!minimumIso || `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}` >= minimumIso) chooseDate(today); }} className="rounded-lg px-3 py-1.5 text-xs font-semibold text-[#2563EB] hover:bg-blue-50">Today</button>
+            <button type="button" onClick={() => { onChange(''); setOpen(false); }} className="rounded-lg px-3 py-1.5 text-xs font-semibold text-[#2563EB] hover:bg-blue-50">None</button>
           </div>
         </div>,
         document.body
@@ -161,6 +162,7 @@ function CalendarDatePicker({ label, value, onChange, minDate }) {
     </div>
   );
 }
+
 const isEligibleEmployee = user => {
   const role = String(user.role || '').toLowerCase();
   if (role !== 'employee' || user.deletedAt) return false;
@@ -171,8 +173,9 @@ const isEligibleEmployee = user => {
   return statuses.includes('active');
 };
 
-export default function CreateProjectModal({ token, onClose, onCreated }) {
+export default function CreateProjectModal({ token, onClose, onCreated, fixedSprintId = '' }) {
   const [users, setUsers] = useState([]);
+  const [sprintInfo, setSprintInfo] = useState(null);
   const [employeesState, setEmployeesState] = useState('loading');
   const [employeesError, setEmployeesError] = useState('');
   const [name, setName] = useState('');
@@ -181,7 +184,7 @@ export default function CreateProjectModal({ token, onClose, onCreated }) {
   const [lead, setLead] = useState('');
   const [members, setMembers] = useState([]);
   const [memberSearch, setMemberSearch] = useState('');
-  const [startDate, setStartDate] = useState(() => formatDateInput(new Date()));
+  const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [priority, setPriority] = useState('High');
   const [methodology, setMethodology] = useState('Scrum');
@@ -190,6 +193,24 @@ export default function CreateProjectModal({ token, onClose, onCreated }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [keyManual, setKeyManual] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!token) return;
+    const headers = { Authorization: `Bearer ${token}` };
+    if (fixedSprintId) {
+      fetch(`${API_BASE}/sprints`, { headers })
+        .then(r => r.json())
+        .then(sData => {
+          if (cancelled) return;
+          const sprints = Array.isArray(sData) ? sData : [];
+          const found = sprints.find(s => String(s._id) === String(fixedSprintId) || String(s.sprintId) === String(fixedSprintId));
+          if (found) setSprintInfo(found);
+        })
+        .catch(() => {});
+    }
+    return () => { cancelled = true; };
+  }, [token, fixedSprintId]);
 
   const loadEmployees = useCallback(async (signal) => {
     setEmployeesState('loading');
@@ -266,12 +287,13 @@ export default function CreateProjectModal({ token, onClose, onCreated }) {
     String(u.designation || '').toLowerCase().includes(memberSearch.toLowerCase())
   );
 
-  const parsedStartDate = parseDisplayDate(startDate);
-  const parsedEndDate = parseDisplayDate(endDate);
+  const parsedStartDate = startDate ? parseDisplayDate(startDate) : '';
+  const parsedEndDate = endDate ? parseDisplayDate(endDate) : '';
   const formIsValid = Boolean(
     employeesState === 'ready' && name.trim() && /^[A-Z0-9]{2,5}$/.test(key.trim().toUpperCase()) &&
-    description.trim() && lead && users.some(user => String(user._id) === String(lead)) &&
-    parsedStartDate && parsedEndDate && parsedStartDate <= parsedEndDate
+    lead && users.some(user => String(user._id) === String(lead)) &&
+    fixedSprintId &&
+    (!startDate || !endDate || !parsedStartDate || !parsedEndDate || parsedStartDate <= parsedEndDate)
   );
 
   const handleSubmit = async (e) => {
@@ -279,7 +301,7 @@ export default function CreateProjectModal({ token, onClose, onCreated }) {
     setError('');
 
     if (!formIsValid) {
-      const msg = 'Complete all required fields with a valid project key and dates (DD/MM/YYYY).';
+      const msg = 'Complete required fields (Project Name, Key, Lead) and ensure a parent sprint is associated.';
       setError(msg);
       toast.warning(msg);
       return;
@@ -298,8 +320,9 @@ export default function CreateProjectModal({ token, onClose, onCreated }) {
           description: description.trim(),
           lead,
           members: finalMembers,
-          startDate: parsedStartDate,
-          endDate: parsedEndDate,
+          sprintIds: [fixedSprintId],
+          startDate: parsedStartDate || '',
+          endDate: parsedEndDate || '',
           priority,
           methodology,
           status,
@@ -348,6 +371,17 @@ export default function CreateProjectModal({ token, onClose, onCreated }) {
               </div>
             )}
 
+            {/* Read-Only Parent Sprint Badge */}
+            {fixedSprintId && (
+              <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3.5 flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold text-blue-700 uppercase tracking-wide block">Parent Sprint (Enforced)</span>
+                  <span className="text-sm font-bold text-slate-800">{sprintInfo?.name || 'Loading Sprint...'} <span className="ml-2 font-mono text-xs text-blue-700">{sprintInfo?.sprintId || fixedSprintId}</span></span>
+                </div>
+                <span className="rounded-md bg-blue-100 px-2.5 py-1 font-mono text-[10px] font-bold text-blue-800">Read-Only</span>
+              </div>
+            )}
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="md:col-span-2">
               <label>
@@ -380,14 +414,13 @@ export default function CreateProjectModal({ token, onClose, onCreated }) {
 
           <div>
             <label>
-              <span className={labelClass}>Description *</span>
+              <span className={labelClass}>Description</span>
               <textarea
                 rows="2"
-                required
                 value={description}
                 onChange={e => setDescription(e.target.value)}
                 className={inputClass}
-                placeholder="Next-gen multi-tenant enterprise architecture..."
+                placeholder="Next-gen multi-tenant enterprise architecture (Optional)..."
               />
             </label>
           </div>
@@ -440,7 +473,7 @@ export default function CreateProjectModal({ token, onClose, onCreated }) {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <CalendarDatePicker
-                label="Start Date *"
+                label="Start Date (Optional)"
                 value={startDate}
                 onChange={nextDate => {
                   setStartDate(nextDate);
@@ -450,8 +483,12 @@ export default function CreateProjectModal({ token, onClose, onCreated }) {
               />
             </div>
             <div>
-              <CalendarDatePicker label="Expected End Date *" value={endDate} onChange={setEndDate} minDate={startDate} />
-              {parsedStartDate && parsedEndDate && parsedStartDate > parsedEndDate && <p className="mt-1 text-xs text-rose-600">End date must be on or after the start date.</p>}
+              <CalendarDatePicker
+                label="Expected End Date (Optional)"
+                value={endDate}
+                minDate={startDate}
+                onChange={nextDate => setEndDate(nextDate)}
+              />
             </div>
             <div>
               <label>
@@ -471,62 +508,60 @@ export default function CreateProjectModal({ token, onClose, onCreated }) {
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <span className={labelClass}>Project Members (Multi-select)</span>
-              <span className="text-[11px] text-slate-400 font-medium">Project Lead is auto-included</span>
+            <span className={labelClass}>Project Team Members ({members.length} selected)</span>
+            <div className="relative mb-2">
+              <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={memberSearch}
+                onChange={e => setMemberSearch(e.target.value)}
+                placeholder="Search employees by name, email or designation..."
+                className={`${inputClass} pl-10`}
+              />
             </div>
-            <div className="space-y-2">
-              <div className="relative">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-                <input
-                  type="text"
-                  value={memberSearch}
-                  onChange={e => setMemberSearch(e.target.value)}
-                  placeholder="Search members by name, email or role..."
-                  className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
-                />
-              </div>
-              <div className="rounded-xl border border-slate-300 bg-slate-50/50 p-3 max-h-40 overflow-y-auto grid grid-cols-2 gap-2">
-                {employeesState === 'loading' && <p className="col-span-2 py-3 text-center text-xs text-slate-500" role="status">Loading active employees…</p>}
-                {employeesState === 'empty' && <p className="col-span-2 py-3 text-center text-xs text-slate-500">No active employees available.</p>}
-                {employeesState === 'error' && <p className="col-span-2 py-3 text-center text-xs text-rose-700">Employee list could not be loaded.</p>}
-                {employeesState === 'ready' && filteredMembers.length === 0 && <p className="col-span-2 py-3 text-center text-xs text-slate-500">No employees match this search.</p>}
-                {filteredMembers.map(u => {
-                  const isLead = String(u._id) === String(lead);
-                  return (
-                    <label key={u._id} className={`flex items-center space-x-2 text-xs font-medium text-[#0F172A] ${isLead ? 'opacity-85 cursor-not-allowed' : 'cursor-pointer hover:text-[#2563EB]'}`}>
+            <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-2 space-y-1">
+              {filteredMembers.map(u => {
+                const isLead = String(u._id) === String(lead);
+                const isSelected = members.includes(u._id);
+                return (
+                  <label key={u._id} className="flex items-center justify-between p-2 rounded-lg hover:bg-white cursor-pointer transition">
+                    <div className="flex items-center space-x-3">
                       <input
                         type="checkbox"
-                        checked={isLead || members.some(id => String(id) === String(u._id))}
+                        checked={isSelected}
                         disabled={isLead}
                         onChange={() => handleMemberToggle(u._id)}
-                        className="rounded border-slate-300 text-[#2563EB] focus:ring-0 disabled:opacity-60"
+                        className="rounded border-slate-300 text-[#2563EB] focus:ring-0"
                       />
-                      <span className="truncate">
-                        {u.name} {isLead && <span className="text-[10px] text-blue-600 font-bold ml-1">(Lead)</span>}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
+                      <div>
+                        <p className="text-xs font-bold text-[#0F172A]">{u.name}</p>
+                        <p className="text-[10px] text-[#475569]">{u.designation || u.email}</p>
+                      </div>
+                    </div>
+                    {isLead && <span className="text-[10px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-semibold">Lead</span>}
+                  </label>
+                );
+              })}
+              {filteredMembers.length === 0 && <p className="p-3 text-center text-xs text-slate-500">No matching employees found.</p>}
             </div>
           </div>
           </div>
 
-          <div className="flex shrink-0 justify-end gap-3 border-t border-slate-200 bg-white px-8 py-4">
+          {/* Footer */}
+          <div className="flex shrink-0 items-center justify-end gap-3 border-t border-slate-200 bg-white px-8 py-5">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-[#475569] hover:bg-slate-50 transition cursor-pointer"
+              className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold text-[#475569] hover:bg-slate-50 transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={submitting || !formIsValid}
-              className="flex items-center gap-2 rounded-xl bg-[#2563EB] px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 transition cursor-pointer shadow-sm"
+              disabled={!formIsValid || submitting}
+              className="rounded-xl bg-[#2563EB] px-6 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50 transition cursor-pointer"
             >
-              {submitting ? 'Creating Project…' : 'Create Project'}
+              {submitting ? 'Creating...' : 'Create Project'}
             </button>
           </div>
         </form>
