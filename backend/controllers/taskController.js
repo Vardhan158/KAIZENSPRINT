@@ -234,11 +234,21 @@ const updateTask = async (req, res) => {
 
     const updates = { ...req.body };
     delete updates.emailNotificationVersion;
+    delete updates.assigneeId;
+    delete updates.assigneeCompletions;
     const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
     const previousAssigneeIds = (task.assigneeIds || []).map(String);
     const newAssigneeIds = updates.assigneeIds ? updates.assigneeIds.map(String) : previousAssigneeIds;
-    const assignmentChanged = isAdmin && JSON.stringify(newAssigneeIds) !== JSON.stringify(previousAssigneeIds);
+    const previousAssigneeSet = new Set(previousAssigneeIds);
+    const assignmentChanged = isAdmin && (newAssigneeIds.length !== previousAssigneeSet.size || newAssigneeIds.some(assigneeId => !previousAssigneeSet.has(assigneeId)));
     const deadlineChanged = isAdmin && updates.dueDate && String(updates.dueDate) !== String(task.dueDate || '');
+
+    const completionByAssignee = new Map((task.assigneeCompletions || []).map(item => [String(item.user), Boolean(item.completed)]));
+    const allAssigneesCompleted = newAssigneeIds.length > 0 && newAssigneeIds.every(assigneeId => completionByAssignee.get(assigneeId));
+    if (updates.status === 'done' && task.status !== 'done' && !allAssigneesCompleted && !assignmentChanged) {
+      return res.status(400).json({ error: 'A task can be completed only after every assigned employee marks it complete.' });
+    }
+    if (assignmentChanged && (task.status === 'done' || updates.status === 'done') && !allAssigneesCompleted) updates.status = 'in_progress';
 
     if (assignmentChanged || deadlineChanged) updates.emailNotificationVersion = (task.emailNotificationVersion || 0) + 1;
     if (updates.status && updates.status !== task.status) {
@@ -292,6 +302,9 @@ const updateAssigneeCompletion = async (req, res) => {
     if (isEmployee && !assignedIds.includes(String(userId))) {
       return res.status(403).json({ error: 'You are not assigned to this task.' });
     }
+    if (!assignedIds.includes(String(targetUserId))) {
+      return res.status(400).json({ error: 'Completion updates must target an assigned employee.' });
+    }
 
     if (!task.assigneeCompletions) task.assigneeCompletions = [];
     let entry = task.assigneeCompletions.find(c => String(c.user) === String(targetUserId));
@@ -312,7 +325,7 @@ const updateAssigneeCompletion = async (req, res) => {
         const comp = task.assigneeCompletions.find(c => String(c.user) === String(aId));
         return comp && comp.completed;
       });
-      if (allCompleted) {
+      if (allCompleted && task.status !== 'done') {
         task.status = 'done';
         task.auditHistory = task.auditHistory || [];
         task.auditHistory.push({
@@ -321,6 +334,10 @@ const updateAssigneeCompletion = async (req, res) => {
           details: `Task ${task.taskId} marked as completed because all assignees finished.`,
           timestamp: new Date()
         });
+      } else if (!allCompleted && task.status === 'done') {
+        task.status = 'in_progress';
+        task.auditHistory = task.auditHistory || [];
+        task.auditHistory.push({ action: 'STATUS_CHANGED', performedBy: userId, details: `Task ${task.taskId} reopened because an assignee is not complete.`, timestamp: new Date() });
       }
     }
 
@@ -371,6 +388,7 @@ const markTaskCompleted = async (req, res) => {
         timestamp: new Date()
       });
     }
+    if (!allCompleted && task.status === 'done') task.status = 'in_progress';
 
     await task.save();
 

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { CheckSquare } from 'lucide-react';
-import CustomSelectDropdown from '../components/CustomSelectDropdown';
+import SearchableMultiSelect from '../components/SearchableMultiSelect';
 import toast from '../utils/toast';
 import { API_BASE } from '../config/api';
 
@@ -15,8 +15,8 @@ const toDateInputValue = value => {
 };
 const isEligibleEmployee = user => String(user?.role || '').toLowerCase() === 'employee'
   && !user?.deletedAt
-  && String(user?.accountStatus || '').toLowerCase() === 'active'
-  && String(user?.status || '').toLowerCase() === 'active';
+  && user?.isActive !== false
+  && ![user?.accountStatus, user?.status].filter(Boolean).some(value => ['inactive', 'archived'].includes(String(value).toLowerCase()));
 const getRecordId = value => String(value?._id || value?.id || value || '');
 
 export default function EditTaskModal({ task, projects = [], sprints = [], users = [], token, onClose, onUpdated }) {
@@ -44,9 +44,9 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
 
   const [title, setTitle] = useState(task?.title || '');
   const [type, setType] = useState(task?.type || 'task');
-  const [projectId, setProjectId] = useState(task?.projectId?._id || task?.projectId || fetchedProjects[0]?._id || '');
+  const [projectId, setProjectId] = useState(task?.projectId?._id || task?.projectId || '');
   const [sprintId, setSprintId] = useState(task?.sprintId?._id || task?.sprintId || '');
-  const [assigneeId, setAssigneeId] = useState(task?.assigneeId?._id || task?.assigneeId || '');
+  const [assigneeIds, setAssigneeIds] = useState(() => (task?.assigneeIds || (task?.assigneeId ? [task.assigneeId] : [])).map(getRecordId));
   const [description, setDescription] = useState(task?.description || '');
   const [acceptanceCriteria, setAcceptanceCriteria] = useState(task?.acceptanceCriteria || '');
   const [priority, setPriority] = useState(task?.priority || 'high');
@@ -58,17 +58,9 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const projectOptions = fetchedProjects.map(p => ({
-    id: p._id,
-    title: p.name,
-    subtitle: `Project Key: ${p.key}`
-  }));
-
-  const eligibleSprints = fetchedSprints.filter(sprint =>
-    String(sprint.projectId?._id || sprint.projectId || '') === String(projectId)
-    && ['planned', 'active'].includes(String(sprint.status || '').toLowerCase())
-  );
+  const eligibleSprints = fetchedSprints.filter(sprint => ['planned', 'active'].includes(String(sprint.status || '').toLowerCase()));
   const selectedSprint = eligibleSprints.find(sprint => getRecordId(sprint) === String(sprintId));
+  const availableProjects = selectedSprint ? fetchedProjects.filter(project => (project.sprintIds || []).map(getRecordId).includes(String(sprintId))) : [];
   const selectedProject = fetchedProjects.find(project => getRecordId(project) === String(projectId));
   const projectMemberIds = new Set([
     ...(Array.isArray(selectedProject?.members) ? selectedProject.members : []),
@@ -77,12 +69,11 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
   const sprintMemberIds = new Set((Array.isArray(selectedSprint?.members) ? selectedSprint.members : []).map(getRecordId));
   const eligibleAssignees = fetchedUsers.filter(user => isEligibleEmployee(user)
     && projectMemberIds.has(getRecordId(user))
-    && (!selectedSprint || sprintMemberIds.has(getRecordId(user))));
+    && sprintMemberIds.has(getRecordId(user)));
 
   const handleProjectChange = nextProjectId => {
     if (String(nextProjectId) !== String(projectId)) {
-      setSprintId('');
-      setAssigneeId('');
+      setAssigneeIds([]);
     }
     setProjectId(nextProjectId);
   };
@@ -90,9 +81,10 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
   const handleSprintChange = event => {
     const nextSprintId = event.target.value;
     const nextSprint = eligibleSprints.find(sprint => getRecordId(sprint) === String(nextSprintId));
-    const nextSprintMembers = new Set((Array.isArray(nextSprint?.members) ? nextSprint.members : []).map(getRecordId));
-    if (assigneeId && nextSprint && !nextSprintMembers.has(String(assigneeId))) setAssigneeId('');
+    const matchingProjects = fetchedProjects.filter(project => (project.sprintIds || []).map(getRecordId).includes(String(nextSprintId)));
+    setProjectId(matchingProjects.length === 1 ? getRecordId(matchingProjects[0]) : '');
     setSprintId(nextSprintId);
+    setAssigneeIds([]);
   };
 
   const assigneeOptions = eligibleAssignees.map(u => ({
@@ -100,34 +92,39 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     title: u.name,
     subtitle: u.designation || ''
   }));
-  const editFormValid = Boolean(title.trim() && projectId && acceptanceCriteria.trim() && dueDate
+  const sprintStart = toDateInputValue(selectedSprint?.startDate);
+  const sprintEnd = toDateInputValue(selectedSprint?.endDate);
+  const dateValidationError = (() => {
+    if (startDate && dueDate && startDate > dueDate) return 'Due date must be on or after the start date.';
+    if (!selectedSprint) return '';
+    if (!sprintStart || !sprintEnd) return 'The selected sprint does not have a valid date range.';
+    if (startDate && (startDate < sprintStart || startDate > sprintEnd)) return 'Start date must fall within the selected sprint timeline.';
+    if (dueDate && (dueDate < sprintStart || dueDate > sprintEnd)) return 'Due date must fall within the selected sprint timeline.';
+    return '';
+  })();
+  const editFormValid = Boolean(title.trim() && projectId && availableProjects.some(project => getRecordId(project) === String(projectId)) && sprintId && selectedSprint && acceptanceCriteria.trim() && dueDate && assigneeIds.length > 0
     && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours)) && Number(estimatedHours) >= 0
-    && (!startDate || startDate <= dueDate)
-    && (!sprintId || eligibleSprints.some(sprint => getRecordId(sprint) === String(sprintId)))
-    && (!assigneeId || eligibleAssignees.some(user => getRecordId(user) === String(assigneeId))));
+    && !dateValidationError
+    && assigneeIds.every(id => eligibleAssignees.some(user => getRecordId(user) === String(id))));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
     if (!editFormValid) {
-      const msg = startDate && dueDate && startDate > dueDate
-        ? 'Due date must be on or after the start date.'
-        : assigneeId && !eligibleAssignees.some(user => getRecordId(user) === String(assigneeId))
-          ? 'Select an active employee assigned to this project and sprint.'
-          : 'Complete all required fields and enter valid estimated hours.';
+      const msg = dateValidationError || 'Complete all required fields, including the sprint, project, and at least one eligible employee.';
       setError(msg);
       toast.warning(msg);
       return;
     }
-    if (sprintId && !eligibleSprints.some(sprint => String(sprint._id) === String(sprintId))) {
-      const msg = 'Select a planned or active sprint in this project, or choose No Sprint (Backlog).';
+    if (!eligibleSprints.some(sprint => String(sprint._id) === String(sprintId))) {
+      const msg = 'Select a planned or active sprint.';
       setError(msg);
       toast.warning(msg);
       return;
     }
-    if (assigneeId && !eligibleAssignees.some(user => getRecordId(user) === String(assigneeId))) {
-      const msg = 'Select an active employee assigned to this project and sprint.';
+    if (!assigneeIds.length || assigneeIds.some(id => !eligibleAssignees.some(user => getRecordId(user) === String(id)))) {
+      const msg = 'Select one or more active employees assigned to this project and sprint.';
       setError(msg);
       toast.warning(msg);
       return;
@@ -142,8 +139,8 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
           title: title.trim(),
           type,
           projectId,
-          sprintId: sprintId || null,
-          assigneeId: assigneeId || null,
+          sprintId,
+          assigneeIds,
           description: description.trim(),
           acceptanceCriteria: acceptanceCriteria.trim(),
           priority,
@@ -197,60 +194,51 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
           )}
 
           <form onSubmit={handleSubmit} id="edit-task-form" className="space-y-4">
-            <div>
-              <label className={labelClass}>Task Title *</label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={e => setTitle(e.target.value)}
-                className={inputClass}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
-                <label className={labelClass}>Project *</label>
-                <CustomSelectDropdown
-                  options={projectOptions}
-                  value={projectId}
-                  onChange={handleProjectChange}
-                  placeholder="Select project..."
-                />
+                <label className={labelClass}>Sprint *</label>
+                <select required value={sprintId} onChange={handleSprintChange} className={inputClass}>
+                  <option value="">Select planned or active sprint...</option>
+                  {eligibleSprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name} · {String(sprint.status || '').toLowerCase()}</option>)}
+                </select>
               </div>
 
               <div>
-                <label className={labelClass}>Status</label>
-                <select
-                  value={status}
-                  onChange={e => setStatus(e.target.value)}
-                  className={inputClass}
-                >
-                  <option value="todo">To Do</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="review">Review</option>
-                  <option value="testing">Testing</option>
-                  <option value="done">Done</option>
+                <label className={labelClass}>Project *</label>
+                <select required value={projectId} onChange={e => handleProjectChange(e.target.value)} className={inputClass} disabled={!sprintId}>
+                  <option value="">Select project...</option>
+                  {availableProjects.map(project => <option key={project._id} value={project._id}>{project.name} ({project.key})</option>)}
+                </select>
+              </div>
+
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className={labelClass}>Task Title *</label>
+                <input type="text" required value={title} onChange={e => setTitle(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Task Type</label>
+                <select value={type} onChange={e => setType(e.target.value)} className={inputClass}>
+                  <option value="task">Task</option>
+                  <option value="story">User Story</option>
+                  <option value="bug">Bug</option>
+                  <option value="epic">Epic</option>
+                  <option value="subtask">Subtask</option>
+                  <option value="improvement">Improvement</option>
                 </select>
               </div>
             </div>
 
-            <div>
-              <label className={labelClass}>Sprint</label>
-              <select value={sprintId} onChange={handleSprintChange} className={inputClass}>
-                <option value="">No Sprint (Backlog)</option>
-                {eligibleSprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name} · {String(sprint.status || '').toLowerCase()}</option>)}
-              </select>
-            </div>
-
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className={labelClass}>Assignee</label>
-                <CustomSelectDropdown
+                <label className={labelClass}>Employees *</label>
+                <SearchableMultiSelect
                   options={assigneeOptions}
-                  value={assigneeId}
-                  onChange={setAssigneeId}
-                  placeholder={selectedSprint ? 'Select a sprint team member...' : 'Select a project employee...'}
+                  values={assigneeIds}
+                  onChange={setAssigneeIds}
+                  placeholder="Search eligible project employees..."
                 />
               </div>
 
@@ -268,6 +256,17 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
                   <option value="critical">Critical</option>
                 </select>
               </div>
+            </div>
+
+            <div className="max-w-xs">
+              <label className={labelClass}>Status</label>
+              <select value={status} onChange={e => setStatus(e.target.value)} className={inputClass}>
+                <option value="todo">To Do</option>
+                <option value="in_progress">In Progress</option>
+                <option value="review">Review</option>
+                <option value="testing">Testing</option>
+                <option value="done" disabled={task?.status !== 'done' && !(assigneeIds.length > 0 && assigneeIds.every(id => (task?.assigneeCompletions || []).some(completion => String(completion.user?._id || completion.user) === String(id) && completion.completed)))}>Done (all employees complete)</option>
+              </select>
             </div>
 
             <div>
@@ -314,7 +313,7 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className={labelClass}>Start Date</label>
-                <input type="date" value={startDate} onChange={event => setStartDate(event.target.value)} className={inputClass} />
+                <input type="date" value={startDate} min={sprintStart || undefined} max={sprintEnd || undefined} onChange={event => setStartDate(event.target.value)} className={inputClass} />
               </div>
 
               <div>
@@ -323,11 +322,14 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
                   type="date"
                   required
                   value={dueDate}
+                  min={sprintStart || undefined}
+                  max={sprintEnd || undefined}
                   onChange={e => setDueDate(e.target.value)}
                   className={inputClass}
                 />
               </div>
             </div>
+            {dateValidationError && <p role="alert" className="text-xs font-medium text-rose-600">{dateValidationError}</p>}
           </form>
         </div>
 

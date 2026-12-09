@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { CheckSquare } from 'lucide-react';
-import CustomSelectDropdown from '../components/CustomSelectDropdown';
+import SearchableMultiSelect from '../components/SearchableMultiSelect';
 import toast from '../utils/toast';
 import { API_BASE } from '../config/api';
 
@@ -16,8 +16,8 @@ const toInputDate = value => {
 };
 const activeEmployee = user => String(user?.role || '').toLowerCase() === 'employee'
   && !user?.deletedAt
-  && String(user?.accountStatus || '').toLowerCase() === 'active'
-  && String(user?.status || '').toLowerCase() === 'active';
+  && user?.isActive !== false
+  && ![user?.accountStatus, user?.status].filter(Boolean).some(value => ['inactive', 'archived'].includes(String(value).toLowerCase()));
 const extractList = payload => {
   const records = Array.isArray(payload) ? payload : (payload?.users || payload?.projects || payload?.sprints || payload?.data?.users || payload?.data?.projects || payload?.data?.sprints || payload?.data);
   return Array.isArray(records) ? records : [];
@@ -47,9 +47,9 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
 
   const [title, setTitle] = useState('');
   const [type, setType] = useState('task');
-  const [projectId, setProjectId] = useState('');
   const [sprintId, setSprintId] = useState('');
-  const [assigneeId, setAssigneeId] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [assigneeIds, setAssigneeIds] = useState([]);
   const [description, setDescription] = useState('');
   const [acceptanceCriteria, setAcceptanceCriteria] = useState('');
   const [priority, setPriority] = useState('high');
@@ -60,18 +60,15 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const projectOptions = fetchedProjects.map(p => ({
-    id: p._id,
-    title: p.name,
-    subtitle: `Project Key: ${p.key}`
-  }));
-
-  const selectedProject = fetchedProjects.find(project => getId(project) === projectId);
   const selectedSprint = fetchedSprints.find(sprint => getId(sprint) === sprintId);
   const availableSprints = fetchedSprints.filter(sprint => {
     const sprintStatus = String(sprint.status || '').toLowerCase();
-    return getId(sprint.projectId) === projectId && ['planned', 'active'].includes(sprintStatus);
+    return ['planned', 'active'].includes(sprintStatus);
   });
+  const availableProjects = selectedSprint
+    ? fetchedProjects.filter(project => (project.sprintIds || []).map(getId).includes(getId(selectedSprint)))
+    : [];
+  const selectedProject = availableProjects.find(project => getId(project) === projectId);
   const projectMemberIds = new Set([
     ...(Array.isArray(selectedProject?.members) ? selectedProject.members : []),
     ...(selectedProject?.lead ? [selectedProject.lead] : [])
@@ -79,7 +76,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   const sprintMemberIds = new Set((Array.isArray(selectedSprint?.members) ? selectedSprint.members : []).map(getId));
   const eligibleAssignees = fetchedUsers.filter(user => activeEmployee(user)
     && projectMemberIds.has(getId(user))
-    && (!selectedSprint || sprintMemberIds.has(getId(user))));
+    && sprintMemberIds.has(getId(user)));
   const assigneeOptions = eligibleAssignees.map(u => ({
     id: u._id,
     title: u.name,
@@ -96,19 +93,28 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
     if (dueDate && (dueDate < sprintStart || dueDate > sprintEnd)) return 'Due date must fall within the selected sprint timeline.';
     return '';
   })();
-  const formValid = Boolean(title.trim() && projectId && selectedProject && acceptanceCriteria.trim() && dueDate && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours))
+  const formValid = Boolean(sprintId && selectedSprint && projectId && selectedProject && title.trim() && acceptanceCriteria.trim() && dueDate && assigneeIds.length > 0 && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours))
     && Number(estimatedHours) >= 0 && !dateValidationError
-    && (!assigneeId || eligibleAssignees.some(user => getId(user) === assigneeId)));
+    && assigneeIds.every(id => eligibleAssignees.some(user => getId(user) === id)));
+
+  const handleSprintChange = nextSprintId => {
+    setSprintId(nextSprintId);
+    const nextSprint = fetchedSprints.find(sprint => getId(sprint) === nextSprintId);
+    const matchingProjects = fetchedProjects.filter(project => (project.sprintIds || []).map(getId).includes(getId(nextSprint)));
+    const nextProjectId = matchingProjects.length === 1 ? getId(matchingProjects[0]) : '';
+    setProjectId(nextProjectId);
+    setAssigneeIds([]);
+    setError('');
+  };
 
   const handleProjectChange = nextProjectId => {
     setProjectId(nextProjectId);
-    setSprintId('');
-    setAssigneeId('');
+    setAssigneeIds([]);
     setError('');
   };
 
   useEffect(() => {
-    if (assigneeId && !eligibleAssignees.some(user => getId(user) === assigneeId)) setAssigneeId('');
+    setAssigneeIds(current => current.filter(id => eligibleAssignees.some(user => getId(user) === id)));
   }, [projectId, sprintId, fetchedUsers, fetchedProjects, fetchedSprints]);
 
   const handleSubmit = async (e) => {
@@ -131,8 +137,8 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
           title: title.trim(),
           type,
           projectId,
-          sprintId: sprintId || null,
-          assigneeId: assigneeId || null,
+          sprintId,
+          assigneeIds,
           description: description.trim(),
           acceptanceCriteria: acceptanceCriteria.trim(),
           priority,
@@ -185,44 +191,33 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
           )}
 
           <form onSubmit={handleSubmit} id="create-task-form" className="space-y-4">
-            <div>
-              <label className={labelClass}>Task Title *</label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={e => setTitle(e.target.value)}
-                className={inputClass}
-                placeholder="e.g. Implement OAuth login flow"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>Project *</label>
-                <CustomSelectDropdown
-                  options={projectOptions}
-                  value={projectId}
-                  onChange={handleProjectChange}
-                  placeholder="Select project..."
-                />
-              </div>
-
-              <div>
-                <label className={labelClass}>Sprint</label>
-                <select value={sprintId} onChange={e => setSprintId(e.target.value)} className={inputClass} disabled={!projectId}>
-                  <option value="">No Sprint (Backlog)</option>
+                <label className={labelClass}>Sprint *</label>
+                <select required value={sprintId} onChange={e => handleSprintChange(e.target.value)} className={inputClass}>
+                  <option value="">Select planned or active sprint...</option>
                   {availableSprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name}</option>)}
                 </select>
               </div>
 
               <div>
+                <label className={labelClass}>Project *</label>
+                <select required value={projectId} onChange={e => handleProjectChange(e.target.value)} className={inputClass} disabled={!sprintId}>
+                  <option value="">Select project...</option>
+                  {availableProjects.map(project => <option key={project._id} value={project._id}>{project.name} ({project.key})</option>)}
+                </select>
+              </div>
+
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className={labelClass}>Task Title *</label>
+                <input type="text" required value={title} onChange={e => setTitle(e.target.value)} className={inputClass} placeholder="e.g. Implement OAuth login flow" />
+              </div>
+              <div>
                 <label className={labelClass}>Task Type</label>
-                <select
-                  value={type}
-                  onChange={e => setType(e.target.value)}
-                  className={inputClass}
-                >
+                <select value={type} onChange={e => setType(e.target.value)} className={inputClass}>
                   <option value="task">Task</option>
                   <option value="story">User Story</option>
                   <option value="bug">Bug</option>
@@ -235,12 +230,12 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className={labelClass}>Assignee</label>
-                <CustomSelectDropdown
+                <label className={labelClass}>Employees *</label>
+                <SearchableMultiSelect
                   options={assigneeOptions}
-                  value={assigneeId}
-                  onChange={setAssigneeId}
-                  placeholder={selectedSprint ? 'Select a sprint team member...' : 'Select a project employee...'}
+                  values={assigneeIds}
+                  onChange={setAssigneeIds}
+                  placeholder="Search eligible project employees..."
                 />
               </div>
 

@@ -27,9 +27,10 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
   const [statusFilter, setStatusFilter] = useState('All');
   const userId = currentUser?.id || currentUser?._id;
   const myTasks = tasks.filter(t => {
-    const assigneeId = t.assigneeId?._id || t.assigneeId;
-    return assigneeId && userId && String(assigneeId) === String(userId);
+    const assigneeIds = Array.isArray(t.assigneeIds) ? t.assigneeIds.map(value => value?._id || value) : [t.assigneeId?._id || t.assigneeId];
+    return userId && assigneeIds.some(assigneeId => String(assigneeId) === String(userId));
   });
+  const isMyCompletionDone = task => (task.assigneeCompletions || []).some(completion => String(completion.user?._id || completion.user) === String(userId) && completion.completed);
   const isTaskLocked = task => {
     const taskSprint = sprints.find(sprint => String(sprint._id) === String(task?.sprintId?._id || task?.sprintId || '')) || task?.sprintId;
     return String(taskSprint?.status || '').toLowerCase() === 'completed';
@@ -154,6 +155,9 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
               <tbody className="divide-y divide-slate-100">
                 {filteredTasks.map(t => {
                   const stat = t.status || 'todo';
+                  const myCompletionDone = isMyCompletionDone(t);
+                  const completedCount = (t.assigneeCompletions || []).filter(completion => completion.completed).length;
+                  const assigneeCount = (t.assigneeIds || []).length;
                   const pri = t.priority || 'medium';
                   const projName = t.projectId?.name || 'Kaizen Project';
                   return (
@@ -167,6 +171,7 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
                       <td className="px-4 py-3">
                         <span className="font-semibold text-[#0F172A] text-sm block">{t.title}</span>
                         {t.description && <span className="text-xs text-[#475569] font-normal truncate max-w-xs block mt-0.5">{t.description}</span>}
+                        {assigneeCount > 1 && <span className="mt-0.5 block text-[10px] font-medium text-indigo-700">{completedCount}/{assigneeCount} employees complete</span>}
                       </td>
                       <td className="px-4 py-3 font-medium text-[#0F172A]">
                         {projName}
@@ -192,8 +197,8 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
                           {isTaskLocked(t)
                             ? <span title="Task locked because the sprint is completed." aria-label="Task locked because the sprint is completed." className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-500"><Lock className="h-4 w-4" /></span>
                             : <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
-                              <input type="checkbox" checked={stat === 'done'} disabled={stat === 'done'} onChange={() => handleComplete(t._id)} className="h-4 w-4 accent-[#2563EB]" />
-                              {stat === 'done' ? 'Completed' : 'Mark complete'}
+                              <input type="checkbox" checked={myCompletionDone} disabled={myCompletionDone} onChange={() => handleComplete(t._id)} className="h-4 w-4 accent-[#2563EB]" />
+                              {myCompletionDone ? 'You completed' : 'Mark complete'}
                             </label>}
                         </div>
                       </td>
