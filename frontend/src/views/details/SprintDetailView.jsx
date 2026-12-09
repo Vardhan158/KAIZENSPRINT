@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Play, CheckCircle2, Pencil, CalendarDays, UsersRound, ListTodo, AlertTriangle, X } from 'lucide-react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Play, CheckCircle2, Pencil, CalendarDays, UsersRound, ListTodo, AlertTriangle, X, Briefcase, Plus, FolderPlus } from 'lucide-react';
 import EditSprintModal from '../../modals/EditSprintModal';
 import CompleteSprintModal from '../../modals/CompleteSprintModal';
+import CreateProjectModal from '../../modals/CreateProjectModal';
 import toast from '../../utils/toast';
 import { formatDate } from '../../utils/dateFormatter';
 import { API_BASE } from '../../config/api';
-
 
 const statusStyle = {
   planning: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -32,37 +32,45 @@ const sprintDurationDays = (startValue, endValue) => {
 };
 
 const formatHours = value => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const recordId = val => String(val?._id || val || '');
 
 export default function SprintDetailView({ token, currentUser, fetchAllData, onSprintUpdated, users = [], tasks: taskRecords = [], taskDataLoaded = false }) {
-  const { projectId, sprintId } = useParams();
+  const { sprintId, projectId: routeProjectId } = useParams();
 
   const [sprint, setSprint] = useState(null);
   const [availableSprints, setAvailableSprints] = useState([]);
   const [boardTasks, setBoardTasks] = useState([]);
+  const [allProjects, setAllProjects] = useState([]);
   const [metrics, setMetrics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showCompleteModal, setShowCompleteModal] = useState(false);
   const [showStartConfirmation, setShowStartConfirmation] = useState(false);
+  const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
+  const [showAddProjectModal, setShowAddProjectModal] = useState(false);
+  const [selectedProjectIdToAdd, setSelectedProjectIdToAdd] = useState('');
+  const navigate = useNavigate();
 
   const loadSprintDetails = useCallback(async (signal) => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/sprints`, {
-        headers: { Authorization: `Bearer ${token}` },
-        signal
-      });
-      const allSprints = await res.json();
-      if (!res.ok) throw new Error('Failed to load sprints');
+      const headers = { Authorization: `Bearer ${token}` };
+      const [sRes, pRes] = await Promise.all([
+        fetch(`${API_BASE}/sprints`, { headers, signal }),
+        fetch(`${API_BASE}/projects`, { headers, signal })
+      ]);
+      const [allSprints, projectsData] = await Promise.all([sRes.json(), pRes.json()]);
+      if (!sRes.ok) throw new Error('Failed to load sprints');
 
       setAvailableSprints(Array.isArray(allSprints) ? allSprints : []);
-      const found = allSprints.find(s => s._id === sprintId || s.sprintId === sprintId);
+      setAllProjects(Array.isArray(projectsData) ? projectsData : []);
+
+      const found = allSprints.find(s => recordId(s._id) === sprintId || String(s.sprintId) === sprintId);
       setSprint(found || null);
       setMetrics(null);
 
       if (found) {
-        const headers = { Authorization: `Bearer ${token}` };
         const [tRes, mRes] = await Promise.all([
           fetch(`${API_BASE}/sprints/${found._id}/board`, { headers, signal }),
           fetch(`${API_BASE}/sprints/${found._id}/metrics`, { headers, signal })
@@ -138,6 +146,42 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
     }
   };
 
+  const handleAddExistingProject = async (e) => {
+    e.preventDefault();
+    if (!selectedProjectIdToAdd || !sprint) return;
+    setActionLoading(true);
+    try {
+      const targetProj = allProjects.find(p => recordId(p._id) === selectedProjectIdToAdd);
+      if (!targetProj) throw new Error('Project not found');
+
+      const existingSprintIds = (targetProj.sprintIds || []).map(recordId);
+      if (existingSprintIds.includes(recordId(sprint._id))) {
+        toast.warning('Project is already associated with this sprint.');
+        setShowAddProjectModal(false);
+        return;
+      }
+
+      const nextSprintIds = [...existingSprintIds, recordId(sprint._id)];
+      const res = await fetch(`${API_BASE}/projects/${targetProj._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ sprintIds: nextSprintIds })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to associate project.');
+
+      toast.success('Project added to sprint successfully!');
+      setShowAddProjectModal(false);
+      setSelectedProjectIdToAdd('');
+      await loadSprintDetails();
+      if (fetchAllData) fetchAllData();
+    } catch (err) {
+      toast.error(err.message || 'Failed to add project to sprint.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   if (loading) {
     return <div className="p-12 text-center text-sm text-[#475569]">Loading sprint details…</div>;
   }
@@ -146,7 +190,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
     return (
       <div className="p-12 text-center text-[#475569] space-y-4">
         <p className="text-base font-semibold">Sprint not found.</p>
-        <Link to={`/admin/projects/${projectId}/sprints`} className="text-[#2563EB] underline text-sm font-semibold">Back to Sprint Planning</Link>
+        <Link to="/admin/sprints" className="text-[#2563EB] underline text-sm font-semibold">Back to Sprint Management</Link>
       </div>
     );
   }
@@ -162,10 +206,12 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
       : boardTasks
     : taskDataLoaded ? liveSprintTasks : boardTasks;
   const carriedOverTaskIds = new Set((closureSnapshot?.carriedOverTasks || []).map(task => String(task.taskMongoId || task._id || '')));
-  const projectIdForSprint = String(sprint.projectId?._id || sprint.projectId || '');
+
+  const associatedProjects = allProjects.filter(p => (p.sprintIds || []).map(recordId).includes(recordId(sprint._id)));
+  const unassociatedProjects = allProjects.filter(p => !(p.sprintIds || []).map(recordId).includes(recordId(sprint._id)));
+
   const plannedDestinationSprints = availableSprints.filter(item =>
     String(item._id) !== String(sprint._id)
-    && String(item.projectId?._id || item.projectId || '') === projectIdForSprint
     && ['planned', 'planning'].includes(String(item.status || '').toLowerCase())
   );
   const completedTasks = completedSprint && closureSnapshot
@@ -180,7 +226,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
       {/* Header Banner */}
       <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center space-x-4">
-          <Link to={`/admin/projects/${projectId || sprint.projectId?._id || ''}/sprints`} className="p-2 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition">
+          <Link to="/admin/sprints" className="p-2 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition">
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div>
@@ -197,13 +243,29 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
         </div>
 
         {/* Action Buttons (Hidden when COMPLETED) */}
-        {currentUser?.role === 'admin' && sprint.status !== 'completed' && (
-          <div className="flex items-center space-x-2">
+        {currentUser?.role === 'admin' && !completedSprint && (
+          <div className="flex items-center flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCreateProjectModal(true)}
+              className="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3.5 py-2 rounded-xl text-xs font-semibold border border-indigo-200 shadow-xs flex items-center space-x-1.5 transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create Project</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAddProjectModal(true)}
+              className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 shadow-xs flex items-center space-x-1.5 transition cursor-pointer"
+            >
+              <FolderPlus className="w-3.5 h-3.5 text-blue-600" />
+              <span>Add Existing Project</span>
+            </button>
             {(sprint.status === 'planning' || sprint.status === 'planned') && (
               <button
                 type="button"
                 onClick={() => setShowEditModal(true)}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 shadow-sm flex items-center space-x-1.5 transition cursor-pointer"
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 shadow-xs flex items-center space-x-1.5 transition cursor-pointer"
               >
                 <Pencil className="w-3.5 h-3.5 text-indigo-600" />
                 <span>Edit Sprint</span>
@@ -214,7 +276,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
                 type="button"
                 disabled={actionLoading}
                 onClick={() => setShowStartConfirmation(true)}
-                className="bg-[#2563EB] hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-sm flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-60"
+                className="bg-[#2563EB] hover:bg-indigo-700 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-xs flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-60"
               >
                 <Play className="w-3.5 h-3.5 fill-white" />
                 <span>Start Sprint</span>
@@ -225,7 +287,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
                 type="button"
                 disabled={actionLoading}
                 onClick={() => setShowCompleteModal(true)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-sm flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-60"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-xs flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-60"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Complete Sprint</span>
@@ -236,7 +298,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Left Column: Goal & Assigned Tasks */}
+        {/* Left Column: Goal, Associated Projects & Assigned Tasks */}
         <div className="md:col-span-2 space-y-6">
           <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm space-y-4">
             <h3 className="font-bold text-[#0F172A] text-sm uppercase tracking-wider">Sprint Goal</h3>
@@ -245,6 +307,39 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
             </p>
           </div>
 
+          {/* Associated Projects Section */}
+          <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-[#0F172A] text-sm">Associated Projects ({associatedProjects.length})</h3>
+              {currentUser?.role === 'admin' && !completedSprint && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddProjectModal(true)}
+                  className="text-xs font-bold text-blue-600 hover:underline cursor-pointer"
+                >
+                  + Add Project
+                </button>
+              )}
+            </div>
+            {associatedProjects.length === 0 ? (
+              <p className="text-xs text-slate-500">No projects currently associated with this sprint. Click &quot;Create Project&quot; or &quot;Add Existing Project&quot; above.</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {associatedProjects.map(p => (
+                  <Link key={p._id} to={`/admin/projects/${p._id}`} className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:shadow-md transition block space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[11px] font-bold text-blue-600">{p.key}</span>
+                      <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-semibold">{p.status || 'Active'}</span>
+                    </div>
+                    <h4 className="text-xs font-bold text-slate-900">{p.name}</h4>
+                    <p className="text-[11px] text-slate-500 line-clamp-1">{p.description}</p>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Assigned Sprint Tasks */}
           <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-[#0F172A] text-sm">{completedSprint ? 'Committed Sprint Tasks' : 'Assigned Sprint Tasks'} ({historicalSnapshotUnavailable ? '—' : assignedTasks.length})</h3>
@@ -288,8 +383,8 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
             <h3 className="font-bold text-[#0F172A] text-sm">Sprint Properties</h3>
             <div className="space-y-3 text-xs">
               <div className="flex justify-between pb-2 border-b border-slate-100">
-                <span className="text-[#475569]">Target Project:</span>
-                <span className="font-bold text-[#0F172A]">{sprint.projectId?.name || 'General Project'}</span>
+                <span className="text-[#475569]">Associated Projects:</span>
+                <span className="font-bold text-[#0F172A]">{associatedProjects.length} Project{associatedProjects.length === 1 ? '' : 's'}</span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Start Date:</span>
@@ -371,6 +466,46 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
         />
       )}
 
+      {showCreateProjectModal && (
+        <CreateProjectModal
+          users={users}
+          token={token}
+          fixedSprintId={sprint._id}
+          onClose={() => setShowCreateProjectModal(false)}
+          onCreated={loadSprintDetails}
+        />
+      )}
+
+      {showAddProjectModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-sm">
+          <form onSubmit={handleAddExistingProject} className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-lg font-bold text-slate-900">Add Existing Project to Sprint</h3>
+              <button type="button" onClick={() => setShowAddProjectModal(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Select Project</label>
+              <select
+                required
+                value={selectedProjectIdToAdd}
+                onChange={e => setSelectedProjectIdToAdd(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-800 outline-none focus:border-blue-600"
+              >
+                <option value="">Select project...</option>
+                {unassociatedProjects.map(p => (
+                  <option key={p._id} value={p._id}>{p.name} ({p.key})</option>
+                ))}
+              </select>
+              {unassociatedProjects.length === 0 && <p className="mt-2 text-xs text-amber-600">All existing projects are already associated with this sprint.</p>}
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <button type="button" onClick={() => setShowAddProjectModal(false)} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+              <button type="submit" disabled={!selectedProjectIdToAdd || actionLoading} className="rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50">Add Project</button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {showStartConfirmation && <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-sm">
         <section role="dialog" aria-modal="true" aria-labelledby="start-sprint-title" className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
           <div className="flex items-start justify-between border-b border-slate-100 p-5 sm:p-6">
@@ -410,5 +545,3 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
     </div>
   );
 }
-
-

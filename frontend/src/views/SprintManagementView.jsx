@@ -188,24 +188,13 @@ export default function SprintManagementView({ token, currentUser, fetchAllData,
 
                 <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500">
                   <span className="flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-slate-400" />{sprint.startDate || 'TBD'} → {sprint.endDate || 'TBD'}</span>
-                  {associatedProjects.length > 0 ? (
-                    <Link
-                      to={`/admin/projects/${associatedProjects[0]._id}/sprints/${sprintIdStr}`}
-                      className="inline-flex items-center gap-1 font-bold text-blue-600 hover:text-blue-800"
-                    >
-                      <span>View Details</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => navigate('/admin/timeline')}
-                      className="inline-flex items-center gap-1 font-bold text-blue-600 hover:text-blue-800 cursor-pointer"
-                    >
-                      <span>View Timeline</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+                  <Link
+                    to={`/admin/sprints/${sprintIdStr}`}
+                    className="inline-flex items-center gap-1 font-bold text-blue-600 hover:text-blue-800"
+                  >
+                    <span>View Details</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
                 </div>
               </div>
             );
