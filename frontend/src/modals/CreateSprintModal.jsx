@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { Calendar, ChevronDown, Search, UsersRound, X } from 'lucide-react';
 import toast from '../utils/toast';
+import { API_BASE } from '../config/api';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 const recordId = value => String(value?._id || value || '');
@@ -97,8 +97,6 @@ export default function CreateSprintModal({ users = [], sprints = [], tasks = []
 
   // Initialize new sprint story points to 0 and calculate only from tasks belonging to this sprint
   const plannedStoryPoints = useMemo(() => {
-    // For a new sprint being created, tasks haven't been assigned yet, so planned story points initialize to 0
-    // or sum of story points of any tasks explicitly linked to this sprint ID if applicable.
     return 0;
   }, []);
 
@@ -148,7 +146,6 @@ export default function CreateSprintModal({ users = [], sprints = [], tasks = []
 
     if (dateError) {
       const msg = dateError;
-      setError(msg);
       toast.warning(msg);
       return;
     }
