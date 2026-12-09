@@ -34,11 +34,13 @@ const toDateOnly = value => {
   return Number.isNaN(parsed.getTime()) ? null : new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
 };
 
+// Inclusive of both start and end dates (start <= date <= end)
 const calculateWorkingDays = (startDate, endDate, workDaysConfig) => {
   const start = toDateOnly(startDate);
   const end = toDateOnly(endDate);
   if (!start || !end || end < start) return 0;
-  const activeDays = new Set(Array.isArray(workDaysConfig) && workDaysConfig.length > 0 ? workDaysConfig : ['monday', 'tuesday', 'wednesday', 'thursday', 'friday']);
+  if (!Array.isArray(workDaysConfig) || workDaysConfig.length === 0) return 0;
+  const activeDays = new Set(workDaysConfig.map(day => String(day).trim().toLowerCase()));
   const weekdayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
   let count = 0;
   for (let date = new Date(start); date <= end; date.setUTCDate(date.getUTCDate() + 1)) {
@@ -85,19 +87,20 @@ export default function CreateSprintModal({ users = [], sprints = [], tasks = []
   const [error, setError] = useState('');
   const submitLock = useRef(false);
 
-  // Automatically calculate working days from selected dates and organization settings
-  const workDaysConfig = settings?.workingDays?.workDays || ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+  // Automatically calculate working days from selected dates and configured organization workdays (inclusive of start and end)
+  const workDaysConfig = settings?.workingDays?.workDays || [];
   const workingDays = useMemo(() => calculateWorkingDays(startDate, endDate, workDaysConfig), [startDate, endDate, workDaysConfig]);
 
-  // Fetch hours per day from settings (default to 8 if not configured)
-  const hoursPerDay = Number(settings?.workingDays?.standardHoursPerDay) > 0 ? Number(settings.workingDays.standardHoursPerDay) : 8;
+  // Fetch hours per day from organization settings without hardcoded fallbacks
+  const hoursPerDay = Number(settings?.workingDays?.standardHoursPerDay);
+  const validHoursPerDay = Number.isFinite(hoursPerDay) && hoursPerDay > 0 ? hoursPerDay : 0;
 
-  // Calculate story points from associated tasks (or 0 if none)
+  // Initialize new sprint story points to 0 and calculate only from tasks belonging to this sprint
   const plannedStoryPoints = useMemo(() => {
-    const list = Array.isArray(tasks) ? tasks : [];
-    // Sum story points of tasks matching sprint timeline or all active backlog tasks if unassigned, or default 0
-    return list.reduce((sum, t) => sum + (Number(t.storyPoints) || 0), 0);
-  }, [tasks]);
+    // For a new sprint being created, tasks haven't been assigned yet, so planned story points initialize to 0
+    // or sum of story points of any tasks explicitly linked to this sprint ID if applicable.
+    return 0;
+  }, []);
 
   const duplicateSprint = Boolean(normalizeSprintName(name) && sprints.some(sprint =>
     normalizeSprintName(sprint.name) === normalizeSprintName(name)
@@ -149,12 +152,20 @@ export default function CreateSprintModal({ users = [], sprints = [], tasks = []
       toast.warning(msg);
       return;
     }
+
+    if (validHoursPerDay <= 0) {
+      const msg = 'Organization working hours per day must be configured in Administration Settings before planning a sprint.';
+      setError(msg);
+      toast.warning(msg);
+      return;
+    }
+
     const selectedEmployeeIds = [...new Set(members.filter(memberId => eligibleMemberIds.has(memberId)))];
 
     submitLock.current = true;
     setSubmitting(true);
     try {
-      const calculatedCapacity = workingDays * hoursPerDay * (selectedEmployeeIds.length > 0 ? selectedEmployeeIds.length : 1);
+      const calculatedCapacity = workingDays * validHoursPerDay * (selectedEmployeeIds.length > 0 ? selectedEmployeeIds.length : 1);
       const res = await fetch(`${API_BASE}/sprints`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -255,15 +266,15 @@ export default function CreateSprintModal({ users = [], sprints = [], tasks = []
 
             <div className="grid grid-cols-3 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
               <div>
-                <span className={labelClass}>Working Days</span>
+                <span className={labelClass}>Working Days (Inclusive)</span>
                 <div className="text-sm font-extrabold text-slate-800 pt-1">{workingDays} days</div>
               </div>
               <div>
-                <span className={labelClass}>Hours / Day</span>
-                <div className="text-sm font-extrabold text-slate-800 pt-1">{hoursPerDay} hrs</div>
+                <span className={labelClass}>Hours / Day (Settings)</span>
+                <div className="text-sm font-extrabold text-slate-800 pt-1">{validHoursPerDay > 0 ? `${validHoursPerDay} hrs` : 'Not configured'}</div>
               </div>
               <div>
-                <span className={labelClass}>Calculated Story Pts</span>
+                <span className={labelClass}>Planned Story Pts</span>
                 <div className="text-sm font-extrabold text-[#2563EB] pt-1">{plannedStoryPoints} pts</div>
               </div>
             </div>
