@@ -163,7 +163,8 @@ router.get('/bugs', authenticateToken, async (req, res) => {
   }
 });
 
-// Dynamic Time Tracking Report from database task worklogs
+// Time tracking totals come from task work logs only. Daily Standup hours are
+// reported separately and must not be added to this total.
 router.get('/time-tracking', authenticateToken, async (req, res) => {
   try {
     const tasks = await Task.find();

@@ -446,12 +446,26 @@ const addWorkLog = async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
+    if (String(req.user?.role || '').toLowerCase() === 'employee') {
+      if (!getTaskAssigneeIds(task).includes(String(req.user.id))) {
+        return res.status(403).json({ error: 'You can only log hours against your own assigned tasks.' });
+      }
+      const sprint = await Sprint.findById(task.sprintId).select('status').lean();
+      if (String(sprint?.status || '').toLowerCase() !== 'active') {
+        return res.status(409).json({ error: 'You can only log hours against tasks in an active sprint.' });
+      }
+    }
+    const hours = Number(req.body.hours);
+    if (!Number.isFinite(hours) || hours < 0.5 || hours > 24) {
+      return res.status(400).json({ error: 'Enter between 0.5 and 24 working hours.' });
+    }
     task.workLogs = task.workLogs || [];
-    task.workLogs.push({ author: req.user.id, hours: Number(req.body.hours) || 0, note: req.body.note || req.body.description || '' });
+    task.workLogs.push({ author: req.user.id, hours, note: req.body.note || req.body.description || '' });
     await task.save();
     const updated = await Task.findById(req.params.id).populate('workLogs.author', 'name email avatar');
     res.json(updated);
   } catch (err) {
+    if (err.code === 'TASK_SPRINT_COMPLETED') return res.status(409).json({ error: err.message });
     res.status(500).json({ error: err.message });
   }
 };

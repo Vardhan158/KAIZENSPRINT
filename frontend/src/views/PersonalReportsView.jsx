@@ -46,11 +46,11 @@ export default function PersonalReportsView({ currentUser, tasks, progressLogs }
 
         <div className="glass-card p-6 rounded-2xl">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-slate-400 uppercase">Total Hours Logged</span>
+            <span className="text-xs font-semibold text-slate-400 uppercase">Standup Hours Reported</span>
             <Clock className="w-5 h-5 text-amber-400" />
           </div>
           <div className="text-2xl sm:text-3xl font-extrabold text-slate-100 tracking-tight">{totalHours} hrs</div>
-          <p className="text-xs text-amber-300 mt-1">Recorded via Daily Standup</p>
+          <p className="text-xs text-amber-300 mt-1">Daily Standup only; not added to task time logs</p>
         </div>
 
         <div className="glass-card p-6 rounded-2xl">
