@@ -62,7 +62,9 @@ const sprintSchema = new mongoose.Schema({
   sprintCode: { type: String, default: () => `SPRINT-2025-${Math.floor(100 + Math.random() * 900)}` },
   name: { type: String, required: true },
   sprintNameKey: { type: String, select: false },
-  projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', required: true },
+  // Enterprise sprints can be planned independently of a project. Project
+  // specific flows still attach projectId when creating a sprint.
+  projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
   goal: { type: String, default: '' },
   startDate: { type: String, default: '' },
   endDate: { type: String, default: '' },
