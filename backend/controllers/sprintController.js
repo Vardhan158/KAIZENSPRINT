@@ -204,9 +204,9 @@ const updateSprintStatus = async (req, res) => {
     const updated = await SprintService.updateSprintStatus(
       req.params.id,
       req.body.status,
-      req.body.carryoverDestination,
-      req.body.targetSprintId,
-      req.user.id
+      req.user,
+      req.io,
+      req.body.carryoverSprintId
     );
     if (req.io) req.io.emit('sprint_status_updated', updated);
     return res.json(updated);

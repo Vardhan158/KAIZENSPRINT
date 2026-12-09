@@ -118,11 +118,12 @@ class SprintService {
 
     // Rule: Completed sprint cannot be modified
     if (targetSprint.status === 'completed' && status !== 'completed') {
-      throw new Error('Unauthorized modification: Completed sprints cannot be reopened or modified.');
+      const error = new Error('Unauthorized modification: Completed sprints cannot be reopened or modified.');
+      error.status = 409;
+      throw error;
     }
 
     if (status === 'active') {
-      const Project = require('../../models/Project');
       const [hasProject, hasTask] = await Promise.all([
         Project.exists({ sprintIds: targetSprint._id }),
         Task.exists({ sprintId: targetSprint._id })
