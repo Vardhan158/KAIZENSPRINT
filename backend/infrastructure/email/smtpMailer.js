@@ -11,8 +11,20 @@ async function sendBrevoApiEmail({ toEmail, toName, subject, htmlContent, disabl
   const senderName = process.env.BREVO_SENDER_NAME || process.env.EMAIL_FROM_NAME || 'Kaizen Sprint';
 
   if (!apiKey || !senderEmail) {
+    if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS && process.env.SMTP_FROM) {
+      try {
+        return await sendSmtpEmail({ toEmail, toName, subject, htmlContent });
+      } catch (error) {
+        return {
+          delivered: false,
+          error: 'Configured SMTP delivery failed.',
+          errorCode: String(error?.code || error?.name || 'SMTP_DELIVERY_ERROR').slice(0, 80),
+          retryable: isConnectionFailure(error)
+        };
+      }
+    }
     console.warn('[Brevo API Warning] Email provider configuration is incomplete.');
-    return { delivered: false, error: 'Email provider configuration is incomplete.' };
+    return { delivered: false, error: 'Email provider configuration is incomplete.', retryable: false };
   }
 
   try {
@@ -39,6 +51,19 @@ async function sendBrevoApiEmail({ toEmail, toName, subject, htmlContent, disabl
     if (response.ok) {
       return { delivered: true, messageId: data.messageId };
     } else {
+      if ([400, 401, 403].includes(response.status)
+        && process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS && process.env.SMTP_FROM) {
+        try {
+          return await sendSmtpEmail({ toEmail, toName, subject, htmlContent });
+        } catch (error) {
+          return {
+            delivered: false,
+            error: 'Brevo API rejected the message and configured SMTP delivery failed.',
+            errorCode: String(error?.code || error?.name || 'SMTP_DELIVERY_ERROR').slice(0, 80),
+            retryable: isConnectionFailure(error)
+          };
+        }
+      }
       const retryable = response.status === 429 || response.status >= 500;
       return {
         delivered: false,

@@ -57,7 +57,7 @@ async function recipientStillAssigned(job, source) {
     case 'sprint':
       return (source.members || []).some((id) => idOf(id) === recipientId) && (job.eventType !== 'sprint_started' || source.status === 'active');
     case 'task':
-      return idOf(source.assigneeId) === recipientId;
+      return [source.assigneeId, ...(source.assigneeIds || [])].some((assigneeId) => idOf(assigneeId) === recipientId);
     case 'bug':
       return idOf(source.assignedTo) === recipientId;
     default:
@@ -89,28 +89,27 @@ async function processOne() {
     return true;
   }
 
-  const actor = job.actorId ? await User.findById(job.actorId).select('name role').lean() : null;
-  let project = null;
-  const projectId = job.sourceType === 'project' ? source._id : source.projectId;
-  if (projectId) project = await Project.findById(projectId).select('name key').lean();
-  const entity = {
-    type: job.sourceType,
-    id: source._id,
-    title: source.title || source.name,
-    name: source.name,
-    key: source.key || source.taskId || source.bugId,
-    code: source.sprintId || source.sprintCode,
-    priority: source.priority,
-    severity: source.severity,
-    startDate: source.startDate,
-    endDate: source.endDate,
-    dueDate: source.dueDate,
-    status: source.status || source.workflowStatus,
-    projectId: source.projectId
-  };
-  const { subject, htmlContent } = buildAssignmentEmail({ eventType: job.eventType, recipient, actor, source: entity, project, details: job.details });
-
   try {
+    const actor = job.actorId ? await User.findById(job.actorId).select('name role').lean() : null;
+    let project = null;
+    const projectId = job.sourceType === 'project' ? source._id : source.projectId;
+    if (projectId) project = await Project.findById(projectId).select('name key').lean();
+    const entity = {
+      type: job.sourceType,
+      id: source._id,
+      title: source.title || source.name,
+      name: source.name,
+      key: source.key || source.taskId || source.bugId,
+      code: source.sprintId || source.sprintCode,
+      priority: source.priority,
+      severity: source.severity,
+      startDate: source.startDate,
+      endDate: source.endDate,
+      dueDate: source.dueDate,
+      status: source.status || source.workflowStatus,
+      projectId: source.projectId
+    };
+    const { subject, htmlContent } = buildAssignmentEmail({ eventType: job.eventType, recipient, actor, source: entity, project, details: job.details });
     const result = await EmailService.sendAssignmentEmail({
       toEmail: recipient.email,
       toName: recipient.name,
