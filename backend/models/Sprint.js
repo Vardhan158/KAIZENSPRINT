@@ -71,8 +71,10 @@ const sprintSchema = new mongoose.Schema({
   name: { type: String, required: true },
   sprintNameKey: { type: String, select: false },
   // Enterprise sprints can be planned independently of a project. Project
-  // specific flows still attach projectId when creating a sprint.
+  // specific flows attach projectId; cross-project sprints may also carry
+  // projectIds while retaining projectId as the primary project.
   projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
+  projectIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Project' }],
   goal: { type: String, default: '' },
   startDate: { type: String, default: '' },
   endDate: { type: String, default: '' },
@@ -113,6 +115,7 @@ sprintSchema.pre('save', async function protectCompletedSprintSave() {
 });
 
 sprintSchema.index({ projectId: 1, status: 1, startDate: 1 });
+sprintSchema.index({ projectIds: 1, status: 1, startDate: 1 });
 sprintSchema.index({ status: 1, createdAt: -1 });
 sprintSchema.index({ projectId: 1, sprintNameKey: 1 }, {
   unique: true,

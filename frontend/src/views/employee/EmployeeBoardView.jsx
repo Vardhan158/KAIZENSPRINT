@@ -53,9 +53,12 @@ export default function EmployeeBoardView({ currentUser, tasks: taskRecords = []
     return () => controller.abort();
   }, [projectId, sprintId, token, taskRecords]);
 
-  const filteredSprints = useMemo(() => board.sprints.filter(sprint =>
-    !projectId || String(sprint.projectId?._id || sprint.projectId || '') === String(projectId)
-  ), [board.sprints, projectId]);
+  const filteredSprints = useMemo(() => board.sprints.filter(sprint => {
+    if (!projectId) return true;
+    const associatedProjectIds = [sprint.projectId, ...(sprint.projectIds || [])]
+      .map(project => String(project?._id || project || ''));
+    return associatedProjectIds.includes(String(projectId));
+  }), [board.sprints, projectId]);
 
   const handleProjectChange = event => {
     setProjectId(event.target.value);
@@ -64,6 +67,7 @@ export default function EmployeeBoardView({ currentUser, tasks: taskRecords = []
 
   const handleSprintChange = event => setSprintId(event.target.value);
   const selectedSprint = board.selectedSprint;
+  const selectedProject = board.projects.find(project => String(project._id) === String(projectId));
   const isCompletedSprint = String(selectedSprint?.status || '').toLowerCase() === 'completed';
   const employeeId = currentUser?.id || currentUser?._id;
   const ownedTasks = board.tasks.filter(task => {
@@ -99,7 +103,7 @@ export default function EmployeeBoardView({ currentUser, tasks: taskRecords = []
         <span className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">{selectedSprint.sprintId || selectedSprint.sprintCode}</span>
         <span className="text-sm font-bold text-slate-900">{selectedSprint.name}</span>
         <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${isCompletedSprint ? 'border-slate-200 bg-slate-100 text-slate-600' : String(selectedSprint.status || '').toLowerCase() === 'active' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>{formatSprintStatus(selectedSprint.status)}</span>
-        {selectedSprint.projectId?.name && <span className="inline-flex items-center gap-1 text-xs text-slate-500"><FolderKanban className="h-3.5 w-3.5" />{selectedSprint.projectId.name}</span>}
+        {(selectedProject?.name || selectedSprint.projectId?.name) && <span className="inline-flex items-center gap-1 text-xs text-slate-500"><FolderKanban className="h-3.5 w-3.5" />{selectedProject?.name || selectedSprint.projectId?.name}</span>}
         {isCompletedSprint && <span className="text-[10px] font-medium text-slate-500">Historical, read-only sprint view</span>}
       </div>}
     </section>

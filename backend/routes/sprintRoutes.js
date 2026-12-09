@@ -32,15 +32,59 @@ router.get('/employee-board', authenticateToken, async (req, res) => {
         { status: /^completed$/i, 'closureSnapshot.committedTasks.assigneeIds': employeeObjectId }
       ]
     };
-    if (req.query.projectId) {
-      if (!mongoose.isValidObjectId(req.query.projectId)) return res.status(400).json({ error: 'A valid project is required.' });
-      sprintFilter.projectId = req.query.projectId;
+    const requestedProjectIds = [
+      req.query.projectId,
+      ...(Array.isArray(req.query.projectIds) ? req.query.projectIds : String(req.query.projectIds || '').split(','))
+    ].map(id => String(id || '').trim()).filter(Boolean);
+    if (requestedProjectIds.some(id => !mongoose.isValidObjectId(id))) {
+      return res.status(400).json({ error: 'A valid project is required.' });
     }
-    const sprints = await Sprint.find(sprintFilter)
+    const candidateSprints = await Sprint.find(sprintFilter)
       .populate('projectId', '_id name key')
+      .populate('projectIds', '_id name key')
       .populate('members', '_id')
       .sort({ startDate: -1, createdAt: -1 })
       .lean();
+    const projectIdFilters = [...new Set(requestedProjectIds)];
+    const employeeTasksBySprint = new Map();
+    for (const task of employeeTasks) {
+      const key = String(task.sprintId || '');
+      if (!employeeTasksBySprint.has(key)) employeeTasksBySprint.set(key, []);
+      employeeTasksBySprint.get(key).push(task);
+    }
+    const currentProjects = await Project.find({ $or: [{ members: employeeObjectId }, { lead: employeeObjectId }] })
+      .select('_id name key').lean();
+    const eligibleProjectIds = new Set([
+      ...currentProjects.map(project => String(project._id)),
+      ...employeeTasks.map(task => String(task.projectId || '')).filter(mongoose.isValidObjectId)
+    ]);
+    const isEmployeeAssignedToSnapshot = sprint => (sprint.closureSnapshot?.committedTasks || []).some(task => {
+      const taskMongoId = String(task.taskMongoId || task._id || '');
+      return [task.assigneeId, ...(task.assigneeIds || [])]
+        .some(id => String(id?._id || id || '') === employeeId)
+        || employeeTasksBySprint.get(String(sprint._id))?.some(assignedTask => String(assignedTask._id) === taskMongoId);
+    });
+    for (const sprint of candidateSprints) {
+      if (String(sprint.status || '').toLowerCase() !== 'completed' || !isEmployeeAssignedToSnapshot(sprint)) continue;
+      const snapshotHasTaskWithoutCurrentRecord = (sprint.closureSnapshot?.committedTasks || []).some(task => {
+        const taskMongoId = String(task.taskMongoId || task._id || '');
+        const directlyAssigned = [task.assigneeId, ...(task.assigneeIds || [])]
+          .some(id => String(id?._id || id || '') === employeeId);
+        return directlyAssigned && !employeeTasksBySprint.get(String(sprint._id))?.some(assignedTask => String(assignedTask._id) === taskMongoId);
+      });
+      if (snapshotHasTaskWithoutCurrentRecord) {
+        const primaryProjectId = String(sprint.projectId?._id || sprint.projectId || '');
+        if (mongoose.isValidObjectId(primaryProjectId)) eligibleProjectIds.add(primaryProjectId);
+      }
+    }
+    const sprintProjectIds = sprint => [
+      sprint.projectId?._id || sprint.projectId,
+      ...(sprint.projectIds || []).map(project => project?._id || project),
+      ...(employeeTasksBySprint.get(String(sprint._id)) || []).map(task => task.projectId)
+    ].map(id => String(id || '')).filter(Boolean);
+    const sprints = projectIdFilters.length
+      ? candidateSprints.filter(sprint => sprintProjectIds(sprint).some(id => eligibleProjectIds.has(id) && projectIdFilters.includes(id)))
+      : candidateSprints;
 
     const requestedSprintId = String(req.query.sprintId || '');
     if (requestedSprintId && !mongoose.isValidObjectId(requestedSprintId)) {
@@ -62,8 +106,7 @@ router.get('/employee-board', authenticateToken, async (req, res) => {
       historicalSnapshotAvailable = Boolean(snapshot);
       if (snapshot) {
         historicalDataSource = 'closure_snapshot';
-        const assignedHistoricalTasks = new Map(employeeTasks
-          .filter(task => String(task.sprintId || '') === String(selectedSprint._id))
+        const assignedHistoricalTasks = new Map((employeeTasksBySprint.get(String(selectedSprint._id)) || [])
           .map(task => [String(task._id), task]));
         tasks = (snapshot.committedTasks || [])
           .filter(task => {
@@ -96,7 +139,7 @@ router.get('/employee-board', authenticateToken, async (req, res) => {
               _id: taskMongoId,
               historical: true,
               sprintId: String(selectedSprint._id),
-              projectId: selectedSprint.projectId
+              projectId: currentTask?.projectId || selectedSprint.projectId
             };
           });
       } else {
@@ -123,17 +166,22 @@ router.get('/employee-board', authenticateToken, async (req, res) => {
       tasks = tasks.map(serializeTaskAssignees);
     }
 
-    const currentProjects = await Project.find({ $or: [{ members: employeeObjectId }, { lead: employeeObjectId }] })
-      .select('_id name key').lean();
-    const eligibleProjectIds = new Set([
-      ...currentProjects.map(project => String(project._id)),
-      ...employeeTasks.map(task => String(task.projectId || '')).filter(mongoose.isValidObjectId),
-      ...sprints.map(sprint => String(sprint.projectId?._id || sprint.projectId || '')).filter(mongoose.isValidObjectId)
-    ]);
     const projects = await Project.find({ _id: { $in: [...eligibleProjectIds].map(id => new mongoose.Types.ObjectId(id)) } })
       .select('_id name key').sort({ name: 1 }).lean();
-    const safeSprints = sprints.map(({ closureSnapshot, ...sprint }) => sprint);
-    const safeSelectedSprint = selectedSprint ? (({ closureSnapshot, ...sprint }) => sprint)(selectedSprint) : null;
+    const projectById = new Map(projects.map(project => [String(project._id), project]));
+    const serializeEmployeeSprint = sprint => {
+      if (!sprint) return null;
+      const { closureSnapshot, ...safeSprint } = sprint;
+      const primaryProjectId = String(sprint.projectId?._id || sprint.projectId || '');
+      safeSprint.projectId = projectById.get(primaryProjectId) || null;
+      safeSprint.projectIds = [...new Set(sprintProjectIds(sprint))]
+        .filter(id => eligibleProjectIds.has(id))
+        .map(id => projectById.get(id))
+        .filter(Boolean);
+      return safeSprint;
+    };
+    const safeSprints = sprints.map(serializeEmployeeSprint);
+    const safeSelectedSprint = serializeEmployeeSprint(selectedSprint);
     return res.json({ projects, sprints: safeSprints, selectedSprint: safeSelectedSprint, tasks, historicalSnapshotAvailable, historicalTaskDataAvailable, historicalDataSource });
   } catch (error) {
     return res.status(500).json({ error: error.message || 'Unable to load the employee sprint board.' });
