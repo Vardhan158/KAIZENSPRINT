@@ -12,6 +12,7 @@ const { requireMutableTask, requireOpenSprintForTask } = require('../../../middl
 const { validateTaskAssignment } = require('../../../middleware/taskAssignmentValidation');
 const SocketService = require('../../../infrastructure/sockets/SocketService');
 const { withAssigneeFilter, getTaskAssigneeIds, serializeTaskAssignees } = require('../../../utils/taskAssigneeQuery');
+const { getTaskCompletionSummary, getStatusFromTaskCompletions } = require('../../../utils/taskCompletion');
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role || '').toLowerCase() !== 'admin') {
@@ -156,7 +157,7 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, requireMutab
     }
 
     // Only Admin can modify task assignments
-    if (req.body.assigneeId && String(req.user?.role || '').toLowerCase() !== 'admin') {
+    if ((req.body.assigneeId || Array.isArray(req.body.assigneeIds)) && String(req.user?.role || '').toLowerCase() !== 'admin') {
       return res.status(403).json({ error: 'Access denied. Only admins can assign tasks.' });
     }
 
@@ -171,8 +172,14 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, requireMutab
       }
     }
 
-    const oldAssigneeId = String(task.assigneeId || '');
-    const assignmentChanged = Boolean(req.body.assigneeId && String(req.body.assigneeId) !== oldAssigneeId);
+    const previousAssigneeIds = getTaskAssigneeIds(task);
+    const oldAssigneeId = previousAssigneeIds[0] || '';
+    const requestedAssigneeIds = Array.isArray(req.body.assigneeIds)
+      ? req.body.assigneeIds.map(String)
+      : Object.hasOwn(req.body, 'assigneeId') ? (req.body.assigneeId ? [String(req.body.assigneeId)] : []) : previousAssigneeIds;
+    const assignmentChanged = requestedAssigneeIds.length !== previousAssigneeIds.length
+      || requestedAssigneeIds.some(id => !previousAssigneeIds.includes(id));
+    const newlyAssignedIds = requestedAssigneeIds.filter(id => !previousAssigneeIds.includes(id));
     const reopened = String(req.user?.role || '').toLowerCase() === 'admin'
       && String(task.status || '').toLowerCase() === 'done'
       && req.body.status && String(req.body.status).toLowerCase() !== 'done';
@@ -180,25 +187,43 @@ router.patch('/:id', authenticateToken, authorizeIssueModification, requireMutab
     const nextNotificationVersion = (task.emailNotificationVersion || 0) + (assignmentChanged || deadlineChanged ? 1 : 0);
     const safeUpdates = { ...req.body };
     delete safeUpdates.emailNotificationVersion;
+    delete safeUpdates.assigneeId;
+    delete safeUpdates.assigneeIds;
+    if (assignmentChanged) task.assigneeIds = requestedAssigneeIds;
+    const completionSummary = getTaskCompletionSummary(task, requestedAssigneeIds);
+    const legacyCompletedTaskWithoutCompletionRecords = String(task.status || '').toLowerCase() === 'done' && completionSummary.recordedAssigneeCount === 0;
+    if (String(safeUpdates.status || '').toLowerCase() === 'done' && !completionSummary.allCompleted && !legacyCompletedTaskWithoutCompletionRecords) {
+      return res.status(400).json({ error: 'A task can be completed only after every assigned employee marks it complete.' });
+    }
     Object.assign(task, safeUpdates);
+    if (completionSummary.allCompleted || completionSummary.hasCompletedAssignees || task.status === 'done') {
+      task.status = getStatusFromTaskCompletions(task, requestedAssigneeIds);
+    }
     task.emailNotificationVersion = nextNotificationVersion;
     task.version = (task.version || 0) + 1;
     await task.save();
 
     const updated = await Task.findById(task._id)
+      .populate('assigneeIds', 'name email avatar designation')
       .populate('assigneeId', 'name email avatar designation')
       .populate('reporterId', 'name email avatar')
       .populate('reviewerId', 'name email avatar designation')
       .populate('projectId')
       .populate('sprintId');
 
-    SocketService.emitTaskChange('task_updated', updated, oldAssigneeId);
-    if (assignmentChanged) await queueAssignmentEmail({ eventType: oldAssigneeId ? 'task_reassigned' : 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, eventVersion: task.emailNotificationVersion });
-    if (deadlineChanged && task.assigneeId) await queueAssignmentEmail({ eventType: 'task_deadline_changed', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, details: { dueDate: task.dueDate }, eventVersion: task.emailNotificationVersion });
-    if (assignmentChanged && updated.assigneeId) {
-      await sendNotification(updated.assigneeId._id, oldAssigneeId ? 'Task Reassigned' : 'Task Assigned', `Task ${updated.taskId}: "${updated.title}" is assigned to you.`, oldAssigneeId ? 'task_reassigned' : 'task_assigned', req.io);
+    SocketService.emitTaskChange('task_updated', updated, previousAssigneeIds);
+    if (newlyAssignedIds.length) await queueAssignmentEmail({ eventType: oldAssigneeId ? 'task_reassigned' : 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: newlyAssignedIds, actorId: req.user.id, eventVersion: task.emailNotificationVersion });
+    if (deadlineChanged && requestedAssigneeIds.length) await queueAssignmentEmail({ eventType: 'task_deadline_changed', sourceType: 'task', sourceId: task._id, recipientIds: requestedAssigneeIds, actorId: req.user.id, details: { dueDate: task.dueDate }, eventVersion: task.emailNotificationVersion });
+    if (newlyAssignedIds.length) {
+      for (const assigneeId of newlyAssignedIds) {
+        await sendNotification(assigneeId, oldAssigneeId ? 'Task Reassigned' : 'Task Assigned', `Task ${updated.taskId}: "${updated.title}" is assigned to you.`, oldAssigneeId ? 'task_reassigned' : 'task_assigned', req.io);
+      }
     }
-    if (reopened && updated.assigneeId) await sendNotification(updated.assigneeId._id, 'Task Reopened', `Task ${updated.taskId}: "${updated.title}" was reopened.`, 'task_reopened', req.io);
+    if (reopened) {
+      for (const assigneeId of requestedAssigneeIds) {
+        await sendNotification(assigneeId, 'Task Reopened', `Task ${updated.taskId}: "${updated.title}" was reopened.`, 'task_reopened', req.io);
+      }
+    }
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -212,15 +237,25 @@ router.patch('/:id/status', authenticateToken, authorizeIssueModification, requi
     if (!task) return res.status(404).json({ error: 'Task not found' });
 
     const wasCompleted = String(task.status || '').toLowerCase() === 'done';
-    task.status = req.body.status;
+    const assignedIds = getTaskAssigneeIds(task);
+    const proposedStatus = String(req.body.status || '').toLowerCase();
+    const completionSummary = getTaskCompletionSummary(task, assignedIds);
+    const legacyCompletedTaskWithoutCompletionRecords = wasCompleted && completionSummary.recordedAssigneeCount === 0;
+    if (proposedStatus === 'done' && !completionSummary.allCompleted && !legacyCompletedTaskWithoutCompletionRecords) {
+      return res.status(400).json({ error: 'A task can be completed only after every assigned employee marks it complete.' });
+    }
+    task.status = completionSummary.allCompleted || completionSummary.hasCompletedAssignees || wasCompleted
+      ? getStatusFromTaskCompletions(task, assignedIds)
+      : req.body.status;
     task.version = (task.version || 0) + 1;
     await task.save();
 
     const updated = await Task.findById(task._id)
+      .populate('assigneeIds', 'name email avatar designation')
       .populate('assigneeId', 'name email avatar designation')
       .populate('projectId');
 
-    SocketService.emitTaskChange('task_updated', updated, task.assigneeId);
+    SocketService.emitTaskChange('task_updated', updated, assignedIds);
     if (String(req.user?.role || '').toLowerCase() === 'admin' && wasCompleted && String(updated.status || '').toLowerCase() !== 'done' && updated.assigneeId) {
       await sendNotification(updated.assigneeId._id || updated.assigneeId, 'Task Reopened', `Task ${updated.taskId}: "${updated.title}" was reopened.`, 'task_reopened', req.io);
     }
@@ -233,26 +268,31 @@ router.patch('/:id/status', authenticateToken, authorizeIssueModification, requi
 // PATCH /issues/:id/assign (Admin only)
 router.patch('/:id/assign', authenticateToken, requireAdmin, requireMutableTask, validateTaskAssignment, async (req, res) => {
   try {
-    const { assigneeId } = req.body;
+    const requestedAssigneeIds = Array.isArray(req.body.assigneeIds)
+      ? req.body.assigneeIds.map(String)
+      : req.body.assigneeId ? [String(req.body.assigneeId)] : [];
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
 
-    const oldAssigneeId = String(task.assigneeId || '');
-    const nextAssigneeId = String(assigneeId || '');
-    const assignmentChanged = oldAssigneeId !== nextAssigneeId;
-    task.assigneeId = assigneeId || null;
+    const oldAssigneeIds = getTaskAssigneeIds(task);
+    const assignmentChanged = requestedAssigneeIds.length !== oldAssigneeIds.length
+      || requestedAssigneeIds.some(id => !oldAssigneeIds.includes(id));
+    task.assigneeIds = requestedAssigneeIds;
     if (assignmentChanged) task.emailNotificationVersion = (task.emailNotificationVersion || 0) + 1;
     task.version = (task.version || 0) + 1;
     await task.save();
 
     const updated = await Task.findById(task._id)
+      .populate('assigneeIds', 'name email avatar designation')
       .populate('assigneeId', 'name email avatar designation')
       .populate('projectId');
-    SocketService.emitTaskChange('task_assigned', updated, oldAssigneeId);
+    SocketService.emitTaskChange('task_assigned', updated, oldAssigneeIds);
 
-    if (assignmentChanged && updated.assigneeId) {
-      await sendNotification(updated.assigneeId._id, 'Task Assigned', `You have been assigned to task ${updated.taskId}: "${updated.title}".`, 'task_assigned', req.io);
-      await queueAssignmentEmail({ eventType: oldAssigneeId ? 'task_reassigned' : 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: [updated.assigneeId._id], actorId: req.user.id, eventVersion: task.emailNotificationVersion });
+    if (assignmentChanged && requestedAssigneeIds.length) {
+      for (const assigneeId of requestedAssigneeIds) {
+        await sendNotification(assigneeId, 'Task Assigned', `You have been assigned to task ${updated.taskId}: "${updated.title}".`, 'task_assigned', req.io);
+      }
+      await queueAssignmentEmail({ eventType: oldAssigneeIds.length ? 'task_reassigned' : 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: requestedAssigneeIds, actorId: req.user.id, eventVersion: task.emailNotificationVersion });
     }
 
     res.json(updated);

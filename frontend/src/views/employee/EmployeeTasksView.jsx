@@ -156,8 +156,13 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
                 {filteredTasks.map(t => {
                   const stat = t.status || 'todo';
                   const myCompletionDone = isMyCompletionDone(t);
-                  const completedCount = (t.assigneeCompletions || []).filter(completion => completion.completed).length;
-                  const assigneeCount = getTaskAssigneeIds(t).length;
+                  const taskAssigneeIds = getTaskAssigneeIds(t);
+                  const assignedIdSet = new Set(taskAssigneeIds);
+                  const completedIdSet = new Set((t.assigneeCompletions || [])
+                    .filter(completion => completion.completed && assignedIdSet.has(String(completion.user?._id || completion.user)))
+                    .map(completion => String(completion.user?._id || completion.user)));
+                  const completedCount = completedIdSet.size;
+                  const assigneeCount = taskAssigneeIds.length;
                   const pri = t.priority || 'medium';
                   const projName = t.projectId?.name || 'Kaizen Project';
                   return (

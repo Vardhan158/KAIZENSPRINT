@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const Sprint = require('./Sprint');
 const Project = require('./Project');
+const { getTaskAssigneeIds } = require('../utils/taskAssigneeQuery');
+const { getStatusFromTaskCompletions } = require('../utils/taskCompletion');
 
 const assertTasksBelongToOpenSprints = async tasks => {
   const sprintIds = [...new Set((tasks || []).map(task => String(task.sprintId?._id || task.sprintId || '')).filter(Boolean))];
@@ -134,6 +136,13 @@ taskSchema.pre('save', function syncAssigneeCompletions() {
     });
     this.assigneeCompletions = updatedCompletions;
   }
+});
+
+taskSchema.pre('save', function syncSharedTaskStatus() {
+  if (!this.isModified('assigneeIds') && !this.isModified('assigneeCompletions') && !this.isModified('status')) return;
+  const assignedIds = getTaskAssigneeIds(this);
+  if (!assignedIds.length) return;
+  this.status = getStatusFromTaskCompletions(this, assignedIds);
 });
 
 taskSchema.pre(['findOneAndUpdate', 'updateOne', 'updateMany', 'findOneAndDelete', 'deleteOne', 'deleteMany'], async function protectCompletedSprintTasks() {

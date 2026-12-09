@@ -10,6 +10,9 @@ export default function EmployeeDashboardView({ currentUser, tasks = [], project
   const myTasks = tasks.filter(t => {
     return userId && getTaskAssigneeIds(t).includes(String(userId));
   });
+  const isMyCompletionDone = task => (task?.assigneeCompletions || []).some(completion =>
+    String(completion.user?._id || completion.user) === String(userId || '') && completion.completed
+  );
   const inProgressTasks = myTasks.filter(t => t.status === 'in_progress');
   const reviewTasks = myTasks.filter(t => t.status === 'review');
   const doneTasks = myTasks.filter(t => t.status === 'done');
@@ -125,8 +128,8 @@ export default function EmployeeDashboardView({ currentUser, tasks = [], project
                   {isTaskLocked(task)
                     ? <span title="Task locked because the sprint is completed." aria-label="Task locked because the sprint is completed." className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-500"><Lock className="h-4 w-4" /></span>
                     : <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
-                      <input type="checkbox" checked={task.status === 'done'} disabled={task.status === 'done'} onChange={() => handleComplete(task._id)} className="h-4 w-4 accent-[#2563EB]" />
-                      {task.status === 'done' ? 'Completed' : 'Mark complete'}
+                      <input type="checkbox" checked={isMyCompletionDone(task)} disabled={isMyCompletionDone(task)} onChange={() => handleComplete(task._id)} className="h-4 w-4 accent-[#2563EB]" />
+                      {isMyCompletionDone(task) ? 'You completed' : 'Mark complete'}
                     </label>}
                 </div>
               </div>

@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../../models/User');
+const { getTaskAssigneeIds } = require('../../utils/taskAssigneeQuery');
 
 class SocketService {
   static io = null;
@@ -61,12 +62,13 @@ class SocketService {
     }
   }
 
-  static emitTaskChange(event, task, previousAssigneeId = null) {
+  static emitTaskChange(event, task, previousAssigneeIds = null) {
     if (!SocketService.io || !task) return;
     const taskPayload = task.toObject ? task.toObject() : task;
+    const previousIds = Array.isArray(previousAssigneeIds) ? previousAssigneeIds : previousAssigneeIds ? [previousAssigneeIds] : [];
     const recipients = new Set([
-      previousAssigneeId && String(previousAssigneeId),
-      taskPayload.assigneeId?._id ? String(taskPayload.assigneeId._id) : taskPayload.assigneeId && String(taskPayload.assigneeId),
+      ...previousIds.map(value => String(value?._id || value)).filter(Boolean),
+      ...getTaskAssigneeIds(taskPayload),
     ].filter(Boolean));
     SocketService.io.to('role_admin').emit(event, taskPayload);
     recipients.forEach(userId => SocketService.io.to(`user_${userId}`).emit(event, taskPayload));

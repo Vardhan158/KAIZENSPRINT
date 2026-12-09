@@ -10,6 +10,7 @@ const { uploadToCloudinary, cloudinary } = require('../infrastructure/storage/cl
 const fs = require('fs/promises');
 const path = require('path');
 const { getTaskAssigneeIds, withAssigneeFilter, serializeTaskAssignees } = require('../utils/taskAssigneeQuery');
+const { getTaskCompletionSummary, getStatusFromTaskCompletions } = require('../utils/taskCompletion');
 
 async function getNextTaskId(projectId) {
   const project = await Project.findById(projectId);
@@ -253,12 +254,14 @@ const updateTask = async (req, res) => {
     const assignmentChanged = isAdmin && (newAssigneeIds.length !== previousAssigneeSet.size || newAssigneeIds.some(assigneeId => !previousAssigneeSet.has(assigneeId)));
     const deadlineChanged = isAdmin && updates.dueDate && String(updates.dueDate) !== String(task.dueDate || '');
 
-    const completionByAssignee = new Map((task.assigneeCompletions || []).map(item => [String(item.user), Boolean(item.completed)]));
-    const allAssigneesCompleted = newAssigneeIds.length > 0 && newAssigneeIds.every(assigneeId => completionByAssignee.get(assigneeId));
-    if (updates.status === 'done' && task.status !== 'done' && !allAssigneesCompleted && !assignmentChanged) {
+    const completionSummary = getTaskCompletionSummary(task, newAssigneeIds);
+    const legacyCompletedTaskWithoutCompletionRecords = String(task.status || '').toLowerCase() === 'done' && completionSummary.recordedAssigneeCount === 0;
+    if (String(updates.status || '').toLowerCase() === 'done' && !completionSummary.allCompleted && !legacyCompletedTaskWithoutCompletionRecords) {
       return res.status(400).json({ error: 'A task can be completed only after every assigned employee marks it complete.' });
     }
-    if (assignmentChanged && (task.status === 'done' || updates.status === 'done') && !allAssigneesCompleted) updates.status = 'in_progress';
+    if (completionSummary.allCompleted || completionSummary.hasCompletedAssignees || task.status === 'done') {
+      updates.status = getStatusFromTaskCompletions(task, newAssigneeIds);
+    }
 
     if (assignmentChanged || deadlineChanged) updates.emailNotificationVersion = (task.emailNotificationVersion || 0) + 1;
     if (updates.status && updates.status !== task.status) {
@@ -280,7 +283,7 @@ const updateTask = async (req, res) => {
       .populate('projectId')
       .populate('sprintId');
 
-    SocketService.emitTaskChange('task_updated', updated);
+    SocketService.emitTaskChange('task_updated', updated, previousAssigneeIds);
     if (assignmentChanged && newAssigneeIds.length) {
       await queueAssignmentEmail({ eventType: 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: newAssigneeIds, actorId: req.user.id, eventVersion: task.emailNotificationVersion });
       for (const empId of newAssigneeIds) {
@@ -302,6 +305,7 @@ const updateAssigneeCompletion = async (req, res) => {
     const { id } = req.params;
     const { completed } = req.body;
     const userId = req.user.id;
+    if (typeof completed !== 'boolean') return res.status(400).json({ error: 'Completion state must be a boolean.' });
 
     const task = await Task.findById(id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -330,26 +334,16 @@ const updateAssigneeCompletion = async (req, res) => {
       entry.completedAt = completed ? new Date() : null;
     }
 
-    // Enforce: Shared tasks complete only when all assignees finish
-    if (assignedIds.length > 0) {
-      const allCompleted = assignedIds.every(aId => {
-        const comp = task.assigneeCompletions.find(c => String(c.user) === String(aId));
-        return comp && comp.completed;
+    const previousStatus = task.status;
+    task.status = getStatusFromTaskCompletions(task, assignedIds);
+    if (task.status !== previousStatus) {
+      task.auditHistory = task.auditHistory || [];
+      task.auditHistory.push({
+        action: 'STATUS_CHANGED',
+        performedBy: userId,
+        details: `Task ${task.taskId} status changed from ${previousStatus} to ${task.status} based on assignee completion.`,
+        timestamp: new Date()
       });
-      if (allCompleted && task.status !== 'done') {
-        task.status = 'done';
-        task.auditHistory = task.auditHistory || [];
-        task.auditHistory.push({
-          action: 'STATUS_CHANGED',
-          performedBy: userId,
-          details: `Task ${task.taskId} marked as completed because all assignees finished.`,
-          timestamp: new Date()
-        });
-      } else if (!allCompleted && task.status === 'done') {
-        task.status = 'in_progress';
-        task.auditHistory = task.auditHistory || [];
-        task.auditHistory.push({ action: 'STATUS_CHANGED', performedBy: userId, details: `Task ${task.taskId} reopened because an assignee is not complete.`, timestamp: new Date() });
-      }
     }
 
     await task.save();
@@ -370,6 +364,9 @@ const updateAssigneeCompletion = async (req, res) => {
 const markTaskCompleted = async (req, res) => {
   try {
     const userId = req.user.id;
+    if (req.body?.completed !== undefined && typeof req.body.completed !== 'boolean') {
+      return res.status(400).json({ error: 'Completion state must be a boolean.' });
+    }
     const task = await Task.findOne(withAssigneeFilter(userId, { _id: req.params.id }));
     if (!task) return res.status(404).json({ error: 'Assigned task not found' });
 
@@ -382,26 +379,18 @@ const markTaskCompleted = async (req, res) => {
       task.assigneeCompletions.push({ user: userId, completed: true, completedAt: new Date() });
     }
 
-    // Enforce shared task completion rule
     const assignedIds = getTaskAssigneeIds(task);
-    const allCompleted = assignedIds.length > 0
-      ? assignedIds.every(aId => {
-          const comp = task.assigneeCompletions.find(c => String(c.user) === String(aId));
-          return comp && comp.completed;
-        })
-      : true;
-
-    if (allCompleted && task.status !== 'done') {
-      task.status = 'done';
+    const previousStatus = task.status;
+    task.status = getStatusFromTaskCompletions(task, assignedIds);
+    if (task.status !== previousStatus) {
       task.auditHistory = task.auditHistory || [];
       task.auditHistory.push({
         action: 'STATUS_CHANGED',
         performedBy: userId,
-        details: `Marked task ${task.taskId} as completed (all assignees finished)`,
+        details: `Task ${task.taskId} status changed from ${previousStatus} to ${task.status} based on assignee completion.`,
         timestamp: new Date()
       });
     }
-    if (!allCompleted && task.status === 'done') task.status = 'in_progress';
 
     await task.save();
 
@@ -423,7 +412,7 @@ const deleteTask = async (req, res) => {
     if (!task) return res.status(404).json({ error: 'Task not found' });
 
     await Task.deleteOne({ _id: task._id });
-    SocketService.emitTaskChange('task_deleted', { _id: String(task._id), taskId: task.taskId });
+    SocketService.emitTaskChange('task_deleted', { _id: String(task._id), taskId: task.taskId }, getTaskAssigneeIds(task));
     await logAudit(req.user.id, req.user.name || 'Admin', 'TASK_DELETED', 'Tasks', `Deleted task ${task.taskId}`);
     res.json({ success: true, message: 'Task deleted successfully.' });
   } catch (err) {
