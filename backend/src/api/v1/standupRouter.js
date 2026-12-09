@@ -33,7 +33,7 @@ router.get('/admin-feed', authenticateToken, requireAdmin, async (req, res) => {
       .populate('userId', 'employeeId name email role designation avatar')
       .populate({
         path: 'relatedTaskId',
-        select: 'taskId title projectId sprintId',
+        select: '_id taskId title projectId sprintId',
         populate: [
           { path: 'projectId', select: '_id name key' },
           { path: 'sprintId', select: '_id name projectId' }
