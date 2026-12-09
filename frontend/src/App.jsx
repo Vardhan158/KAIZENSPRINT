@@ -527,7 +527,7 @@ export default function App() {
                             ? <Navigate to="/employee/dashboard" replace />
                             : (
                               <Routes>
-                                <Route path="/dashboard" element={<DashboardView data={dashboardData} projects={projects} sprints={sprints} onPlanSprint={() => setShowSprintModal(true)} onCreateTask={() => setShowTaskModal(true)} onCreateProject={() => setShowCreateProjectModal(true)} />} />
+                                <Route path="/dashboard" element={<DashboardView data={dashboardData} projects={projects} sprints={sprints} onPlanSprint={() => setShowSprintModal(true)} onCreateTask={() => setShowTaskModal(true)} onCreateProject={() => setShowCreateProjectModal(true)} onAddEmployee={() => setShowUserModal(true)} />} />
                                 <Route path="/employees" element={<EmployeeDirectoryView token={token} onAddEmployee={() => setShowUserModal(true)} refreshKey={employeeDirectoryVersion} />} />
                                 <Route path="/employees/:id" element={<EmployeeDetailView users={users} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/projects" element={<ProjectsView projects={projects} users={users} tasks={tasks} sprints={sprints} currentUser={currentUser} token={token} fetchAllData={fetchAllData} />} />

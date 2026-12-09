@@ -33,7 +33,7 @@ function EmployeeAvatar({ name, src }) {
   );
 }
 
-export default function DashboardView({ data, projects = [], sprints = [], onPlanSprint, onCreateTask, onCreateProject }) {
+export default function DashboardView({ data, projects = [], sprints = [], onPlanSprint, onCreateTask, onCreateProject, onAddEmployee }) {
   const navigate = useNavigate();
   const [selectedProjectFilter, setSelectedProjectFilter] = useState('all');
   const [selectedSprintFilter, setSelectedSprintFilter] = useState('all');
@@ -316,7 +316,18 @@ export default function DashboardView({ data, projects = [], sprints = [], onPla
                 <span className="p-2 rounded-lg bg-indigo-50 text-indigo-600"><Users className="w-4 h-4" /></span>
                 Team workload
               </h3>
-              <span className="text-[11px] text-[#475569]">Updated {refreshedAt}</span>
+              <div className="flex items-center gap-3">
+                <span className="text-[11px] text-[#475569] hidden sm:inline">Updated {refreshedAt}</span>
+                {onAddEmployee && (
+                  <button
+                    type="button"
+                    onClick={onAddEmployee}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 transition cursor-pointer"
+                  >
+                    <Users className="w-3.5 h-3.5" /> + Add Employee
+                  </button>
+                )}
+              </div>
             </div>
             <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1">
               {workload.length === 0 ? (
