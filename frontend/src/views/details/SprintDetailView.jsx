@@ -31,6 +31,23 @@ const sprintDurationDays = (startValue, endValue) => {
   return Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
 };
 
+const sprintWorkingDays = (startValue, endValue) => {
+  const calendarDays = sprintDurationDays(startValue, endValue);
+  if (calendarDays === null) return null;
+  const startMatch = String(startValue || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const dmyMatch = String(startValue || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  const parts = startMatch ? startMatch.slice(1).map(Number) : dmyMatch ? [Number(dmyMatch[3]), Number(dmyMatch[2]), Number(dmyMatch[1])] : null;
+  if (!parts) return null;
+  const start = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  let count = 0;
+  for (let offset = 0; offset < calendarDays; offset += 1) {
+    const day = new Date(start);
+    day.setUTCDate(day.getUTCDate() + offset);
+    if (day.getUTCDay() !== 0 && day.getUTCDay() !== 6) count += 1;
+  }
+  return count;
+};
+
 const formatHours = value => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const recordId = val => String(val?._id || val || '');
 
@@ -95,6 +112,7 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
     loadSprintDetails(controller.signal);
     return () => controller.abort();
   }, [loadSprintDetails]);
+
 
   useEffect(() => {
     if (!taskDataLoaded || !sprint?._id) return undefined;
@@ -526,8 +544,9 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
           </div>
           <div className="space-y-4 p-5 sm:p-6">
             <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-blue-700">Sprint</p><p className="mt-1 text-base font-bold text-slate-900">{sprint.name}</p></div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><CalendarDays className="h-3.5 w-3.5 text-blue-600" />Duration</span><p className="mt-2 text-sm font-bold text-slate-800">{sprintDurationDays(sprint.startDate, sprint.endDate) ?? '—'}{sprintDurationDays(sprint.startDate, sprint.endDate) ? ' days' : ''}</p><p className="mt-0.5 text-[10px] text-slate-500">{formatDate(sprint.startDate)} – {formatDate(sprint.endDate)}</p></div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><CalendarDays className="h-3.5 w-3.5 text-blue-600" />Calendar Duration</span><p className="mt-2 text-sm font-bold text-slate-800">{sprintDurationDays(sprint.startDate, sprint.endDate) ?? '—'}{sprintDurationDays(sprint.startDate, sprint.endDate) ? ' days' : ''}</p><p className="mt-0.5 text-[10px] text-slate-500">{formatDate(sprint.startDate)} – {formatDate(sprint.endDate)}</p></div>
+              <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><CalendarDays className="h-3.5 w-3.5 text-emerald-600" />Working Days</span><p className="mt-2 text-sm font-bold text-slate-800">{sprintWorkingDays(sprint.startDate, sprint.endDate) ?? '—'}{sprintWorkingDays(sprint.startDate, sprint.endDate) !== null ? ' days' : ''}</p><p className="mt-0.5 text-[10px] text-slate-500">Weekdays within sprint dates</p></div>
               <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><UsersRound className="h-3.5 w-3.5 text-violet-600" />Team</span><p className="mt-2 text-sm font-bold text-slate-800">{sprint.members?.length || 0} member{sprint.members?.length === 1 ? '' : 's'}</p><p className="mt-0.5 truncate text-[10px] text-slate-500" title={(sprint.members || []).map(member => member.name).filter(Boolean).join(', ')}>{(sprint.members || []).map(member => member.name).filter(Boolean).join(', ') || 'No members assigned'}</p></div>
               <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><ListTodo className="h-3.5 w-3.5 text-indigo-600" />Tasks</span><p className="mt-2 text-sm font-bold text-slate-800">{assignedTasks.length}</p><p className="mt-0.5 text-[10px] text-slate-500">assigned sprint tasks</p></div>
             </div>
