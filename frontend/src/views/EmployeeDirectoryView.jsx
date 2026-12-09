@@ -271,6 +271,15 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
           <h2 className="text-2xl font-extrabold tracking-tight text-[#0F172A]">Employee Directory</h2>
           <p className="mt-1 text-sm text-[#475569]">Manage employee accounts, roles and access permissions.</p>
         </div>
+        {onAddEmployee && (
+          <button
+            type="button"
+            onClick={onAddEmployee}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-blue-100 cursor-pointer"
+          >
+            <UserPlus className="h-4 w-4" /> Add Employee
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
