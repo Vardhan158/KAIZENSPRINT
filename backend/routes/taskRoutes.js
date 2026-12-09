@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getTasks, getTaskById, createTask, updateTask, markTaskCompleted, deleteTask, handleApprovalAction, addComment, addWorkLog, addAttachment, deleteAttachment } = require('../controllers/taskController');
+const { getTasks, getTaskById, createTask, updateTask, updateAssigneeCompletion, markTaskCompleted, deleteTask, handleApprovalAction, addComment, addWorkLog, addAttachment, deleteAttachment } = require('../controllers/taskController');
 const { authenticateToken } = require('../middleware/auth');
 const { requireMutableTask, requireOpenSprintForTask } = require('../middleware/taskSprintProtection');
 const { validateTaskAssignment } = require('../middleware/taskAssignmentValidation');
@@ -17,6 +17,7 @@ router.get('/', authenticateToken, getTasks);
 router.get('/:id', authenticateToken, getTaskById);
 router.post('/', authenticateToken, requireAdmin, validateTaskAssignment, requireOpenSprintForTask, createTask);
 router.patch('/:id/complete', authenticateToken, requireMutableTask, markTaskCompleted);
+router.patch('/:id/assignee-completion', authenticateToken, requireMutableTask, updateAssigneeCompletion);
 router.patch('/:id', authenticateToken, requireMutableTask, validateTaskAssignment, requireOpenSprintForTask, updateTask);
 router.delete('/:id/attachments/:attachmentId', authenticateToken, requireMutableTask, deleteAttachment);
 router.delete('/:id', authenticateToken, requireAdmin, requireMutableTask, deleteTask);
@@ -27,4 +28,3 @@ router.post('/:id/worklog', authenticateToken, requireMutableTask, addWorkLog);
 router.post('/:id/attachments', authenticateToken, requireMutableTask, upload.single('file'), addAttachment);
 
 module.exports = router;
-

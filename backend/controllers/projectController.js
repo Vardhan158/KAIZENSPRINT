@@ -2,6 +2,7 @@ const Project = require('../models/Project');
 const Task = require('../models/Task');
 const Sprint = require('../models/Sprint');
 const Bug = require('../models/Bug');
+const mongoose = require('mongoose');
 const { getProjectMetrics } = require('../services/projectMetrics');
 const { sendNotification, logAudit } = require('../utils/notifier');
 const { queueAssignmentEmail } = require('../services/EmailNotificationService');
@@ -14,6 +15,7 @@ const getProjects = async (req, res) => {
     const projects = await Project.find(filter)
       .populate('lead', 'name email avatar designation employeeId role')
       .populate('members', 'name email avatar designation employeeId role')
+      .populate('sprintIds', '_id name status startDate endDate')
       .lean();
     const metrics = await getProjectMetrics(projects.map(project => project._id));
     res.json(projects.map(project => ({ ...project, ...(metrics.get(String(project._id)) || {}) })));
@@ -28,13 +30,30 @@ const createProject = async (req, res) => {
       return res.status(403).json({ error: 'Admin access required' });
     }
 
-    const { name, key, description, lead, members, startDate, endDate, priority, methodology, status, projectColor } = req.body;
+    const { name, key, description, lead, members, sprintIds, startDate, endDate, priority, methodology, status, projectColor } = req.body;
 
-    if (!String(name || '').trim() || !String(key || '').trim() || !String(description || '').trim() || !lead || !startDate || !endDate) {
-      return res.status(400).json({ error: 'Complete all required fields (Name, Key, Description, Project Lead, Start Date, Expected End Date).' });
+    if (!String(name || '').trim() || !String(key || '').trim() || !String(description || '').trim() || !lead) {
+      return res.status(400).json({ error: 'Complete all required fields (Name, Key, Description, Project Lead).' });
     }
 
-    if (new Date(startDate) > new Date(endDate)) {
+    const sprintsArray = Array.isArray(sprintIds) ? sprintIds : (req.body.sprintId ? [req.body.sprintId] : []);
+    if (!sprintsArray.length) {
+      return res.status(400).json({ error: 'Projects cannot exist without a valid sprint. Please select at least one sprint.' });
+    }
+
+    for (const sprintId of sprintsArray) {
+      if (!mongoose.Types.ObjectId.isValid(sprintId)) {
+        return res.status(400).json({ error: `Invalid sprint ID: ${sprintId}` });
+      }
+      const sprintExists = await Sprint.exists({ _id: sprintId });
+      if (!sprintExists) {
+        return res.status(404).json({ error: `Associated sprint not found: ${sprintId}` });
+      }
+    }
+
+    const normStartDate = startDate ? String(startDate).trim() : '';
+    const normEndDate = endDate ? String(endDate).trim() : '';
+    if (normStartDate && normEndDate && new Date(normStartDate) > new Date(normEndDate)) {
       return res.status(400).json({ error: 'Start Date cannot be later than Expected End Date.' });
     }
 
@@ -55,8 +74,9 @@ const createProject = async (req, res) => {
       description: String(description).trim(),
       lead,
       members: memberList,
-      startDate,
-      endDate,
+      sprintIds: sprintsArray,
+      startDate: normStartDate,
+      endDate: normEndDate,
       priority: priority || 'High',
       methodology: methodology || 'Scrum',
       status: status || 'Active',
@@ -65,7 +85,8 @@ const createProject = async (req, res) => {
 
     const populated = await Project.findById(created._id)
       .populate('lead', 'name email avatar designation employeeId role')
-      .populate('members', 'name email avatar designation employeeId role');
+      .populate('members', 'name email avatar designation employeeId role')
+      .populate('sprintIds', '_id name status startDate endDate');
 
     if (populated.members && populated.members.length > 0) {
       for (const member of populated.members) {
@@ -108,9 +129,27 @@ const updateProject = async (req, res) => {
     }
 
     const { id } = req.params;
-    const { startDate, endDate, key } = req.body;
+    const { startDate, endDate, key, sprintIds } = req.body;
 
-    if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+    if (sprintIds !== undefined) {
+      const sprintsArray = Array.isArray(sprintIds) ? sprintIds : [sprintIds];
+      if (!sprintsArray.length) {
+        return res.status(400).json({ error: 'Projects cannot exist without at least one associated sprint.' });
+      }
+      for (const sprintId of sprintsArray) {
+        if (!mongoose.Types.ObjectId.isValid(sprintId)) {
+          return res.status(400).json({ error: `Invalid sprint ID: ${sprintId}` });
+        }
+        const sprintExists = await Sprint.exists({ _id: sprintId });
+        if (!sprintExists) {
+          return res.status(404).json({ error: `Associated sprint not found: ${sprintId}` });
+        }
+      }
+    }
+
+    const normStartDate = startDate !== undefined ? String(startDate).trim() : undefined;
+    const normEndDate = endDate !== undefined ? String(endDate).trim() : undefined;
+    if (normStartDate && normEndDate && new Date(normStartDate) > new Date(normEndDate)) {
       return res.status(400).json({ error: 'Start Date cannot be later than Expected End Date.' });
     }
 
@@ -126,6 +165,8 @@ const updateProject = async (req, res) => {
     const before = await Project.findById(id).lean();
     if (!before) return res.status(404).json({ error: 'Project not found' });
     const updateData = { ...req.body };
+    if (normStartDate !== undefined) updateData.startDate = normStartDate;
+    if (normEndDate !== undefined) updateData.endDate = normEndDate;
     delete updateData.emailNotificationVersion;
     const leadChanged = updateData.lead && String(updateData.lead) !== String(before.lead);
     const newMembers = Array.isArray(updateData.members)
@@ -135,7 +176,8 @@ const updateProject = async (req, res) => {
     if (leadChanged || newMembers.length || endDateChanged) updateData.emailNotificationVersion = (before.emailNotificationVersion || 0) + 1;
     const updated = await Project.findByIdAndUpdate(id, updateData, { new: true })
       .populate('lead', 'name email avatar designation employeeId role')
-      .populate('members', 'name email avatar designation employeeId role');
+      .populate('members', 'name email avatar designation employeeId role')
+      .populate('sprintIds', '_id name status startDate endDate');
 
     const newLeadId = leadChanged ? String(updated.lead?._id || updated.lead) : '';
     const memberIds = [...new Set([...newMembers.map(String), ...(newLeadId ? [newLeadId] : [])])];
@@ -174,14 +216,12 @@ const deleteProject = async (req, res) => {
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ error: 'Project not found' });
 
-    const [hasTasks, hasSprints, hasBugs] = await Promise.all([
+    const [hasTasks, hasBugs] = await Promise.all([
       Task.exists({ projectId: project._id }),
-      Sprint.exists({ projectId: project._id }),
       Bug.exists({ projectId: project._id })
     ]);
     const dependencies = [
       hasTasks && 'tasks',
-      hasSprints && 'sprints',
       hasBugs && 'bugs'
     ].filter(Boolean);
 

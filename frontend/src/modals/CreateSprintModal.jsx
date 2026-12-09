@@ -1,22 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { Calendar, ChevronDown, Search, UsersRound, X } from 'lucide-react';
-import CustomSelectDropdown from '../components/CustomSelectDropdown';
 import toast from '../utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 const recordId = value => String(value?._id || value || '');
-const dateInputValue = value => {
-  if (!value) return '';
-  const raw = String(value).trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
-  const dmy = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
-  const parsed = new Date(raw);
-  if (Number.isNaN(parsed.getTime())) return '';
-  return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
-};
 const todayInputValue = () => {
   const today = new Date();
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -32,50 +21,36 @@ const isActiveEmployee = user => user
   && !user.deletedAt
   && (!user.accountStatus || String(user.accountStatus).toLowerCase() === 'active')
   && (!user.status || String(user.status).toLowerCase() === 'active');
-const defaultSprintDates = project => {
-  const projectStart = dateInputValue(project?.startDate);
-  const projectEnd = dateInputValue(project?.endDate);
-  const today = todayInputValue();
-  let start = projectStart && projectStart > today ? projectStart : today;
-  if (projectEnd && start > projectEnd) start = projectStart || projectEnd;
-  let end = addDays(start, 14);
-  if (projectEnd && end > projectEnd) end = projectEnd;
-  return { start, end };
-};
 
 const normalizeSprintName = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
-const duplicateSprintMessage = 'A sprint with this name already exists in this project.';
+const duplicateSprintMessage = 'A sprint with this name already exists.';
 
-export default function CreateSprintModal({ projects = [], users = [], sprints = [], token, onClose, onCreated, fixedProjectId = '', fixedProjectName = '', fixedProjectKey = '', initialMembers = [] }) {
+export default function CreateSprintModal({ users = [], sprints = [], token, onClose, onCreated }) {
   const [fetchedUsers, setFetchedUsers] = useState(Array.isArray(users) ? users : []);
-  const [fetchedProjects, setFetchedProjects] = useState(Array.isArray(projects) ? projects : []);
 
   useEffect(() => {
     let cancelled = false;
     if (!token) return;
     const headers = { Authorization: `Bearer ${token}` };
-    Promise.all([
-      fetch(`${API_BASE}/users`, { headers }).then(r => r.json()).catch(() => []),
-      fetch(`${API_BASE}/projects`, { headers }).then(r => r.json()).catch(() => [])
-    ]).then(([uData, pData]) => {
-      if (cancelled) return;
-      const userList = Array.isArray(uData) ? uData : (uData?.users || []);
-      if (userList.length > 0) setFetchedUsers(userList);
-      if (Array.isArray(pData) && pData.length > 0) setFetchedProjects(pData);
-    });
+    fetch(`${API_BASE}/users`, { headers })
+      .then(r => r.json())
+      .then(uData => {
+        if (cancelled) return;
+        const userList = Array.isArray(uData) ? uData : (uData?.users || []);
+        if (userList.length > 0) setFetchedUsers(userList);
+      })
+      .catch(() => {});
     return () => { cancelled = true; };
   }, [token]);
 
-  const initialProject = fetchedProjects.find(project => recordId(project) === String(fixedProjectId)) || fetchedProjects[0] || null;
-  const initialMemberIds = [...new Set(initialMembers.map(recordId).filter(Boolean))];
-  const initialLeadId = recordId(initialProject?.lead);
-  const initialDates = defaultSprintDates(initialProject);
+  const defaultStart = todayInputValue();
+  const defaultEnd = addDays(defaultStart, 14);
+
   const [name, setName] = useState('');
-  const [projectId, setProjectId] = useState(fixedProjectId || recordId(initialProject));
-  const [startDate, setStartDate] = useState(initialDates.start);
-  const [endDate, setEndDate] = useState(initialDates.end);
+  const [startDate, setStartDate] = useState(defaultStart);
+  const [endDate, setEndDate] = useState(defaultEnd);
   const [durationWeeks, setDurationWeeks] = useState(2);
-  const [members, setMembers] = useState(() => initialLeadId ? [initialLeadId] : initialMemberIds);
+  const [members, setMembers] = useState([]);
   const [workingDays, setWorkingDays] = useState(10);
   const [hoursPerDay, setHoursPerDay] = useState(6);
   const [plannedStoryPoints, setPlannedStoryPoints] = useState(34);
@@ -86,60 +61,22 @@ export default function CreateSprintModal({ projects = [], users = [], sprints =
   const [error, setError] = useState('');
   const submitLock = useRef(false);
 
-  const projectOptions = fetchedProjects.map(p => ({
-    id: p._id,
-    title: p.name,
-    subtitle: `Project Key: ${p.key}`
-  }));
-  const selectedProject = fetchedProjects.find(project => recordId(project) === String(projectId)) || null;
-  const duplicateSprint = Boolean(selectedProject && normalizeSprintName(name) && sprints.some(sprint =>
-    recordId(sprint.projectId) === recordId(selectedProject) && normalizeSprintName(sprint.name) === normalizeSprintName(name)
+  const duplicateSprint = Boolean(normalizeSprintName(name) && sprints.some(sprint =>
+    normalizeSprintName(sprint.name) === normalizeSprintName(name)
   ));
-  const projectMemberIds = new Set([
-    ...(Array.isArray(selectedProject?.members) ? selectedProject.members : []),
-    ...(selectedProject?.lead ? [selectedProject.lead] : [])
-  ].map(recordId).filter(Boolean));
-  const availableUsers = fetchedUsers.filter(user => isActiveEmployee(user) && projectMemberIds.has(recordId(user)));
+
+  const availableUsers = fetchedUsers.filter(isActiveEmployee);
   const eligibleMemberIds = new Set(availableUsers.map(recordId));
   const selectedMembers = availableUsers.filter(user => members.includes(recordId(user)));
-  const normalizedProjectStart = dateInputValue(selectedProject?.startDate);
-  const normalizedProjectEnd = dateInputValue(selectedProject?.endDate);
+
   const dateError = !startDate || !endDate
     ? 'Select both sprint dates.'
     : endDate <= startDate
       ? 'End date must be after the start date.'
-      : normalizedProjectStart && startDate < normalizedProjectStart
-        ? 'Sprint start date must be on or after the project start date.'
-        : normalizedProjectEnd && endDate > normalizedProjectEnd
-          ? 'Sprint end date must be on or before the project end date.'
-          : '';
-  const formIsValid = Boolean(name.trim() && goal.trim() && selectedProject && !dateError && !duplicateSprint
+      : '';
+
+  const formIsValid = Boolean(name.trim() && goal.trim() && !dateError && !duplicateSprint
     && members.every(memberId => eligibleMemberIds.has(memberId)));
-
-  useEffect(() => {
-    if (fixedProjectId || projectId || fetchedProjects.length === 0) return;
-    const firstProject = fetchedProjects[0];
-    const dates = defaultSprintDates(firstProject);
-    setProjectId(recordId(firstProject));
-    setStartDate(dates.start);
-    setEndDate(dates.end);
-    const leadId = recordId(firstProject.lead);
-    setMembers(leadId ? [leadId] : []);
-  }, [fixedProjectId, projectId, fetchedProjects]);
-
-  const handleProjectChange = nextProjectId => {
-    const nextProject = fetchedProjects.find(project => recordId(project) === String(nextProjectId));
-    const dates = defaultSprintDates(nextProject);
-    const leadId = recordId(nextProject?.lead);
-    setProjectId(String(nextProjectId));
-    setStartDate(dates.start);
-    setEndDate(dates.end);
-    const eligibleIds = new Set(fetchedUsers.filter(user => isActiveEmployee(user) && (
-      (Array.isArray(nextProject?.members) && nextProject.members.some(member => recordId(member) === recordId(user)))
-      || recordId(nextProject?.lead) === recordId(user)
-    )).map(recordId));
-    setMembers(leadId && eligibleIds.has(leadId) ? [leadId] : []);
-  };
 
   const handleMemberToggle = (userId) => {
     const normalizedId = String(userId);
@@ -168,13 +105,6 @@ export default function CreateSprintModal({ projects = [], users = [], sprints =
       return;
     }
 
-    if (!selectedProject) {
-      const msg = 'Select a project for this sprint.';
-      setError(msg);
-      toast.warning(msg);
-      return;
-    }
-
     if (dateError) {
       const msg = dateError;
       setError(msg);
@@ -191,7 +121,6 @@ export default function CreateSprintModal({ projects = [], users = [], sprints =
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           name: name.trim(),
-          projectId: recordId(selectedProject),
           goal: goal.trim(),
           startDate,
           endDate,
@@ -200,7 +129,8 @@ export default function CreateSprintModal({ projects = [], users = [], sprints =
           workingDays: Number(workingDays),
           hoursPerDay: Number(hoursPerDay),
           plannedStoryPoints: Number(plannedStoryPoints),
-          description: goal.trim()
+          description: goal.trim(),
+          status: 'planned'
         })
       });
       const data = await res.json();
@@ -234,7 +164,7 @@ export default function CreateSprintModal({ projects = [], users = [], sprints =
           </span>
           <div>
             <h3 className="text-xl font-bold text-[#0F172A]">Plan New Sprint</h3>
-            <p className="text-xs text-[#475569]">Set a sprint goal, timeline and project team.</p>
+            <p className="text-xs text-[#475569]">Set a sprint goal, timeline and team (Auto-generated Sprint ID & Planned Status).</p>
           </div>
         </div>
 
@@ -255,27 +185,10 @@ export default function CreateSprintModal({ projects = [], users = [], sprints =
                 value={name}
                 onChange={e => { setName(e.target.value); if (error === duplicateSprintMessage) setError(''); }}
                 className={inputClass}
-                placeholder="e.g. Sprint 1 - Core Backend"
+                placeholder="e.g. Sprint 2025-01 - Core Backend"
               />
               {duplicateSprint && <p className="mt-1.5 text-xs font-medium text-rose-600" role="alert">{duplicateSprintMessage}</p>}
             </div>
-
-            {fixedProjectId ? (
-              <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3">
-                <p className={labelClass}>Project</p>
-                <p className="text-sm font-bold text-slate-800">{fixedProjectName}<span className="ml-2 font-mono text-xs text-blue-700">{fixedProjectKey}</span></p>
-              </div>
-            ) : (
-              <div>
-                <label className={labelClass}>Project *</label>
-                <CustomSelectDropdown
-                  options={projectOptions}
-                  value={projectId}
-                  onChange={handleProjectChange}
-                  placeholder="Select project..."
-                />
-              </div>
-            )}
 
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -285,8 +198,6 @@ export default function CreateSprintModal({ projects = [], users = [], sprints =
                   required
                   value={startDate}
                   onChange={e => setStartDate(e.target.value)}
-                  min={normalizedProjectStart || undefined}
-                  max={normalizedProjectEnd || undefined}
                   className={inputClass}
                 />
               </div>
@@ -297,15 +208,14 @@ export default function CreateSprintModal({ projects = [], users = [], sprints =
                   required
                   value={endDate}
                   onChange={e => setEndDate(e.target.value)}
-                  min={startDate ? addDays(startDate, 1) : normalizedProjectStart || undefined}
-                  max={normalizedProjectEnd || undefined}
+                  min={startDate ? addDays(startDate, 1) : undefined}
                   className={inputClass}
                 />
               </div>
             </div>
             {dateError && <p className="-mt-2 text-xs font-medium text-rose-600" role="alert">{dateError}</p>}
 
-            {!fixedProjectId && <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-3 gap-4">
               <div>
                 <label className={labelClass}>Working Days</label>
                 <input
@@ -339,12 +249,12 @@ export default function CreateSprintModal({ projects = [], users = [], sprints =
                   className={inputClass}
                 />
               </div>
-            </div>}
+            </div>
 
             <div>
-              <label className={labelClass}>Team Members ({members.length} selected)</label>
+              <label className={labelClass}>Sprint Team Members ({members.length} selected)</label>
               <button type="button" onClick={() => setMemberSelectOpen(open => !open)} className={`${inputClass} flex items-center justify-between text-left`} aria-expanded={memberSelectOpen}>
-                <span className={selectedMembers.length ? 'text-slate-800' : 'text-slate-400'}>{selectedMembers.length ? `${selectedMembers.length} project team member${selectedMembers.length === 1 ? '' : 's'} selected` : 'Select project team members...'}</span>
+                <span className={selectedMembers.length ? 'text-slate-800' : 'text-slate-400'}>{selectedMembers.length ? `${selectedMembers.length} team member${selectedMembers.length === 1 ? '' : 's'} selected` : 'Select sprint team members...'}</span>
                 <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform ${memberSelectOpen ? 'rotate-180' : ''}`} />
               </button>
               {memberSelectOpen && <div className="mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -355,14 +265,12 @@ export default function CreateSprintModal({ projects = [], users = [], sprints =
                 <div className="max-h-44 overflow-y-auto p-1.5">
                   {availableUsers.filter(user => `${user.name || ''} ${user.email || ''} ${user.designation || ''}`.toLowerCase().includes(memberSearch.trim().toLowerCase())).map(user => {
                     const userId = recordId(user);
-                    const isLead = userId === recordId(selectedProject?.lead);
                     return <label key={userId} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-blue-50/70">
                       <input type="checkbox" checked={members.includes(userId)} onChange={() => handleMemberToggle(userId)} className="rounded border-slate-300 text-[#2563EB] focus:ring-blue-100" />
                       <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-slate-800">{user.name || user.email}</span><span className="block truncate text-xs text-slate-500">{[user.designation, user.email].filter(Boolean).join(' · ')}</span></span>
-                      {isLead && <span className="rounded-full bg-violet-50 px-2 py-1 text-[10px] font-semibold text-violet-700">Lead</span>}
                     </label>;
                   })}
-                  {availableUsers.length === 0 && <p className="px-3 py-4 text-center text-xs text-slate-500">No active employees assigned to this project.</p>}
+                  {availableUsers.length === 0 && <p className="px-3 py-4 text-center text-xs text-slate-500">No active employees found.</p>}
                   {availableUsers.length > 0 && !availableUsers.some(user => `${user.name || ''} ${user.email || ''} ${user.designation || ''}`.toLowerCase().includes(memberSearch.trim().toLowerCase())) && <p className="px-3 py-4 text-center text-xs text-slate-500">No employees match your search.</p>}
                 </div>
                 {selectedMembers.length > 0 && <div className="flex flex-wrap gap-1.5 border-t border-slate-100 p-2">
@@ -407,5 +315,3 @@ export default function CreateSprintModal({ projects = [], users = [], sprints =
     </div>
   );
 }
-
-

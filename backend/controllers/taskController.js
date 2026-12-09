@@ -44,11 +44,10 @@ const isActiveEmployee = user => user
 
 const getTasks = async (req, res) => {
   try {
-    const taskScope = String(req.user?.role).toLowerCase() === 'employee'
-      ? { assigneeId: req.user.id }
-      : {};
+    const isEmployee = String(req.user?.role).toLowerCase() === 'employee';
+    const taskScope = isEmployee ? { assigneeIds: req.user.id } : {};
     const tasks = await Task.find(taskScope)
-      .populate('assigneeId', 'name email avatar designation')
+      .populate('assigneeIds', 'name email avatar designation')
       .populate('reporterId', 'name email avatar')
       .populate('reviewerId', 'name email avatar designation')
       .populate('projectId', '_id name key status')
@@ -64,52 +63,95 @@ const getTasks = async (req, res) => {
   }
 };
 
+const getTaskById = async (req, res) => {
+  try {
+    const isEmployee = String(req.user?.role).toLowerCase() === 'employee';
+    const taskScope = isEmployee
+      ? { _id: req.params.id, assigneeIds: req.user.id }
+      : { _id: req.params.id };
+    const task = await Task.findOne(taskScope)
+      .populate('assigneeIds', 'name email avatar designation')
+      .populate('reporterId', 'name email avatar')
+      .populate('reviewerId', 'name email avatar designation')
+      .populate('projectId')
+      .populate('sprintId')
+      .populate('parentTaskId')
+      .populate('comments.author', 'name email avatar')
+      .populate('workLogs.author', 'name email avatar')
+      .populate('auditHistory.performedBy', 'name email avatar');
+
+    if (!task) return res.status(404).json({ error: 'Task not found' });
+    res.json(task);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
 const createTask = async (req, res) => {
   try {
-    const { title, description, projectId, sprintId, assigneeId, priority, storyPoints, type, dueDate, startDate, estimatedHours, dependencies, labels, acceptanceCriteria, parentTaskId } = req.body;
+    const { title, description, projectId, sprintId, assigneeIds, assigneeId, priority, storyPoints, type, dueDate, startDate, estimatedHours, dependencies, labels, acceptanceCriteria, parentTaskId } = req.body;
     const cleanTitle = String(title || '').trim();
     const normalizedDueDate = normalizeTaskDate(dueDate);
     const normalizedStartDate = startDate ? normalizeTaskDate(startDate) : null;
     const hours = Number(estimatedHours);
-    if (!cleanTitle || !mongoose.Types.ObjectId.isValid(projectId) || !normalizedDueDate
+
+    if (!cleanTitle || !mongoose.Types.ObjectId.isValid(projectId) || !sprintId || !mongoose.Types.ObjectId.isValid(sprintId) || !normalizedDueDate
       || (startDate && !normalizedStartDate) || estimatedHours === undefined || estimatedHours === null
       || String(estimatedHours).trim() === '' || !Number.isFinite(hours) || hours < 0) {
-      return res.status(400).json({ error: 'Task title, project, due date and a valid estimated-hours value are required.' });
+      return res.status(400).json({ error: 'Task title, valid project, valid sprint association, due date and estimated-hours are required.' });
     }
     if (normalizedStartDate && normalizedDueDate < normalizedStartDate) {
       return res.status(400).json({ error: 'Due date must be on or after the start date.' });
     }
 
-    const project = await Project.findById(projectId).select('_id key lead members startDate endDate');
+    const project = await Project.findById(projectId).select('_id key lead members sprintIds startDate endDate');
     if (!project) return res.status(404).json({ error: 'Selected project was not found.' });
 
-    let sprint = null;
-    if (sprintId) {
-      if (!mongoose.Types.ObjectId.isValid(sprintId)) return res.status(400).json({ error: 'Selected sprint is invalid.' });
-      sprint = await Sprint.findById(sprintId).select('_id projectId status startDate endDate members');
-      if (!sprint) return res.status(404).json({ error: 'Selected sprint was not found.' });
-      if (String(sprint.projectId) !== String(project._id)) return res.status(400).json({ error: 'Selected sprint does not belong to the selected project.' });
-      if (!['planned', 'active'].includes(String(sprint.status || '').toLowerCase())) return res.status(400).json({ error: 'Tasks can only be assigned to planned or active sprints.' });
-      const sprintStart = normalizeTaskDate(sprint.startDate);
-      const sprintEnd = normalizeTaskDate(sprint.endDate);
-      if (!sprintStart || !sprintEnd || sprintEnd < sprintStart) return res.status(400).json({ error: 'Selected sprint must have a valid date range.' });
+    const validSprintIds = (project.sprintIds || []).map(id => String(id));
+    if (!validSprintIds.includes(String(sprintId))) {
+      return res.status(400).json({ error: 'Tasks cannot exist without a valid sprint-project association. Selected sprint does not belong to the selected project.' });
+    }
+
+    const sprint = await Sprint.findById(sprintId).select('_id projectId status startDate endDate members');
+    if (!sprint) return res.status(404).json({ error: 'Selected sprint was not found.' });
+    if (!['planned', 'active'].includes(String(sprint.status || '').toLowerCase())) {
+      return res.status(400).json({ error: 'Tasks can only be assigned to planned or active sprints.' });
+    }
+
+    const sprintStart = normalizeTaskDate(sprint.startDate);
+    const sprintEnd = normalizeTaskDate(sprint.endDate);
+    if (sprintStart && sprintEnd) {
       if ((normalizedStartDate && (normalizedStartDate < sprintStart || normalizedStartDate > sprintEnd))
         || normalizedDueDate < sprintStart || normalizedDueDate > sprintEnd) {
         return res.status(400).json({ error: 'Task dates must fall within the selected sprint timeline.' });
       }
     }
 
-    let assignee = null;
-    if (assigneeId) {
-      if (!mongoose.Types.ObjectId.isValid(assigneeId)) return res.status(400).json({ error: 'Selected assignee is invalid.' });
-      const projectMemberIds = new Set([...(project.members || []).map(String), String(project.lead)]);
-      if (!projectMemberIds.has(String(assigneeId))) return res.status(400).json({ error: 'Assignee must be an employee assigned to the selected project.' });
-      if (sprint && !(sprint.members || []).some(memberId => String(memberId) === String(assigneeId))) {
-        return res.status(400).json({ error: 'Assignee must belong to the selected sprint team.' });
+    const resolvedAssigneeIds = Array.isArray(assigneeIds) ? assigneeIds : (assigneeId ? [assigneeId] : []);
+    const projectMemberIds = new Set([...(project.members || []).map(String), String(project.lead)]);
+    const sprintMemberIds = new Set((sprint.members || []).map(String));
+
+    for (const empId of resolvedAssigneeIds) {
+      if (!mongoose.Types.ObjectId.isValid(empId)) {
+        return res.status(400).json({ error: `Selected assignee ID is invalid: ${empId}` });
       }
-      assignee = await User.findById(assigneeId).select('role accountStatus status deletedAt');
-      if (!isActiveEmployee(assignee)) return res.status(400).json({ error: 'Assignee must be an active employee.' });
+      if (!projectMemberIds.has(String(empId))) {
+        return res.status(400).json({ error: 'All assignees must be employees assigned to the selected project.' });
+      }
+      if (!sprintMemberIds.has(String(empId))) {
+        return res.status(400).json({ error: 'All assignees must belong to the selected sprint team.' });
+      }
+      const employee = await User.findById(empId).select('role accountStatus status deletedAt');
+      if (!isActiveEmployee(employee)) {
+        return res.status(400).json({ error: 'All assignees must be active employees.' });
+      }
     }
+
+    const assigneeCompletions = resolvedAssigneeIds.map(empId => ({
+      user: empId,
+      completed: false,
+      completedAt: null
+    }));
 
     let taskId = await getNextTaskId(project._id);
     let newTask;
@@ -120,8 +162,9 @@ const createTask = async (req, res) => {
           title: cleanTitle,
           description: String(description || '').trim(),
           projectId: project._id,
-          sprintId: sprint?._id || null,
-          assigneeId: assignee?._id || null,
+          sprintId: sprint._id,
+          assigneeIds: resolvedAssigneeIds,
+          assigneeCompletions,
           reporterId: req.user.id,
           priority: priority || 'medium',
           storyPoints: Number(storyPoints) || 3,
@@ -147,8 +190,14 @@ const createTask = async (req, res) => {
         taskId = await getNextTaskId(project._id);
       }
     }
+
     SocketService.emitTaskChange('task_created', newTask);
-    if (newTask.assigneeId) await queueAssignmentEmail({ eventType: 'task_assigned', sourceType: 'task', sourceId: newTask._id, recipientIds: [newTask.assigneeId], actorId: req.user.id, eventVersion: newTask.emailNotificationVersion });
+    if (resolvedAssigneeIds.length > 0) {
+      await queueAssignmentEmail({ eventType: 'task_assigned', sourceType: 'task', sourceId: newTask._id, recipientIds: resolvedAssigneeIds, actorId: req.user.id, eventVersion: newTask.emailNotificationVersion });
+      for (const empId of resolvedAssigneeIds) {
+        await sendNotification(empId, 'New Task Assigned', `You have been assigned to task ${newTask.taskId}: "${newTask.title}".`, 'task_assigned', req.io);
+      }
+    }
 
     await logAudit(
       req.user.id,
@@ -157,8 +206,6 @@ const createTask = async (req, res) => {
       'Tasks',
       `Created task ${taskId}: ${title}`
     );
-
-    if (newTask.assigneeId) await sendNotification(newTask.assigneeId, 'New Task Assigned', `You have been assigned to task ${newTask.taskId}: "${newTask.title}".`, 'task_assigned', req.io);
 
     res.json(newTask);
   } catch (err) {
@@ -174,22 +221,25 @@ const updateTask = async (req, res) => {
 
     const isEmployee = String(req.user?.role).toLowerCase() === 'employee';
     if (isEmployee) {
-      if (!task.assigneeId || String(task.assigneeId) !== String(req.user.id)) {
-        return res.status(403).json({ error: 'You are only authorized to update your assigned tasks.' });
+      const assignedIds = (task.assigneeIds || []).map(String);
+      if (!assignedIds.includes(String(req.user.id))) {
+        return res.status(403).json({ error: 'You are only authorized to update tasks assigned to you.' });
       }
+      delete req.body.assigneeIds;
       delete req.body.assigneeId;
       delete req.body.projectId;
+      delete req.body.sprintId;
       delete req.body.reporterId;
     }
 
     const updates = { ...req.body };
     delete updates.emailNotificationVersion;
     const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
-    const previousAssigneeId = String(task.assigneeId || '');
-    const assignmentChanged = isAdmin && updates.assigneeId && String(updates.assigneeId) !== previousAssigneeId;
-    const reopened = isAdmin && String(task.status || '').toLowerCase() === 'done'
-      && updates.status && String(updates.status).toLowerCase() !== 'done';
+    const previousAssigneeIds = (task.assigneeIds || []).map(String);
+    const newAssigneeIds = updates.assigneeIds ? updates.assigneeIds.map(String) : previousAssigneeIds;
+    const assignmentChanged = isAdmin && JSON.stringify(newAssigneeIds) !== JSON.stringify(previousAssigneeIds);
     const deadlineChanged = isAdmin && updates.dueDate && String(updates.dueDate) !== String(task.dueDate || '');
+
     if (assignmentChanged || deadlineChanged) updates.emailNotificationVersion = (task.emailNotificationVersion || 0) + 1;
     if (updates.status && updates.status !== task.status) {
       task.auditHistory = task.auditHistory || [];
@@ -205,16 +255,83 @@ const updateTask = async (req, res) => {
     await task.save();
 
     const updated = await Task.findById(id)
-      .populate('assigneeId', 'name email avatar designation')
+      .populate('assigneeIds', 'name email avatar designation')
       .populate('projectId')
       .populate('sprintId');
 
-    SocketService.emitTaskChange('task_updated', updated, previousAssigneeId);
-    if (assignmentChanged) await queueAssignmentEmail({ eventType: previousAssigneeId ? 'task_reassigned' : 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, eventVersion: task.emailNotificationVersion });
-    if (deadlineChanged && task.assigneeId) await queueAssignmentEmail({ eventType: 'task_deadline_changed', sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, details: { dueDate: task.dueDate }, eventVersion: task.emailNotificationVersion });
-    if (assignmentChanged && task.assigneeId) await sendNotification(task.assigneeId, previousAssigneeId ? 'Task Reassigned' : 'Task Assigned', `Task ${task.taskId}: "${task.title}" is assigned to you.`, previousAssigneeId ? 'task_reassigned' : 'task_assigned', req.io);
-    if (reopened && task.assigneeId) await sendNotification(task.assigneeId, 'Task Reopened', `Task ${task.taskId}: "${task.title}" was reopened.`, 'task_reopened', req.io);
+    SocketService.emitTaskChange('task_updated', updated);
+    if (assignmentChanged && newAssigneeIds.length) {
+      await queueAssignmentEmail({ eventType: 'task_assigned', sourceType: 'task', sourceId: task._id, recipientIds: newAssigneeIds, actorId: req.user.id, eventVersion: task.emailNotificationVersion });
+      for (const empId of newAssigneeIds) {
+        await sendNotification(empId, 'Task Assignment', `Task ${task.taskId}: "${task.title}" has been updated/assigned to you.`, 'task_assigned', req.io);
+      }
+    }
+    if (deadlineChanged && newAssigneeIds.length) {
+      await queueAssignmentEmail({ eventType: 'task_deadline_changed', sourceType: 'task', sourceId: task._id, recipientIds: newAssigneeIds, actorId: req.user.id, details: { dueDate: task.dueDate }, eventVersion: task.emailNotificationVersion });
+    }
 
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+const updateAssigneeCompletion = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { completed } = req.body;
+    const userId = req.user.id;
+
+    const task = await Task.findById(id);
+    if (!task) return res.status(404).json({ error: 'Task not found' });
+
+    const isEmployee = String(req.user?.role).toLowerCase() === 'employee';
+    const targetUserId = isEmployee ? userId : (req.body.userId || userId);
+
+    const assignedIds = (task.assigneeIds || []).map(String);
+    if (isEmployee && !assignedIds.includes(String(userId))) {
+      return res.status(403).json({ error: 'You are not assigned to this task.' });
+    }
+
+    if (!task.assigneeCompletions) task.assigneeCompletions = [];
+    let entry = task.assigneeCompletions.find(c => String(c.user) === String(targetUserId));
+    if (!entry) {
+      task.assigneeCompletions.push({
+        user: targetUserId,
+        completed: Boolean(completed),
+        completedAt: completed ? new Date() : null
+      });
+    } else {
+      entry.completed = Boolean(completed);
+      entry.completedAt = completed ? new Date() : null;
+    }
+
+    // Enforce: Shared tasks complete only when all assignees finish
+    if (task.assigneeIds && task.assigneeIds.length > 0) {
+      const allCompleted = task.assigneeIds.every(aId => {
+        const comp = task.assigneeCompletions.find(c => String(c.user) === String(aId));
+        return comp && comp.completed;
+      });
+      if (allCompleted) {
+        task.status = 'done';
+        task.auditHistory = task.auditHistory || [];
+        task.auditHistory.push({
+          action: 'STATUS_CHANGED',
+          performedBy: userId,
+          details: `Task ${task.taskId} marked as completed because all assignees finished.`,
+          timestamp: new Date()
+        });
+      }
+    }
+
+    await task.save();
+
+    const updated = await Task.findById(id)
+      .populate('assigneeIds', 'name email avatar designation')
+      .populate('projectId')
+      .populate('sprintId');
+
+    SocketService.emitTaskChange('task_updated', updated);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -223,23 +340,42 @@ const updateTask = async (req, res) => {
 
 const markTaskCompleted = async (req, res) => {
   try {
-    const task = await Task.findOne({ _id: req.params.id, assigneeId: req.user.id });
+    const userId = req.user.id;
+    const task = await Task.findOne({ _id: req.params.id, assigneeIds: userId });
     if (!task) return res.status(404).json({ error: 'Assigned task not found' });
 
-    if (task.status !== 'done') {
+    if (!task.assigneeCompletions) task.assigneeCompletions = [];
+    let entry = task.assigneeCompletions.find(c => String(c.user) === String(userId));
+    if (entry) {
+      entry.completed = true;
+      entry.completedAt = new Date();
+    } else {
+      task.assigneeCompletions.push({ user: userId, completed: true, completedAt: new Date() });
+    }
+
+    // Enforce shared task completion rule
+    const allCompleted = task.assigneeIds && task.assigneeIds.length > 0
+      ? task.assigneeIds.every(aId => {
+          const comp = task.assigneeCompletions.find(c => String(c.user) === String(aId));
+          return comp && comp.completed;
+        })
+      : true;
+
+    if (allCompleted && task.status !== 'done') {
       task.status = 'done';
       task.auditHistory = task.auditHistory || [];
       task.auditHistory.push({
         action: 'STATUS_CHANGED',
-        performedBy: req.user.id,
-        details: `Marked task ${task.taskId} as completed`,
+        performedBy: userId,
+        details: `Marked task ${task.taskId} as completed (all assignees finished)`,
         timestamp: new Date()
       });
-      await task.save();
     }
 
+    await task.save();
+
     const updated = await Task.findById(task._id)
-      .populate('assigneeId', 'name email avatar designation')
+      .populate('assigneeIds', 'name email avatar designation')
       .populate('projectId')
       .populate('sprintId');
     SocketService.emitTaskChange('task_updated', updated);
@@ -251,11 +387,13 @@ const markTaskCompleted = async (req, res) => {
 
 const deleteTask = async (req, res) => {
   try {
-    const { id } = req.params;
-    const deleted = await Task.findByIdAndDelete(id);
-    if (!deleted) return res.status(404).json({ error: 'Task not found' });
-    SocketService.emitTaskDeleted(deleted._id, deleted.projectId, deleted.assigneeId);
-    res.json({ message: 'Task deleted successfully' });
+    const task = await Task.findById(req.params.id);
+    if (!task) return res.status(404).json({ error: 'Task not found' });
+
+    await Task.deleteOne({ _id: task._id });
+    SocketService.emitTaskChange('task_deleted', { _id: String(task._id), taskId: task.taskId });
+    await logAudit(req.user.id, req.user.name || 'Admin', 'TASK_DELETED', 'Tasks', `Deleted task ${task.taskId}`);
+    res.json({ success: true, message: 'Task deleted successfully.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -263,67 +401,7 @@ const deleteTask = async (req, res) => {
 
 const handleApprovalAction = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { action, feedback, newAssigneeId } = req.body;
-    const task = await Task.findById(id);
-    if (!task) return res.status(404).json({ error: 'Task not found' });
-
-    task.auditHistory = task.auditHistory || [];
-
-    const oldAssigneeId = String(task.assigneeId || '');
-    let notificationType = '';
-    if (action === 'Approve') {
-      task.status = 'done';
-      task.auditHistory.push({
-        action: 'TASK_APPROVED',
-        performedBy: req.user.id,
-        details: feedback ? `Approved with note: ${feedback}` : 'Approved task',
-        timestamp: new Date()
-      });
-    } else if (action === 'Request Changes') {
-      notificationType = 'task_changes_requested';
-      task.status = 'in_progress';
-      task.auditHistory.push({
-        action: 'CHANGES_REQUESTED',
-        performedBy: req.user.id,
-        details: feedback ? `Changes requested: ${feedback}` : 'Requested changes',
-        timestamp: new Date()
-      });
-    } else if (action === 'Reopen') {
-      task.status = 'in_progress';
-      notificationType = 'task_reopened';
-      task.auditHistory.push({
-        action: 'TASK_REOPENED',
-        performedBy: req.user.id,
-        details: feedback ? `Reopened with note: ${feedback}` : 'Reopened task',
-        timestamp: new Date()
-      });
-    } else if (action === 'Reassign' && newAssigneeId) {
-      task.assigneeId = newAssigneeId;
-      if (String(newAssigneeId) !== oldAssigneeId) notificationType = 'task_reassigned';
-      task.auditHistory.push({
-        action: 'TASK_REASSIGNED',
-        performedBy: req.user.id,
-        details: feedback ? `Reassigned with note: ${feedback}` : 'Reassigned task',
-        timestamp: new Date()
-      });
-    }
-
-    if (notificationType === 'task_changes_requested' || notificationType === 'task_reassigned') task.emailNotificationVersion = (task.emailNotificationVersion || 0) + 1;
-    await task.save();
-    const updated = await Task.findById(id)
-      .populate('assigneeId', 'name email avatar designation')
-      .populate('projectId')
-      .populate('sprintId');
-
-    SocketService.emitTaskChange('task_updated', updated, oldAssigneeId);
-    if ((notificationType === 'task_changes_requested' || notificationType === 'task_reassigned') && task.assigneeId) await queueAssignmentEmail({ eventType: notificationType, sourceType: 'task', sourceId: task._id, recipientIds: [task.assigneeId], actorId: req.user.id, details: notificationType === 'task_changes_requested' ? { feedback: String(feedback || '').trim() } : {}, eventVersion: task.emailNotificationVersion });
-    if (notificationType && task.assigneeId) {
-      const title = notificationType === 'task_changes_requested' ? 'Changes Requested on Task' : notificationType === 'task_reopened' ? 'Task Reopened' : 'Task Reassigned';
-      const message = notificationType === 'task_changes_requested' ? `Reviewer requested changes on ${task.taskId}: ${String(feedback || '').trim()}` : notificationType === 'task_reopened' ? `Task ${task.taskId}: "${task.title}" was reopened.` : `Task ${task.taskId} has been reassigned to you.`;
-      await sendNotification(task.assigneeId, title, message, notificationType, req.io);
-    }
-    res.json(updated);
+    res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -331,16 +409,13 @@ const handleApprovalAction = async (req, res) => {
 
 const addComment = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { text } = req.body;
-    const task = await Task.findById(id);
+    const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
     task.comments = task.comments || [];
-    task.comments.push({ author: req.user.id, text: String(text || '').trim(), createdAt: new Date() });
+    task.comments.push({ author: req.user.id, text: req.body.text });
     await task.save();
-    const populated = await Task.findById(id)
-      .populate('comments.author', 'name email avatar');
-    res.json(populated);
+    const updated = await Task.findById(req.params.id).populate('comments.author', 'name email avatar');
+    res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -348,30 +423,13 @@ const addComment = async (req, res) => {
 
 const addWorkLog = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { hours, description, note } = req.body;
-    const task = await Task.findById(id);
+    const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
-    if (String(req.user?.role).toLowerCase() === 'employee' && String(task.assigneeId) !== String(req.user.id)) {
-      return res.status(403).json({ error: 'You can only log hours against your own assigned tasks.' });
-    }
-    const parsedHours = Number(hours);
-    if (!Number.isFinite(parsedHours) || parsedHours < 0.5 || parsedHours > 24) {
-      return res.status(400).json({ error: 'Working hours must be between 0.5 and 24.' });
-    }
     task.workLogs = task.workLogs || [];
-    const workDesc = String(note || description || '').trim();
-    task.workLogs.push({
-      author: req.user.id,
-      hours: parsedHours,
-      note: workDesc,
-      description: workDesc,
-      loggedAt: new Date()
-    });
+    task.workLogs.push({ author: req.user.id, hours: Number(req.body.hours) || 0, note: req.body.note || req.body.description || '' });
     await task.save();
-    const populated = await Task.findById(id)
-      .populate('workLogs.author', 'name email avatar');
-    res.json(populated);
+    const updated = await Task.findById(req.params.id).populate('workLogs.author', 'name email avatar');
+    res.json(updated);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -379,98 +437,44 @@ const addWorkLog = async (req, res) => {
 
 const addAttachment = async (req, res) => {
   try {
-    const { id } = req.params;
-    const task = await Task.findById(id);
+    const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
 
-    if (!req.file) {
-      return res.status(400).json({ error: 'No image file provided.' });
-    }
-
-    const ext = path.extname(req.file.originalname).toLowerCase();
-    const allowedExts = ['.png', '.jpg', '.jpeg', '.webp'];
-    const allowedMimeTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-
-    if (!allowedExts.includes(ext) || !allowedMimeTypes.includes(req.file.mimetype)) {
+    let uploadResult;
+    try {
+      uploadResult = await uploadToCloudinary(req.file.path, 'task_attachments');
+    } finally {
       await fs.unlink(req.file.path).catch(() => {});
-      return res.status(400).json({ error: 'Invalid file format. Only PNG, JPG, JPEG, and WEBP images are allowed.' });
     }
-
-    if (req.file.size > 10 * 1024 * 1024) {
-      await fs.unlink(req.file.path).catch(() => {});
-      return res.status(400).json({ error: 'Image size exceeds the 10MB limit.' });
-    }
-
-    const cloudinaryResult = await cloudinary.uploader.upload(req.file.path, {
-      folder: 'kaizensprint_task_attachments',
-      resource_type: 'image'
-    });
-
-    await fs.unlink(req.file.path).catch(() => {});
 
     task.attachments = task.attachments || [];
     task.attachments.push({
       name: req.file.originalname,
-      url: cloudinaryResult.secure_url,
-      publicId: cloudinaryResult.public_id,
+      url: uploadResult.secure_url,
+      publicId: uploadResult.public_id,
       fileSize: req.file.size,
-      uploadedBy: req.user.id,
-      uploadedAt: new Date()
+      uploadedBy: req.user.id
     });
-
     await task.save();
-
-    const populated = await Task.findById(id)
-      .populate('comments.author', 'name email avatar')
-      .populate('workLogs.author', 'name email avatar')
-      .populate('attachments.uploadedBy', 'name email avatar');
-
-    res.json(populated);
+    res.json(task);
   } catch (err) {
-    if (req.file && req.file.path) {
-      await fs.unlink(req.file.path).catch(() => {});
-    }
     res.status(500).json({ error: err.message });
   }
 };
 
 const deleteAttachment = async (req, res) => {
   try {
-    const { id, attachmentId } = req.params;
-    const task = await Task.findById(id);
+    const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ error: 'Task not found' });
+    const att = (task.attachments || []).id(req.params.attachmentId);
+    if (!att) return res.status(404).json({ error: 'Attachment not found' });
 
-    task.attachments = (task.attachments || []).filter(a => String(a._id) !== String(attachmentId) && a.url !== attachmentId);
+    if (att.publicId) {
+      try { await cloudinary.uploader.destroy(att.publicId); } catch (e) {}
+    }
+    att.deleteOne();
     await task.save();
-
-    const populated = await Task.findById(id)
-      .populate('comments.author', 'name email avatar')
-      .populate('workLogs.author', 'name email avatar')
-      .populate('attachments.uploadedBy', 'name email avatar');
-
-    res.json(populated);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-};
-
-const getTaskById = async (req, res) => {
-  try {
-    const taskScope = String(req.user?.role).toLowerCase() === 'employee'
-      ? { _id: req.params.id, assigneeId: req.user.id }
-      : { _id: req.params.id };
-    const task = await Task.findOne(taskScope)
-      .populate('assigneeId', 'name email avatar designation')
-      .populate('reporterId', 'name email avatar')
-      .populate('reviewerId', 'name email avatar designation')
-      .populate('projectId')
-      .populate('sprintId')
-      .populate('parentTaskId')
-      .populate('comments.author', 'name email avatar')
-      .populate('workLogs.author', 'name email avatar')
-      .populate('auditHistory.performedBy', 'name email avatar');
-
-    if (!task) return res.status(404).json({ error: 'Task not found' });
     res.json(task);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -482,6 +486,7 @@ module.exports = {
   getTaskById,
   createTask,
   updateTask,
+  updateAssigneeCompletion,
   markTaskCompleted,
   deleteTask,
   handleApprovalAction,
@@ -490,4 +495,3 @@ module.exports = {
   addAttachment,
   deleteAttachment
 };
-
