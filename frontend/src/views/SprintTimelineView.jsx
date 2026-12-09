@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, CheckCircle2, CircleDot, Clock3, Flag, GitBranch, Layers3, ListFilter, Rows3 } from 'lucide-react';
+import { CalendarDays, CheckCircle2, CircleDot, Clock3, Flag, GitBranch, Layers3, ListFilter, Rows3, Calendar } from 'lucide-react';
 import TaskDetailDrawer from '../modals/TaskDetailDrawer';
 
 const dayLength = 86_400_000;
@@ -39,10 +39,13 @@ const statusTone = status => {
   return 'bg-slate-400 border-slate-500';
 };
 
-function makeRows(projects, sprints, tasks) {
-  function taskRow(task, sprintStart) {
+/**
+ * Restructured Hierarchy: Sprint → Projects → Tasks
+ */
+function makeHierarchyRows(sprints, projects, tasks) {
+  function taskRow(task) {
     const end = calendarDay(task.dueDate);
-    const inferredStart = sprintStart != null && end != null && sprintStart <= end ? sprintStart : end;
+    const inferredStart = end != null ? end : null;
     const start = calendarDay(task.startDate) ?? inferredStart;
     return {
       id: task._id,
@@ -56,38 +59,42 @@ function makeRows(projects, sprints, tasks) {
     };
   }
 
-  return projects.flatMap(project => {
-    const projectSprints = sprints.filter(sprint => recordId(sprint.projectId) === recordId(project));
-    const projectTasks = tasks.filter(task => recordId(task.projectId) === recordId(project));
-    const sprintIds = new Set(projectSprints.map(recordId));
-    const projectRow = {
-      id: project._id,
-      kind: 'project',
-      name: project.name,
-      code: project.key,
-      status: project.status,
-      range: dateRange(calendarDay(project.startDate), calendarDay(project.endDate)),
-      progress: completion(projectTasks),
+  return sprints.flatMap(sprint => {
+    const sprintIdStr = recordId(sprint._id);
+    // Find projects associated with this sprint via sprintIds
+    const sprintProjects = projects.filter(p => (p.sprintIds || []).map(recordId).includes(sprintIdStr));
+    const sprintTasks = tasks.filter(task => recordId(task.sprintId) === sprintIdStr);
+    const sprintStart = calendarDay(sprint.startDate);
+
+    const sprintRow = {
+      id: sprint._id,
+      kind: 'sprint',
+      name: sprint.name,
+      code: sprint.sprintId,
+      status: sprint.status,
+      range: dateRange(sprintStart, calendarDay(sprint.endDate)),
+      progress: completion(sprintTasks),
     };
+
     return [
-      projectRow,
-      ...projectSprints.flatMap(sprint => {
-        const sprintTasks = projectTasks.filter(task => recordId(task.sprintId) === recordId(sprint));
-        const start = calendarDay(sprint.startDate);
+      sprintRow,
+      ...sprintProjects.flatMap(project => {
+        const projIdStr = recordId(project._id);
+        const projTasksInSprint = sprintTasks.filter(task => recordId(task.projectId) === projIdStr);
+        const projectRow = {
+          id: `${sprintIdStr}-${project._id}`,
+          kind: 'project',
+          name: project.name,
+          code: project.key,
+          status: project.status,
+          range: dateRange(calendarDay(project.startDate), calendarDay(project.endDate)),
+          progress: completion(projTasksInSprint),
+        };
         return [
-          {
-            id: sprint._id,
-            kind: 'sprint',
-            name: sprint.name,
-            code: sprint.sprintId,
-            status: sprint.status,
-            range: dateRange(start, calendarDay(sprint.endDate)),
-            progress: completion(sprintTasks),
-          },
-          ...sprintTasks.map(task => taskRow(task, start)),
+          projectRow,
+          ...projTasksInSprint.map(task => taskRow(task)),
         ];
-      }),
-      ...projectTasks.filter(task => !sprintIds.has(recordId(task.sprintId))).map(task => taskRow(task, null)),
+      })
     ];
   });
 }
@@ -155,7 +162,7 @@ export default function SprintTimelineView({ tasks = [], sprints = [], projects 
   const [selectedTaskId, setSelectedTaskId] = useState(null);
   const [showTasks, setShowTasks] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all');
-  const rows = makeRows(projects, sprints, tasks);
+  const rows = makeHierarchyRows(sprints, projects, tasks);
   const visibleRows = rows.filter(row => {
     if (row.kind === 'task') {
       if (!showTasks) return false;
@@ -182,9 +189,9 @@ export default function SprintTimelineView({ tasks = [], sprints = [], projects 
       <div className="rounded-3xl bg-gradient-to-br from-[#0f172a] via-[#172554] to-[#1d4ed8] p-6 text-white shadow-xl shadow-blue-950/10 md:p-8">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div>
-            <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-blue-200"><GitBranch className="h-4 w-4" /> Delivery roadmap</div>
-            <h2 className="text-3xl font-extrabold tracking-tight">Sprint Timeline &amp; Gantt Roadmap</h2>
-            <p className="mt-2 max-w-2xl text-sm text-blue-100">See project momentum, sprint windows, dependencies, and delivery risk on one visual timeline.</p>
+            <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-blue-200"><GitBranch className="h-4 w-4" /> Governance &amp; Roadmap</div>
+            <h2 className="text-3xl font-extrabold tracking-tight">Sprint → Projects → Tasks Timeline</h2>
+            <p className="mt-2 max-w-2xl text-sm text-blue-100">Governance roadmap structured hierarchically from Sprint to Projects and Tasks.</p>
           </div>
           <div className="flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-xs font-semibold backdrop-blur-sm"><CalendarDays className="h-4 w-4 text-blue-200" />{weeks} week{weeks === 1 ? '' : 's'} planned</div>
         </div>
@@ -206,7 +213,7 @@ export default function SprintTimelineView({ tasks = [], sprints = [], projects 
         <span className="flex items-center gap-2 text-xs font-medium text-slate-500"><Flag className="h-3.5 w-3.5 text-rose-500" />Arrows show task dependencies</span>
       </div>
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]"><ListFilter className="h-4 w-4 text-indigo-600" />Roadmap view</div>
+        <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]"><ListFilter className="h-4 w-4 text-indigo-600" />Roadmap view (Sprint → Projects → Tasks)</div>
         <div className="flex flex-wrap items-center gap-2">
           <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-50">
             <option value="all">All task statuses</option><option value="todo">To do</option><option value="in progress">In progress</option><option value="review">Review</option><option value="testing">Testing</option><option value="done">Completed</option>
@@ -215,14 +222,14 @@ export default function SprintTimelineView({ tasks = [], sprints = [], projects 
         </div>
       </div>
       {rows.length === 0 ? (
-        <p className="rounded-xl border border-slate-200 bg-white p-8 text-sm text-[#475569] font-normal">No projects found.</p>
+        <p className="rounded-xl border border-slate-200 bg-white p-8 text-sm text-[#475569] font-normal">No sprints found.</p>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm"
           tabIndex={0} role="region" aria-label="Scrollable Gantt timeline">
           <div className="w-max" style={{ '--timeline-label-width': 'clamp(10rem, 30vw, 21rem)' }}>
             <div className="flex border-b border-slate-200 bg-slate-100">
               <div className="sticky left-0 z-20 flex w-(--timeline-label-width) shrink-0 items-center border-r border-slate-200 bg-slate-100 px-4 text-sm font-bold text-[#0F172A]">
-                Project / sprint / task
+                Sprint / project / task
               </div>
               {Array.from({ length: weeks }, (_, index) => {
                 const start = firstDay + index * 7;
@@ -240,7 +247,7 @@ export default function SprintTimelineView({ tasks = [], sprints = [], projects 
             <div className="relative">
               {todayOffset >= 0 && todayOffset <= width && <div className="pointer-events-none absolute bottom-0 top-0 z-30 border-l-2 border-dashed border-rose-400" style={{ left: `calc(var(--timeline-label-width) + ${todayOffset}px)` }}><span className="absolute -top-6 -left-4 rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">TODAY</span></div>}
               {visibleRows.map(row => {
-                const labelBackground = row.kind === 'project' ? 'bg-slate-100' : row.kind === 'sprint' ? 'bg-indigo-50' : 'bg-white';
+                const labelBackground = row.kind === 'sprint' ? 'bg-indigo-50' : row.kind === 'project' ? 'bg-slate-100' : 'bg-white';
                 const label = (
                   <>
                     <span className="block [overflow-wrap:anywhere] text-sm font-semibold text-[#0F172A]">{row.name}</span>
@@ -258,7 +265,7 @@ export default function SprintTimelineView({ tasks = [], sprints = [], projects 
                       {row.kind === 'task' ? (
                         <button type="button" className="w-full py-2 pr-3 pl-8 text-left hover:bg-slate-50 focus-visible:outline-indigo-600 cursor-pointer"
                           onClick={() => setSelectedTaskId(row.id)}>{label}</button>
-                      ) : <div className={`w-full py-2 pr-3 ${row.kind === 'sprint' ? 'pl-6' : 'pl-4'}`}>{label}</div>}
+                      ) : <div className={`w-full py-2 pr-3 ${row.kind === 'project' ? 'pl-6' : 'pl-4'}`}>{label}</div>}
                     </div>
                     <div className={`relative flex shrink-0 items-center ${labelBackground} transition-colors hover:bg-blue-50/40`}
                       style={{
@@ -267,11 +274,11 @@ export default function SprintTimelineView({ tasks = [], sprints = [], projects 
                         backgroundSize: `${weekWidth}px 100%`,
                       }}>
                       {row.range ? (
-                        <div className={`absolute h-5 rounded-md border shadow-sm ${row.kind === 'project' ? 'border-slate-400 bg-slate-300' : row.kind === 'sprint' ? 'border-indigo-400 bg-indigo-200' : statusTone(row.status)}`}
+                        <div className={`absolute h-5 rounded-md border shadow-sm ${row.kind === 'sprint' ? 'border-indigo-400 bg-indigo-200' : row.kind === 'project' ? 'border-slate-400 bg-slate-300' : statusTone(row.status)}`}
                           data-timeline-bar={row.code}
                           title={`${row.name} · ${new Date(row.range.start * dayLength).toISOString().slice(0, 10)} to ${new Date(row.range.end * dayLength).toISOString().slice(0, 10)}`}
                           style={{ left: (row.range.start - firstDay) * dayWidth, width: (row.range.end - row.range.start + 1) * dayWidth }}>
-                          {row.progress && <div className={`h-full rounded-md ${row.kind === 'project' ? 'bg-slate-600' : 'bg-indigo-700'}`} style={{ width: `${row.progress.percent}%` }} />}
+                          {row.progress && <div className={`h-full rounded-md ${row.kind === 'sprint' ? 'bg-indigo-700' : 'bg-slate-600'}`} style={{ width: `${row.progress.percent}%` }} />}
                         </div>
                       ) : <span className="pl-3 text-xs text-slate-500 font-normal">No valid date range</span>}
                     </div>

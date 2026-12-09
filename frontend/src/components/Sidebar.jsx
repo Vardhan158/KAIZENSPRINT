@@ -110,7 +110,7 @@ export default function Sidebar({ currentUser, handleLogout }) {
             <div>
               {!collapsed && <div className="px-3 pb-1.5 pt-1 text-[10px] font-extrabold uppercase text-slate-400 tracking-wider border-t border-slate-100">Sprint → Projects → Tasks</div>}
               <div className="space-y-1">
-                <SidebarItem icon={<CalendarIcon className="w-4 h-4" />} label="Sprint Management" to="/admin/timeline" active={pathname === '/admin/timeline' || pathname.startsWith('/admin/sprints')} collapsed={collapsed} />
+                <SidebarItem icon={<CalendarIcon className="w-4 h-4" />} label="Sprint Management" to="/admin/sprints" active={pathname === '/admin/sprints' || pathname.startsWith('/admin/sprints/')} collapsed={collapsed} />
                 <SidebarItem icon={<Briefcase className="w-4 h-4" />} label="Projects" to="/admin/projects" active={pathname.startsWith('/admin/projects')} collapsed={collapsed} />
                 <SidebarItem icon={<CheckSquare className="w-4 h-4" />} label="Task Management" to="/admin/tasks" active={pathname.startsWith('/admin/tasks')} collapsed={collapsed} />
               </div>
@@ -129,6 +129,7 @@ export default function Sidebar({ currentUser, handleLogout }) {
               {!collapsed && <div className="px-3 pb-1.5 pt-1 text-[10px] font-extrabold uppercase text-slate-400 tracking-wider border-t border-slate-100">Governance</div>}
               <div className="space-y-1">
                 <SidebarItem icon={<CalendarIcon className="w-4 h-4" />} label="Calendar" to="/admin/calendar" active={pathname === '/admin/calendar'} collapsed={collapsed} />
+                <SidebarItem icon={<CalendarIcon className="w-4 h-4" />} label="Timeline" to="/admin/timeline" active={pathname === '/admin/timeline'} collapsed={collapsed} />
                 <SidebarItem icon={<ShieldCheck className="w-4 h-4" />} label="Approvals" to="/admin/approvals" active={pathname === '/admin/approvals'} collapsed={collapsed} />
                 <SidebarItem icon={<FileText className="w-4 h-4" />} label="Reports" to="/admin/reports" active={pathname === '/admin/reports'} collapsed={collapsed} />
               </div>

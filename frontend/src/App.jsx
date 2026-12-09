@@ -18,6 +18,7 @@ const TaskBacklogView = lazy(() => import('./views/TaskBacklogView'));
 const BugTrackerView = lazy(() => import('./views/BugTrackerView'));
 const DailyProgressView = lazy(() => import('./views/DailyProgressView'));
 const CalendarTimelineView = lazy(() => import('./views/CalendarTimelineView'));
+const SprintManagementView = lazy(() => import('./views/SprintManagementView'));
 const SprintTimelineView = lazy(() => import('./views/SprintTimelineView'));
 const ReviewApprovalView = lazy(() => import('./views/ReviewApprovalView'));
 const ReportsAnalyticsView = lazy(() => import('./views/ReportsAnalyticsView'));
@@ -530,6 +531,7 @@ export default function App() {
                                 <Route path="/dashboard" element={<DashboardView data={dashboardData} projects={projects} sprints={sprints} onPlanSprint={() => setShowSprintModal(true)} onCreateTask={() => setShowTaskModal(true)} onCreateProject={() => setShowCreateProjectModal(true)} onAddEmployee={() => setShowUserModal(true)} />} />
                                 <Route path="/employees" element={<EmployeeDirectoryView token={token} onAddEmployee={() => setShowUserModal(true)} refreshKey={employeeDirectoryVersion} />} />
                                 <Route path="/employees/:id" element={<EmployeeDetailView users={users} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />
+                                <Route path="/sprints" element={<SprintManagementView token={token} currentUser={currentUser} fetchAllData={fetchAllData} users={users} projects={projects} tasks={tasks} sprints={sprints} />} />
                                 <Route path="/projects" element={<ProjectsView projects={projects} users={users} tasks={tasks} sprints={sprints} currentUser={currentUser} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/projects/:id" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="overview" loading={initialDataLoading} />} />
                                 <Route path="/projects/:id/backlog" element={<ProjectDetailView projects={projects} tasks={tasks} sprints={sprints} users={users} currentUser={currentUser} fetchAllData={fetchAllData} token={token} subTab="backlog" />} />
