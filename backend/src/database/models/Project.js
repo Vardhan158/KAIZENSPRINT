@@ -4,6 +4,15 @@ const projectSchema = new mongoose.Schema({
   organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization' },
   projectKey: { type: String, required: true },
   name: { type: String, required: true },
+  sprintIds: {
+    type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Sprint' }],
+    required: [true, 'Projects require at least one associated sprint.'],
+    validate: {
+      validator: value => Array.isArray(value) && value.length > 0,
+      message: 'Projects require at least one associated sprint.'
+    },
+    default: undefined
+  },
   description: { type: String, default: '' },
   leadId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   methodology: { type: String, enum: ['SCRUM', 'KANBAN'], default: 'SCRUM' },

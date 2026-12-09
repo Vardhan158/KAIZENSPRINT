@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 
 const Project = require('../../../models/Project');
+const Sprint = require('../../../models/Sprint');
+const mongoose = require('mongoose');
 const Task = require('../../../models/Task');
 const { authenticateToken } = require('../../../middleware/auth');
 const { authorizeProjectAccess } = require('../../../middleware/authorization');
@@ -48,7 +50,42 @@ router.get('/', authenticateToken, async (req, res) => {
 // POST /projects (Admin only)
 router.post('/', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const created = await Project.create({ ...req.body, emailNotificationVersion: 1 });
+    const { sprintIds, name, key, lead, description, startDate, endDate } = req.body;
+    if (!String(name || '').trim() || !String(key || '').trim() || !lead) {
+      return res.status(400).json({ error: 'Complete all required fields (Name, Key, Project Lead).' });
+    }
+    if (!Array.isArray(sprintIds) || sprintIds.length === 0 || sprintIds.some(id => !mongoose.Types.ObjectId.isValid(String(id)))) {
+      return res.status(400).json({ error: 'Projects require at least one valid associated sprint.' });
+    }
+    const normalizedSprintIds = sprintIds.map(String);
+    if (new Set(normalizedSprintIds).size !== normalizedSprintIds.length) {
+      return res.status(400).json({ error: 'Sprint associations must not contain duplicates.' });
+    }
+    const existingSprints = await Sprint.find({ _id: { $in: normalizedSprintIds } }).select('_id').lean();
+    if (existingSprints.length !== normalizedSprintIds.length) {
+      return res.status(400).json({ error: 'One or more associated sprints do not exist.' });
+    }
+    if ((startDate && Number.isNaN(Date.parse(String(startDate)))) || (endDate && Number.isNaN(Date.parse(String(endDate))))) {
+      return res.status(400).json({ error: 'Project dates must be valid dates.' });
+    }
+    if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+      return res.status(400).json({ error: 'Start Date cannot be later than Expected End Date.' });
+    }
+    const normalizedKey = String(key).trim().toUpperCase();
+    if (await Project.exists({ key: normalizedKey })) {
+      return res.status(400).json({ error: `Project key "${normalizedKey}" already exists. Please choose a unique key.` });
+    }
+    const created = await Project.create({
+      ...req.body,
+      name: String(name).trim(),
+      key: normalizedKey,
+      description: String(description || '').trim(),
+      sprintIds: normalizedSprintIds,
+      startDate: startDate ? String(startDate).trim() : '',
+      endDate: endDate ? String(endDate).trim() : '',
+      members: [...new Set([...(Array.isArray(req.body.members) ? req.body.members : []), lead])],
+      emailNotificationVersion: 1
+    });
     const leadId = String(created.lead || '');
     const memberIds = [...new Set((created.members || []).map(String).filter((id) => id !== leadId))];
     if (leadId) await queueAssignmentEmail({ eventType: 'project_lead_assigned', sourceType: 'project', sourceId: created._id, recipientIds: [leadId], actorId: req.user.id, eventVersion: created.emailNotificationVersion });
@@ -56,6 +93,9 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
     if (req.io) req.io.emit('project_created', created);
     res.json(created);
   } catch (err) {
+    if (err.name === 'ValidationError' || err.name === 'CastError') {
+      return res.status(400).json({ error: err.message });
+    }
     res.status(500).json({ error: err.message });
   }
 });

@@ -36,21 +36,27 @@ const createProject = async (req, res) => {
       return res.status(400).json({ error: 'Complete all required fields (Name, Key, Project Lead).' });
     }
 
-    const rawSprints = Array.isArray(sprintIds) ? sprintIds : (req.body.sprintId ? [req.body.sprintId] : []);
-    const sprintsArray = rawSprints.filter(id => id && mongoose.Types.ObjectId.isValid(String(id)));
-    if (!sprintsArray.length) {
-      return res.status(400).json({ error: 'Projects cannot exist without a valid sprint. Please select at least one valid sprint.' });
+    const rawSprints = Array.isArray(sprintIds) ? sprintIds : [];
+    if (!rawSprints.length || rawSprints.some(id => !mongoose.Types.ObjectId.isValid(String(id)))) {
+      return res.status(400).json({ error: 'Projects require at least one valid associated sprint.' });
+    }
+    const sprintsArray = rawSprints.map(String);
+    if (new Set(sprintsArray).size !== sprintsArray.length) {
+      return res.status(400).json({ error: 'Sprint associations must not contain duplicates.' });
     }
 
     for (const sprintId of sprintsArray) {
       const sprintExists = await Sprint.exists({ _id: sprintId });
       if (!sprintExists) {
-        return res.status(404).json({ error: `Associated sprint not found: ${sprintId}` });
+        return res.status(400).json({ error: `Invalid sprint association: ${sprintId}` });
       }
     }
 
     const normStartDate = startDate ? String(startDate).trim() : '';
     const normEndDate = endDate ? String(endDate).trim() : '';
+    if ((normStartDate && Number.isNaN(Date.parse(normStartDate))) || (normEndDate && Number.isNaN(Date.parse(normEndDate)))) {
+      return res.status(400).json({ error: 'Project dates must be valid dates.' });
+    }
     if (normStartDate && normEndDate && new Date(normStartDate) > new Date(normEndDate)) {
       return res.status(400).json({ error: 'Start Date cannot be later than Expected End Date.' });
     }
@@ -116,6 +122,9 @@ const createProject = async (req, res) => {
 
     res.json(populated);
   } catch (err) {
+    if (err.name === 'ValidationError' || err.name === 'CastError') {
+      return res.status(400).json({ error: err.message });
+    }
     res.status(500).json({ error: err.message });
   }
 };

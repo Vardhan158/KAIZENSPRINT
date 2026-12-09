@@ -6,17 +6,18 @@ const projectSchema = new mongoose.Schema({
   description: { type: String, default: '' },
   lead: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   members: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
-  sprintIds: [{
+  sprintIds: {
+    type: [{
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Sprint',
-    required: true,
+      ref: 'Sprint'
+    }],
+    required: [true, 'Projects require at least one associated sprint.'],
     validate: {
-      validator: function(v) {
-        return Array.isArray(v) && v.length > 0;
-      },
-      message: 'Projects cannot exist without at least one associated sprint.'
-    }
-  }],
+      validator: value => Array.isArray(value) && value.length > 0,
+      message: 'Projects require at least one associated sprint.'
+    },
+    default: undefined
+  },
   startDate: { type: String, default: '' },
   endDate: { type: String, default: '' },
   priority: { type: String, enum: ['Low', 'Medium', 'High', 'Critical'], default: 'High' },
