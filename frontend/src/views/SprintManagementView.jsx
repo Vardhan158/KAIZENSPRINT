@@ -218,6 +218,7 @@ export default function SprintManagementView({ token, currentUser, fetchAllData,
           token={token}
           users={users}
           sprints={sprintList}
+          tasks={taskList}
           onClose={() => setShowCreateModal(false)}
           onCreated={loadData}
         />

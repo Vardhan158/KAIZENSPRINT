@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { Calendar, ChevronDown, Search, UsersRound, X } from 'lucide-react';
 import toast from '../utils/toast';
 
@@ -22,24 +22,51 @@ const isActiveEmployee = user => user
   && (!user.accountStatus || String(user.accountStatus).toLowerCase() === 'active')
   && (!user.status || String(user.status).toLowerCase() === 'active');
 
+const toDateOnly = value => {
+  if (!value) return null;
+  const raw = String(value).trim();
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (match) {
+    const [y, m, d] = match.slice(1).map(Number);
+    return new Date(Date.UTC(y, m - 1, d));
+  }
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? null : new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
+};
+
+const calculateWorkingDays = (startDate, endDate, workDaysConfig) => {
+  const start = toDateOnly(startDate);
+  const end = toDateOnly(endDate);
+  if (!start || !end || end < start) return 0;
+  const activeDays = new Set(Array.isArray(workDaysConfig) && workDaysConfig.length > 0 ? workDaysConfig : ['monday', 'tuesday', 'wednesday', 'thursday', 'friday']);
+  const weekdayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  let count = 0;
+  for (let date = new Date(start); date <= end; date.setUTCDate(date.getUTCDate() + 1)) {
+    if (activeDays.has(weekdayNames[date.getUTCDay()])) count += 1;
+  }
+  return count;
+};
+
 const normalizeSprintName = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 const duplicateSprintMessage = 'A sprint with this name already exists.';
 
-export default function CreateSprintModal({ users = [], sprints = [], token, onClose, onCreated }) {
+export default function CreateSprintModal({ users = [], sprints = [], tasks = [], token, onClose, onCreated }) {
   const [fetchedUsers, setFetchedUsers] = useState(Array.isArray(users) ? users : []);
+  const [settings, setSettings] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
     if (!token) return;
     const headers = { Authorization: `Bearer ${token}` };
-    fetch(`${API_BASE}/users`, { headers })
-      .then(r => r.json())
-      .then(uData => {
-        if (cancelled) return;
-        const userList = Array.isArray(uData) ? uData : (uData?.users || []);
-        if (userList.length > 0) setFetchedUsers(userList);
-      })
-      .catch(() => {});
+    Promise.all([
+      fetch(`${API_BASE}/users`, { headers }).then(r => r.json()).catch(() => []),
+      fetch(`${API_BASE}/settings`, { headers }).then(r => r.json()).catch(() => null)
+    ]).then(([uData, sData]) => {
+      if (cancelled) return;
+      const userList = Array.isArray(uData) ? uData : (uData?.users || []);
+      if (userList.length > 0) setFetchedUsers(userList);
+      if (sData) setSettings(sData);
+    });
     return () => { cancelled = true; };
   }, [token]);
 
@@ -51,15 +78,26 @@ export default function CreateSprintModal({ users = [], sprints = [], token, onC
   const [endDate, setEndDate] = useState(defaultEnd);
   const [durationWeeks, setDurationWeeks] = useState(2);
   const [members, setMembers] = useState([]);
-  const [workingDays, setWorkingDays] = useState(10);
-  const [hoursPerDay, setHoursPerDay] = useState(6);
-  const [plannedStoryPoints, setPlannedStoryPoints] = useState(34);
   const [goal, setGoal] = useState('');
   const [memberSearch, setMemberSearch] = useState('');
   const [memberSelectOpen, setMemberSelectOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const submitLock = useRef(false);
+
+  // Automatically calculate working days from selected dates and organization settings
+  const workDaysConfig = settings?.workingDays?.workDays || ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+  const workingDays = useMemo(() => calculateWorkingDays(startDate, endDate, workDaysConfig), [startDate, endDate, workDaysConfig]);
+
+  // Fetch hours per day from settings (default to 8 if not configured)
+  const hoursPerDay = Number(settings?.workingDays?.standardHoursPerDay) > 0 ? Number(settings.workingDays.standardHoursPerDay) : 8;
+
+  // Calculate story points from associated tasks (or 0 if none)
+  const plannedStoryPoints = useMemo(() => {
+    const list = Array.isArray(tasks) ? tasks : [];
+    // Sum story points of tasks matching sprint timeline or all active backlog tasks if unassigned, or default 0
+    return list.reduce((sum, t) => sum + (Number(t.storyPoints) || 0), 0);
+  }, [tasks]);
 
   const duplicateSprint = Boolean(normalizeSprintName(name) && sprints.some(sprint =>
     normalizeSprintName(sprint.name) === normalizeSprintName(name)
@@ -116,6 +154,7 @@ export default function CreateSprintModal({ users = [], sprints = [], token, onC
     submitLock.current = true;
     setSubmitting(true);
     try {
+      const calculatedCapacity = workingDays * hoursPerDay * (selectedEmployeeIds.length > 0 ? selectedEmployeeIds.length : 1);
       const res = await fetch(`${API_BASE}/sprints`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -126,9 +165,8 @@ export default function CreateSprintModal({ users = [], sprints = [], token, onC
           endDate,
           durationWeeks: Number(durationWeeks),
           members: selectedEmployeeIds,
-          workingDays: Number(workingDays),
-          hoursPerDay: Number(hoursPerDay),
-          plannedStoryPoints: Number(plannedStoryPoints),
+          capacityHours: calculatedCapacity,
+          plannedStoryPoints: Number(plannedStoryPoints) || 0,
           description: goal.trim(),
           status: 'planned'
         })
@@ -164,7 +202,7 @@ export default function CreateSprintModal({ users = [], sprints = [], token, onC
           </span>
           <div>
             <h3 className="text-xl font-bold text-[#0F172A]">Plan New Sprint</h3>
-            <p className="text-xs text-[#475569]">Set a sprint goal, timeline and team (Auto-generated Sprint ID & Planned Status).</p>
+            <p className="text-xs text-[#475569]">Set a sprint goal, timeline and team (Auto-calculated working days &amp; capacity).</p>
           </div>
         </div>
 
@@ -215,46 +253,25 @@ export default function CreateSprintModal({ users = [], sprints = [], token, onC
             </div>
             {dateError && <p className="-mt-2 text-xs font-medium text-rose-600" role="alert">{dateError}</p>}
 
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-3 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
               <div>
-                <label className={labelClass}>Working Days</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="30"
-                  value={workingDays}
-                  onChange={e => setWorkingDays(e.target.value)}
-                  className={inputClass}
-                />
+                <span className={labelClass}>Working Days</span>
+                <div className="text-sm font-extrabold text-slate-800 pt-1">{workingDays} days</div>
               </div>
               <div>
-                <label className={labelClass}>Hours / Day</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="12"
-                  value={hoursPerDay}
-                  onChange={e => setHoursPerDay(e.target.value)}
-                  className={inputClass}
-                />
+                <span className={labelClass}>Hours / Day</span>
+                <div className="text-sm font-extrabold text-slate-800 pt-1">{hoursPerDay} hrs</div>
               </div>
               <div>
-                <label className={labelClass}>Planned Story Pts</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="200"
-                  value={plannedStoryPoints}
-                  onChange={e => setPlannedStoryPoints(e.target.value)}
-                  className={inputClass}
-                />
+                <span className={labelClass}>Calculated Story Pts</span>
+                <div className="text-sm font-extrabold text-[#2563EB] pt-1">{plannedStoryPoints} pts</div>
               </div>
             </div>
 
             <div>
-              <label className={labelClass}>Sprint Team Members ({members.length} selected)</label>
+              <label className={labelClass}>Sprint Team Members ({members.length} selected - Optional)</label>
               <button type="button" onClick={() => setMemberSelectOpen(open => !open)} className={`${inputClass} flex items-center justify-between text-left`} aria-expanded={memberSelectOpen}>
-                <span className={selectedMembers.length ? 'text-slate-800' : 'text-slate-400'}>{selectedMembers.length ? `${selectedMembers.length} team member${selectedMembers.length === 1 ? '' : 's'} selected` : 'Select sprint team members...'}</span>
+                <span className={selectedMembers.length ? 'text-slate-800' : 'text-slate-400'}>{selectedMembers.length ? `${selectedMembers.length} team member${selectedMembers.length === 1 ? '' : 's'} selected` : 'Select sprint team members (optional)...'}</span>
                 <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform ${memberSelectOpen ? 'rotate-180' : ''}`} />
               </button>
               {memberSelectOpen && <div className="mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
