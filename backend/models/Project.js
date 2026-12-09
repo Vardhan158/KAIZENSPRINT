@@ -6,8 +6,19 @@ const projectSchema = new mongoose.Schema({
   description: { type: String, required: true },
   lead: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   members: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
-  startDate: { type: String, required: true },
-  endDate: { type: String, required: true },
+  sprintIds: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Sprint',
+    required: true,
+    validate: {
+      validator: function(v) {
+        return Array.isArray(v) && v.length > 0;
+      },
+      message: 'Projects cannot exist without at least one associated sprint.'
+    }
+  }],
+  startDate: { type: String, default: '' },
+  endDate: { type: String, default: '' },
   priority: { type: String, enum: ['Low', 'Medium', 'High', 'Critical'], default: 'High' },
   methodology: { type: String, enum: ['Scrum', 'Kanban'], default: 'Scrum' },
   status: { type: String, enum: ['Planned', 'Active', 'On Hold', 'Completed'], default: 'Active' },
@@ -19,5 +30,6 @@ const projectSchema = new mongoose.Schema({
 projectSchema.index({ status: 1, createdAt: -1 });
 projectSchema.index({ lead: 1 });
 projectSchema.index({ members: 1 });
+projectSchema.index({ sprintIds: 1 });
 
 module.exports = mongoose.models.Project || mongoose.model('Project', projectSchema);
