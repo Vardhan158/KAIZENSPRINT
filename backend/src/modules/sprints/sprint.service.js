@@ -170,6 +170,7 @@ class SprintService {
 
           const committedTasks = await Task.find({ sprintId: id })
             .populate('assigneeId', 'name')
+            .populate('assigneeIds', 'name')
             .session(session)
             .lean();
           const unfinishedTasks = committedTasks.filter(task => String(task.status || '').toLowerCase() !== 'done');
@@ -217,6 +218,16 @@ class SprintService {
             storyPoints: Number(task.storyPoints) || 0,
             estimatedHours: Number(task.estimatedHours) || 0,
             assigneeId: task.assigneeId?._id || task.assigneeId || null,
+            assigneeIds: (Array.isArray(task.assigneeIds) && task.assigneeIds.length
+              ? task.assigneeIds
+              : (task.assigneeId ? [task.assigneeId] : []))
+              .map(assignee => assignee?._id || assignee)
+              .filter(Boolean),
+            assigneeCompletions: (task.assigneeCompletions || []).map(completion => ({
+              user: completion.user?._id || completion.user,
+              completed: Boolean(completion.completed),
+              completedAt: completion.completedAt || null
+            })),
             assigneeName: task.assigneeId?.name || '',
             dueDate: task.dueDate || ''
           });

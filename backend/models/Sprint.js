@@ -22,6 +22,12 @@ const retrospectiveSchema = new mongoose.Schema({
   updatedAt: { type: Date, default: Date.now }
 });
 
+const closureAssigneeCompletionSchema = new mongoose.Schema({
+  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  completed: { type: Boolean, default: false },
+  completedAt: { type: Date, default: null }
+}, { _id: false });
+
 const closureTaskSchema = new mongoose.Schema({
   taskMongoId: { type: mongoose.Schema.Types.ObjectId, ref: 'Task' },
   taskId: String,
@@ -32,6 +38,8 @@ const closureTaskSchema = new mongoose.Schema({
   storyPoints: Number,
   estimatedHours: Number,
   assigneeId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  assigneeIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+  assigneeCompletions: { type: [closureAssigneeCompletionSchema], default: [] },
   assigneeName: String,
   dueDate: String
 }, { _id: false });

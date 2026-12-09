@@ -4,6 +4,7 @@ const { getSprints, getSprintMetricsController, createSprint, updateSprint, dele
 const { authenticateToken } = require('../middleware/auth');
 const Sprint = require('../models/Sprint');
 const Task = require('../models/Task');
+const Project = require('../models/Project');
 const mongoose = require('mongoose');
 const { withAssigneeFilter, serializeTaskAssignees } = require('../utils/taskAssigneeQuery');
 
@@ -17,7 +18,20 @@ router.get('/employee-board', authenticateToken, async (req, res) => {
     }
 
     const employeeId = String(req.user.id);
-    const sprintFilter = { members: req.user.id };
+    const employeeObjectId = new mongoose.Types.ObjectId(employeeId);
+    const employeeTasks = await Task.find(withAssigneeFilter(employeeObjectId))
+      .select('_id projectId sprintId assigneeIds assigneeId assigneeCompletions')
+      .lean();
+    const assignedSprintIds = [...new Set(employeeTasks.map(task => String(task.sprintId || '')).filter(mongoose.isValidObjectId))]
+      .map(id => new mongoose.Types.ObjectId(id));
+    const sprintFilter = {
+      $or: [
+        { members: employeeObjectId },
+        ...(assignedSprintIds.length ? [{ _id: { $in: assignedSprintIds } }] : []),
+        { status: /^completed$/i, 'closureSnapshot.committedTasks.assigneeId': employeeObjectId },
+        { status: /^completed$/i, 'closureSnapshot.committedTasks.assigneeIds': employeeObjectId }
+      ]
+    };
     if (req.query.projectId) {
       if (!mongoose.isValidObjectId(req.query.projectId)) return res.status(400).json({ error: 'A valid project is required.' });
       sprintFilter.projectId = req.query.projectId;
@@ -29,6 +43,9 @@ router.get('/employee-board', authenticateToken, async (req, res) => {
       .lean();
 
     const requestedSprintId = String(req.query.sprintId || '');
+    if (requestedSprintId && !mongoose.isValidObjectId(requestedSprintId)) {
+      return res.status(400).json({ error: 'A valid sprint is required.' });
+    }
     const selectedSprint = requestedSprintId
       ? sprints.find(sprint => String(sprint._id) === requestedSprintId)
       : sprints.find(sprint => String(sprint.status || '').toLowerCase() === 'active') || null;
@@ -45,15 +62,43 @@ router.get('/employee-board', authenticateToken, async (req, res) => {
       historicalSnapshotAvailable = Boolean(snapshot);
       if (snapshot) {
         historicalDataSource = 'closure_snapshot';
+        const assignedHistoricalTasks = new Map(employeeTasks
+          .filter(task => String(task.sprintId || '') === String(selectedSprint._id))
+          .map(task => [String(task._id), task]));
         tasks = (snapshot.committedTasks || [])
-          .filter(task => [task.assigneeId, ...(task.assigneeIds || [])].some(id => String(id?._id || id || '') === employeeId))
-          .map(task => ({
-            ...task,
-            _id: String(task.taskMongoId || task._id || ''),
-            historical: true,
-            sprintId: String(selectedSprint._id),
-            projectId: selectedSprint.projectId
-          }));
+          .filter(task => {
+            const taskMongoId = String(task.taskMongoId || task._id || '');
+            return [task.assigneeId, ...(task.assigneeIds || [])]
+              .some(id => String(id?._id || id || '') === employeeId)
+              || assignedHistoricalTasks.has(taskMongoId);
+          })
+          .map(task => {
+            const taskMongoId = String(task.taskMongoId || task._id || '');
+            const currentTask = assignedHistoricalTasks.get(taskMongoId);
+            const assigneeIds = [
+              ...(task.assigneeIds || []),
+              ...(currentTask?.assigneeIds || (currentTask?.assigneeId ? [currentTask.assigneeId] : []))
+            ];
+            const uniqueAssigneeIds = [...new Map(assigneeIds
+              .filter(Boolean)
+              .map(assignee => [String(assignee?._id || assignee), assignee])).values()];
+            const completions = [
+              ...(task.assigneeCompletions || []),
+              ...(currentTask?.assigneeCompletions || [])
+            ];
+            const uniqueCompletions = [...new Map(completions
+              .filter(completion => completion?.user)
+              .map(completion => [String(completion.user?._id || completion.user), completion])).values()];
+            return {
+              ...task,
+              assigneeIds: uniqueAssigneeIds,
+              assigneeCompletions: uniqueCompletions,
+              _id: taskMongoId,
+              historical: true,
+              sprintId: String(selectedSprint._id),
+              projectId: selectedSprint.projectId
+            };
+          });
       } else {
         const [ownedTasks, historicalRecordCount] = await Promise.all([
           Task.find(withAssigneeFilter(req.user.id, { sprintId: selectedSprint._id }))
@@ -78,9 +123,15 @@ router.get('/employee-board', authenticateToken, async (req, res) => {
       tasks = tasks.map(serializeTaskAssignees);
     }
 
-    const projects = [...new Map(sprints
-      .filter(sprint => sprint.projectId)
-      .map(sprint => [String(sprint.projectId._id), sprint.projectId])).values()];
+    const currentProjects = await Project.find({ $or: [{ members: employeeObjectId }, { lead: employeeObjectId }] })
+      .select('_id name key').lean();
+    const eligibleProjectIds = new Set([
+      ...currentProjects.map(project => String(project._id)),
+      ...employeeTasks.map(task => String(task.projectId || '')).filter(mongoose.isValidObjectId),
+      ...sprints.map(sprint => String(sprint.projectId?._id || sprint.projectId || '')).filter(mongoose.isValidObjectId)
+    ]);
+    const projects = await Project.find({ _id: { $in: [...eligibleProjectIds].map(id => new mongoose.Types.ObjectId(id)) } })
+      .select('_id name key').sort({ name: 1 }).lean();
     const safeSprints = sprints.map(({ closureSnapshot, ...sprint }) => sprint);
     const safeSelectedSprint = selectedSprint ? (({ closureSnapshot, ...sprint }) => sprint)(selectedSprint) : null;
     return res.json({ projects, sprints: safeSprints, selectedSprint: safeSelectedSprint, tasks, historicalSnapshotAvailable, historicalTaskDataAvailable, historicalDataSource });
