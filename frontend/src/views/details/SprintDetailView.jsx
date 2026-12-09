@@ -210,6 +210,8 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
   const associatedProjects = allProjects.filter(p => (p.sprintIds || []).map(recordId).includes(recordId(sprint._id)));
   const unassociatedProjects = allProjects.filter(p => !(p.sprintIds || []).map(recordId).includes(recordId(sprint._id)));
 
+  const canStartSprint = associatedProjects.length > 0 && assignedTasks.length > 0;
+
   const plannedDestinationSprints = availableSprints.filter(item =>
     String(item._id) !== String(sprint._id)
     && ['planned', 'planning'].includes(String(item.status || '').toLowerCase())
@@ -272,15 +274,22 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
               </button>
             )}
             {sprint.status !== 'active' && (
-              <button
-                type="button"
-                disabled={actionLoading}
-                onClick={() => setShowStartConfirmation(true)}
-                className="bg-[#2563EB] hover:bg-indigo-700 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-xs flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-60"
-              >
-                <Play className="w-3.5 h-3.5 fill-white" />
-                <span>Start Sprint</span>
-              </button>
+              <div className="relative group">
+                <button
+                  type="button"
+                  disabled={actionLoading || !canStartSprint}
+                  onClick={() => setShowStartConfirmation(true)}
+                  className="bg-[#2563EB] hover:bg-indigo-700 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-xs flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Play className="w-3.5 h-3.5 fill-white" />
+                  <span>Start Sprint</span>
+                </button>
+                {!canStartSprint && (
+                  <div className="absolute right-0 top-full mt-2 hidden group-hover:block z-20 w-72 p-2.5 rounded-xl bg-slate-900 text-white text-[11px] shadow-xl">
+                    Sprint cannot be started until at least one project is associated and at least one task is assigned.
+                  </div>
+                )}
+              </div>
             )}
             {sprint.status === 'active' && (
               <button
@@ -523,11 +532,16 @@ export default function SprintDetailView({ token, currentUser, fetchAllData, onS
               <div className="rounded-xl border border-slate-200 p-3"><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><ListTodo className="h-3.5 w-3.5 text-indigo-600" />Tasks</span><p className="mt-2 text-sm font-bold text-slate-800">{assignedTasks.length}</p><p className="mt-0.5 text-[10px] text-slate-500">assigned sprint tasks</p></div>
             </div>
             <div className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3"><span className="text-xs font-semibold text-slate-600">Sprint capacity</span><span className="text-sm font-bold text-blue-700">{metrics?.capacityHours === null ? 'Not configured' : metrics ? `${(Number(metrics.capacityHours) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} Hours` : '—'}</span></div>
-            {assignedTasks.length === 0 && <div role="alert" className="flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><p>No tasks are assigned to this sprint. You can cancel and add tasks, or explicitly confirm activation without tasks.</p></div>}
+            {!canStartSprint && (
+              <div role="alert" className="flex gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs leading-5 text-rose-700">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>Cannot start sprint: A sprint requires at least one associated project and at least one assigned task.</p>
+              </div>
+            )}
           </div>
           <div className="flex justify-end gap-3 border-t border-slate-100 bg-slate-50/60 p-5 sm:p-6">
             <button type="button" disabled={actionLoading} onClick={() => setShowStartConfirmation(false)} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Cancel</button>
-            <button type="button" disabled={actionLoading} onClick={() => handleUpdateStatus('active')} className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"><Play className="h-3.5 w-3.5 fill-current" />{actionLoading ? 'Starting…' : assignedTasks.length === 0 ? 'Confirm & Start Sprint' : 'Start Sprint'}</button>
+            <button type="button" disabled={actionLoading || !canStartSprint} className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60" onClick={() => handleUpdateStatus('active')}><Play className="h-3.5 w-3.5 fill-current" />{actionLoading ? 'Starting…' : 'Start Sprint'}</button>
           </div>
         </section>
       </div>}

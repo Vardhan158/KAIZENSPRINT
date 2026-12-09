@@ -122,7 +122,18 @@ class SprintService {
     }
 
     if (status === 'active') {
-      const activeSprints = await Sprint.find({ projectId: targetSprint.projectId, status: 'active', _id: { $ne: id } }).select('_id name').lean();
+      const Project = require('../../models/Project');
+      const [hasProject, hasTask] = await Promise.all([
+        Project.exists({ sprintIds: targetSprint._id }),
+        Task.exists({ sprintId: targetSprint._id })
+      ]);
+      if (!hasProject || !hasTask) {
+        const error = new Error('A sprint cannot be started until it has at least one associated project and at least one assigned task.');
+        error.status = 400;
+        throw error;
+      }
+
+      const activeSprints = await Sprint.find({ status: 'active', _id: { $ne: id } }).select('_id name').lean();
       for (const activeSprint of activeSprints) {
         const pendingCount = await Task.countDocuments({ sprintId: activeSprint._id, status: { $ne: 'done' } });
         if (pendingCount) {
