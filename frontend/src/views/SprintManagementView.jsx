@@ -123,13 +123,27 @@ export default function SprintManagementView({ token, currentUser, fetchAllData,
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredSprints.map(sprint => {
             const sprintIdStr = recordId(sprint._id);
+            const isCompleted = String(sprint.status || '').toLowerCase() === 'completed';
+            const closure = sprint.closureSnapshot;
+
             // Find projects associated with this sprint via sprintIds
             const associatedProjects = projectList.filter(p => (p.sprintIds || []).map(recordId).includes(sprintIdStr));
-            const projectIds = new Set(associatedProjects.map(recordId));
-            // Find tasks belonging to this sprint
-            const sprintTasks = taskList.filter(t => recordId(t.sprintId) === sprintIdStr || projectIds.has(recordId(t.projectId)));
-            const completedTasks = sprintTasks.filter(t => ['done', 'completed'].includes(String(t.status || '').toLowerCase()));
-            const progressPercent = sprintTasks.length ? Math.round((completedTasks.length / sprintTasks.length) * 100) : 0;
+
+            let totalTasksCount = 0;
+            let completedTasksCount = 0;
+            let progressPercent = 0;
+
+            if (isCompleted && closure) {
+              totalTasksCount = Number(closure.committedTaskCount) || (closure.committedTasks || []).length;
+              completedTasksCount = Number(closure.completedTaskCount) || (closure.completedTasks || []).length;
+              progressPercent = Number(closure.completionPercentage) || (totalTasksCount ? Math.round((completedTasksCount / totalTasksCount) * 100) : 0);
+            } else {
+              const sprintTasks = taskList.filter(t => recordId(t.sprintId) === sprintIdStr);
+              totalTasksCount = sprintTasks.length;
+              const completedTasks = sprintTasks.filter(t => ['done', 'completed'].includes(String(t.status || '').toLowerCase()));
+              completedTasksCount = completedTasks.length;
+              progressPercent = totalTasksCount ? Math.round((completedTasksCount / totalTasksCount) * 100) : 0;
+            }
 
             return (
               <div key={sprintIdStr} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between space-y-4">
@@ -153,7 +167,7 @@ export default function SprintManagementView({ token, currentUser, fetchAllData,
                   </div>
                   <div>
                     <span className="block text-[10px] font-semibold uppercase text-slate-400">Tasks</span>
-                    <span className="mt-0.5 font-extrabold text-slate-800">{completedTasks.length}/{sprintTasks.length}</span>
+                    <span className="mt-0.5 font-extrabold text-slate-800">{completedTasksCount}/{totalTasksCount}</span>
                   </div>
                   <div>
                     <span className="block text-[10px] font-semibold uppercase text-slate-400">Progress</span>
@@ -164,7 +178,7 @@ export default function SprintManagementView({ token, currentUser, fetchAllData,
                 {/* Progress Bar */}
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] font-semibold text-slate-500">
-                    <span>Completion</span>
+                    <span>{isCompleted ? 'Final Snapshot Completion' : 'Current Completion'}</span>
                     <span>{progressPercent}%</span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
