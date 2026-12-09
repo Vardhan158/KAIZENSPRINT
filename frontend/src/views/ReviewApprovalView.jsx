@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CheckCircle2, AlertCircle, Lock, RefreshCcw } from 'lucide-react';
 import toast from '../utils/toast';
 import { API_BASE } from '../config/api';
+import { getTaskAssignees } from '../utils/taskAssignees';
 
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
@@ -91,7 +92,7 @@ export default function ReviewApprovalView({ tasks = [], users = [], sprints = [
 
                   <div className="text-right text-xs bg-slate-50 p-3 rounded-xl border border-slate-200 shrink-0">
                     <span className="text-[#475569] block font-medium">Assignee</span>
-                    <span className="font-semibold text-[#0F172A]">{task.assigneeId?.name || 'Unassigned'}</span>
+                    <span className="font-semibold text-[#0F172A]">{getTaskAssignees(task).map(user => user.name).join(', ') || 'Unassigned'}</span>
                   </div>
                 </div>
 

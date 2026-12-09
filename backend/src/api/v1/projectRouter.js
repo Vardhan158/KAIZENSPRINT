@@ -10,6 +10,7 @@ const { authorizeProjectAccess } = require('../../../middleware/authorization');
 const { getPaginationAndFilters } = require('../../middleware/pagination');
 const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
 const { getProjectMetrics } = require('../../../services/projectMetrics');
+const { getTaskAssigneeIds, assigneeFilter } = require('../../../utils/taskAssigneeQuery');
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role || '').toLowerCase() !== 'admin') {
@@ -186,10 +187,11 @@ router.delete('/:id/members/:employeeId', authenticateToken, requireAdmin, autho
       await project.save();
 
       // Resolve active task assignments before removal
-      await Task.updateMany(
-        { projectId, assigneeId: employeeId, status: { $ne: 'done' } },
-        { assigneeId: null }
-      );
+      const affectedTasks = await Task.find({ projectId, ...assigneeFilter(employeeId), status: { $ne: 'done' } }).select('_id assigneeIds assigneeId');
+      for (const task of affectedTasks) {
+        const assigneeIds = getTaskAssigneeIds(task).filter(id => id !== String(employeeId));
+        await Task.updateOne({ _id: task._id }, { $set: { assigneeIds, assigneeId: assigneeIds[0] || null } });
+      }
       if (req.io) req.io.emit('project_updated', project);
     }
     res.json({ success: true, message: 'Member removed and active tasks unassigned.' });

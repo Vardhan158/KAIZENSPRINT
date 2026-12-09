@@ -1,5 +1,6 @@
 const Project = require('../models/Project');
 const Task = require('../models/Task');
+const { getTaskAssigneeIds } = require('../utils/taskAssigneeQuery');
 
 const requireRole = (role) => (req, res, next) => {
   if (!req.user) return res.status(401).json({ error: 'Authentication required' });
@@ -47,7 +48,7 @@ const authorizeIssueModification = async (req, res, next) => {
     const task = await Task.findById(issueId);
     if (!task) return res.status(404).json({ error: 'Task not found' });
 
-    const isAssignee = task.assigneeId && String(task.assigneeId._id || task.assigneeId) === String(req.user.id);
+    const isAssignee = getTaskAssigneeIds(task).includes(String(req.user.id));
     const isReporter = task.reporterId && String(task.reporterId._id || task.reporterId) === String(req.user.id);
 
     if (!isAssignee && !isReporter) {

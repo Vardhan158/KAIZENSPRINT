@@ -5,6 +5,7 @@ import EditTaskModal from '../modals/EditTaskModal';
 import ConfirmModal from '../modals/ConfirmModal';
 import toast from '../utils/toast';
 import { API_BASE } from '../config/api';
+import { getTaskAssigneeIds, getTaskAssignees } from '../utils/taskAssignees';
 
 const taskStatuses = ['backlog', 'todo', 'in_progress', 'review', 'testing', 'done'];
 const statusLabels = { backlog: 'Backlog', todo: 'To Do', in_progress: 'In Progress', review: 'In Review', testing: 'Testing', done: 'Completed' };
@@ -66,14 +67,15 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
     return safeTasks.filter(task => {
       const projectId = getId(task.projectId);
       const sprintId = getId(task.sprintId);
-      const assigneeId = getId(task.assigneeId);
-      const haystack = [task.title, task.taskId, task.description, task.projectId?.name, task.sprintId?.name, task.assigneeId?.name].filter(Boolean).join(' ').toLowerCase();
+      const assigneeIds = getTaskAssigneeIds(task);
+      const assigneeNames = getTaskAssignees(task, safeUsers).map(user => user.name);
+      const haystack = [task.title, task.taskId, task.description, task.projectId?.name, task.sprintId?.name, ...assigneeNames].filter(Boolean).join(' ').toLowerCase();
       return (!query || haystack.includes(query))
         && (selectedProject === 'all' || projectId === selectedProject)
         && (selectedSprint === 'all' || sprintId === selectedSprint)
         && (selectedPriority === 'all' || String(task.priority || '').toLowerCase() === selectedPriority)
         && (selectedStatus === 'all' || String(task.status || '').toLowerCase() === selectedStatus)
-        && (selectedAssignee === 'all' || (selectedAssignee === 'unassigned' ? !assigneeId : assigneeId === selectedAssignee))
+        && (selectedAssignee === 'all' || (selectedAssignee === 'unassigned' ? assigneeIds.length === 0 : assigneeIds.includes(selectedAssignee)))
         && (filterType === 'all' || task.type === filterType);
     });
   }, [safeTasks, search, selectedProject, selectedSprint, selectedPriority, selectedStatus, selectedAssignee, filterType]);
@@ -160,7 +162,7 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
             <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-[#64748B]"><tr><th className="px-5 py-3.5">Task</th><th className="px-4 py-3.5">Project</th><th className="px-4 py-3.5">Sprint</th><th className="px-4 py-3.5">Assignee</th><th className="px-4 py-3.5">Priority</th><th className="px-4 py-3.5">Status</th><th className="px-5 py-3.5 text-right">Actions</th></tr></thead>
               <tbody className="divide-y divide-slate-100">{filteredTasks.map(task => {
-                const assignee = task.assigneeId && typeof task.assigneeId === 'object' ? task.assigneeId : safeUsers.find(user => getId(user) === getId(task.assigneeId));
+                const assignees = getTaskAssignees(task, safeUsers);
                 const project = task.projectId && typeof task.projectId === 'object' ? task.projectId : safeProjects.find(item => getId(item) === getId(task.projectId));
                 const sprint = safeSprints.find(item => getId(item) === getId(task.sprintId)) || (task.sprintId && typeof task.sprintId === 'object' ? task.sprintId : null);
                 const sprintCompleted = String(sprint?.status || '').toLowerCase() === 'completed';
@@ -170,7 +172,7 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
                   <td className="max-w-[280px] px-5 py-4"><Link to={`/admin/tasks/${task._id}`} className="group block"><span className="mb-0.5 block font-mono text-[10px] font-bold text-[#2563EB] group-hover:underline">{task.taskId}</span><span className="block truncate font-semibold text-[#0F172A] group-hover:text-[#2563EB]">{task.title}</span></Link></td>
                   <td className="max-w-[160px] truncate px-4 py-4 text-xs font-medium text-slate-600" title={project?.name}>{project?.name || 'â€”'}</td>
                   <td className="max-w-[145px] truncate px-4 py-4 text-xs text-slate-600" title={sprint?.name}>{sprint?.name || 'â€”'}</td>
-                  <td className="px-4 py-4">{assignee ? <div className="flex min-w-0 items-center gap-2">{assignee.avatar && <img src={assignee.avatar} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-slate-200" />}<span className="truncate text-xs font-medium text-slate-700">{assignee.name}</span></div> : <span className="text-xs text-slate-400">Unassigned</span>}</td>
+                  <td className="px-4 py-4">{assignees.length ? <div className="flex min-w-0 flex-col gap-1.5">{assignees.map(assignee => <div key={getId(assignee)} className="flex min-w-0 items-center gap-2">{assignee.avatar && <img src={assignee.avatar} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover ring-1 ring-slate-200" />}<span className="truncate text-xs font-medium text-slate-700">{assignee.name}</span></div>)}</div> : <span className="text-xs text-slate-400">Unassigned</span>}</td>
                   <td className="px-4 py-4">{priority ? <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${priorityColors[priority] || 'border-slate-200 bg-slate-50 text-slate-600'}`}>{priority}</span> : 'â€”'}</td>
                   <td className="px-4 py-4"><span className="inline-flex whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">{statusLabels[status] || formatLabel(status)}</span></td>
                   <td className="px-5 py-4">{isAdmin && (sprintCompleted

@@ -1,8 +1,9 @@
 import React from 'react';
 import { Award, CheckCircle, Clock, Sparkles, User, Briefcase } from 'lucide-react';
+import { getTaskAssigneeIds } from '../utils/taskAssignees';
 
 export default function PersonalReportsView({ currentUser, tasks, progressLogs }) {
-  const myTasks = tasks.filter(t => t.assigneeId && (t.assigneeId._id === currentUser.id || t.assigneeId._id?.toString() === currentUser.id));
+  const myTasks = tasks.filter(t => getTaskAssigneeIds(t).includes(String(currentUser.id || currentUser._id || '')));
   const completedMyTasks = myTasks.filter(t => t.status === 'done');
   const myProgress = progressLogs.filter(p => p.userId && (p.userId._id === currentUser.id || p.userId._id?.toString() === currentUser.id));
   const totalHours = myProgress.reduce((sum, p) => sum + (p.hoursWorked || 0), 0);

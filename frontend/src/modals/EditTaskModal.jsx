@@ -3,6 +3,7 @@ import { CheckSquare } from 'lucide-react';
 import SearchableMultiSelect from '../components/SearchableMultiSelect';
 import toast from '../utils/toast';
 import { API_BASE } from '../config/api';
+import { getTaskAssigneeIds } from '../utils/taskAssignees';
 
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
@@ -46,7 +47,7 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
   const [type, setType] = useState(task?.type || 'task');
   const [projectId, setProjectId] = useState(task?.projectId?._id || task?.projectId || '');
   const [sprintId, setSprintId] = useState(task?.sprintId?._id || task?.sprintId || '');
-  const [assigneeIds, setAssigneeIds] = useState(() => (task?.assigneeIds || (task?.assigneeId ? [task.assigneeId] : [])).map(getRecordId));
+  const [assigneeIds, setAssigneeIds] = useState(() => getTaskAssigneeIds(task));
   const [description, setDescription] = useState(task?.description || '');
   const [acceptanceCriteria, setAcceptanceCriteria] = useState(task?.acceptanceCriteria || '');
   const [priority, setPriority] = useState(task?.priority || 'high');

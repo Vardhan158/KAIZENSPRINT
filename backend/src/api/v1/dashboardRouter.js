@@ -11,6 +11,7 @@ const AuditLog = require('../../../models/AuditLog');
 const Setting = require('../../../models/Setting');
 const Leave = require('../../../models/Leave');
 const { authenticateToken } = require('../../../middleware/auth');
+const { getTaskAssigneeIds, withAssigneeFilter } = require('../../../utils/taskAssigneeQuery');
 
 // GET /dashboard/admin
 router.get('/admin', authenticateToken, async (req, res) => {
@@ -19,7 +20,7 @@ router.get('/admin', authenticateToken, async (req, res) => {
       return res.status(403).json({ error: 'Admin access required' });
     }
     const [tasks, users, bugs, projects, sprints, recentAuditLogs, settings, approvedLeaves] = await Promise.all([
-      Task.find().select('status assigneeId sprintId estimatedHours storyPoints dueDate createdAt').lean(),
+      Task.find().select('status assigneeIds assigneeId sprintId estimatedHours storyPoints dueDate createdAt').lean(),
       User.find({ role: { $in: ['employee', 'EMPLOYEE'] }, accountStatus: { $nin: ['Archived', 'ARCHIVED'] }, status: { $nin: ['ARCHIVED', 'Archived'] }, deletedAt: null }).select('-password -passwordHash').lean(),
       Bug.find().select('workflowStatus createdAt').lean(),
       Project.find().select('name key status createdAt').lean(),
@@ -61,7 +62,7 @@ router.get('/admin', authenticateToken, async (req, res) => {
     const planningHolidayDays = planningDates.filter(date => holidayDates.has(date.toISOString().slice(0, 10))).length;
     const activeTasks = tasks.filter(task => task.status !== 'done');
     const workload = users.map(user => {
-      const assignedTasks = activeTasks.filter(task => String(task.assigneeId || '') === String(user._id));
+      const assignedTasks = activeTasks.filter(task => getTaskAssigneeIds(task).includes(String(user._id)));
       const estimatedHours = assignedTasks.reduce((sum, task) => sum + (Number(task.estimatedHours) || 0), 0);
       const isAvailable = user.accountStatus !== 'Inactive' && user.status !== 'INACTIVE';
       const availabilityPercentage = isAvailable ? Number(user.availabilityPercentage ?? 100) : 0;
@@ -213,7 +214,7 @@ router.get('/admin', authenticateToken, async (req, res) => {
 // GET /dashboard/employee
 router.get('/employee', authenticateToken, async (req, res) => {
   try {
-    const myTasks = await Task.find({ assigneeId: req.user.id });
+    const myTasks = await Task.find(withAssigneeFilter(req.user.id)).populate('assigneeIds', 'name email avatar designation').populate('assigneeId', 'name email avatar designation');
     res.json({
       assignedTasks: myTasks.length,
       inProgressTasks: myTasks.filter(t => t.status === 'in_progress').length,

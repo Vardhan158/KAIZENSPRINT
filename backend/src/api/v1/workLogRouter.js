@@ -4,6 +4,7 @@ const router = express.Router();
 const Task = require('../../../models/Task');
 const { authenticateToken } = require('../../../middleware/auth');
 const { requireMutableTaskFromBody } = require('../../../middleware/taskSprintProtection');
+const { withAssigneeFilter } = require('../../../utils/taskAssigneeQuery');
 
 const requireEmployee = (req, res, next) => {
   if (String(req.user?.role).toLowerCase() !== 'employee') return res.status(403).json({ error: 'Employee access required' });
@@ -12,7 +13,7 @@ const requireEmployee = (req, res, next) => {
 
 router.get('/my', authenticateToken, requireEmployee, async (req, res) => {
   try {
-    const tasks = await Task.find({ assigneeId: req.user.id })
+    const tasks = await Task.find(withAssigneeFilter(req.user.id))
       .select('_id taskId title projectId sprintId workLogs')
       .populate('projectId', '_id name key').populate('sprintId', '_id name')
       .populate('workLogs.author', '_id name email avatar').sort({ createdAt: -1 }).lean();
@@ -29,7 +30,7 @@ router.post('/my', authenticateToken, requireEmployee, requireMutableTaskFromBod
     const { taskId, hours, note } = req.body;
     const parsedHours = Number(hours);
     if (!taskId || !Number.isFinite(parsedHours) || parsedHours < 0.5 || parsedHours > 24) return res.status(400).json({ error: 'Select an assigned task and enter between 0.5 and 24 working hours.' });
-    const task = await Task.findOne({ _id: taskId, assigneeId: req.user.id });
+    const task = await Task.findOne(withAssigneeFilter(req.user.id, { _id: taskId }));
     if (!task) return res.status(403).json({ error: 'You can only log hours against your own assigned tasks.' });
     const description = String(note || '').trim();
     task.workLogs.push({ author: req.user.id, hours: parsedHours, note: description, description, loggedAt: new Date() });

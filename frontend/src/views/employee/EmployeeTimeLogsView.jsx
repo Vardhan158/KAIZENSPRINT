@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { io } from 'socket.io-client';
 import toast from '../../utils/toast';
+import { getTaskAssigneeIds } from '../../utils/taskAssignees';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'https://kaizensprint.onrender.com';
@@ -33,7 +34,7 @@ export default function EmployeeTimeLogsView({ token }) {
         const allTasks = await tasksResponse.json();
         if (!profileResponse.ok || !tasksResponse.ok) throw new Error('Unable to load assigned tasks.');
         const userId = profile._id || profile.id;
-        const assignedTasks = (Array.isArray(allTasks) ? allTasks : []).filter(task => String(task.assigneeId?._id || task.assigneeId) === String(userId));
+        const assignedTasks = (Array.isArray(allTasks) ? allTasks : []).filter(task => getTaskAssigneeIds(task).includes(String(userId)));
         const assignedLogs = assignedTasks.flatMap(task => (task.workLogs || []).filter(log => String(log.author?._id || log.author) === String(userId)).map(log => ({ ...log, taskId: task.taskId, taskTitle: task.title, taskMongoId: task._id }))).sort((a, b) => new Date(b.loggedAt || b.createdAt) - new Date(a.loggedAt || a.createdAt));
         setLegacyApi(true); setTasks(assignedTasks); setLogs(assignedLogs); setError('');
       } else {

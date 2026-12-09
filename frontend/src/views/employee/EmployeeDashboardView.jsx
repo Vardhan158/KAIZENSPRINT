@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { CheckSquare, Clock, Eye, CheckCircle2, Lock, Sparkles } from 'lucide-react';
 import toast from '../../utils/toast';
 import { API_BASE } from '../../config/api';
+import { getTaskAssigneeIds } from '../../utils/taskAssignees';
 
 
 export default function EmployeeDashboardView({ currentUser, tasks = [], projects = [], sprints = [], token, fetchAllData }) {
   const userId = currentUser?.id || currentUser?._id;
   const myTasks = tasks.filter(t => {
-    const assigneeId = t.assigneeId?._id || t.assigneeId;
-    return assigneeId && userId && String(assigneeId) === String(userId);
+    return userId && getTaskAssigneeIds(t).includes(String(userId));
   });
   const inProgressTasks = myTasks.filter(t => t.status === 'in_progress');
   const reviewTasks = myTasks.filter(t => t.status === 'review');

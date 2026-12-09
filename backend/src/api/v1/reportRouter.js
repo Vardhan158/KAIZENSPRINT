@@ -8,6 +8,7 @@ const Project = require('../../../models/Project');
 const { authenticateToken } = require('../../../middleware/auth');
 const { exportData } = require('../../../controllers/exportController');
 const mongoose = require('mongoose');
+const { withAssigneeFilter, serializeTaskAssignees } = require('../../../utils/taskAssigneeQuery');
 
 // Employee report data is scoped in MongoDB so the client never has to infer
 // project access from the application's global datasets.
@@ -38,18 +39,18 @@ router.get('/employee', authenticateToken, async (req, res) => {
       .lean();
 
     const taskFilter = {
-      assigneeId: employeeId,
       projectId: { $in: scopedProjectIds }
     };
+    const scopedTaskFilter = withAssigneeFilter(employeeId, taskFilter);
     if (sprintId && mongoose.Types.ObjectId.isValid(sprintId)) {
-      taskFilter.sprintId = new mongoose.Types.ObjectId(sprintId);
+      scopedTaskFilter.sprintId = new mongoose.Types.ObjectId(sprintId);
     }
-    const tasks = await Task.find(taskFilter)
-      .select('taskId title projectId sprintId assigneeId status storyPoints estimatedHours workLogs')
+    const tasks = await Task.find(scopedTaskFilter)
+      .select('taskId title projectId sprintId assigneeIds assigneeId status storyPoints estimatedHours workLogs')
       .populate('sprintId', '_id name projectId')
       .lean();
 
-    res.json({ projects: accessibleProjects, sprints: accessibleSprints, tasks });
+    res.json({ projects: accessibleProjects, sprints: accessibleSprints, tasks: tasks.map(serializeTaskAssignees) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -118,8 +119,8 @@ router.get('/velocity', authenticateToken, async (req, res) => {
 // Dynamic Workload Analytics
 router.get('/workload', authenticateToken, async (req, res) => {
   try {
-    const tasks = await Task.find().populate('assigneeId', 'name email avatar designation workloadCapacity');
-    res.json(tasks);
+    const tasks = await Task.find().populate('assigneeIds', 'name email avatar designation workloadCapacity').populate('assigneeId', 'name email avatar designation workloadCapacity');
+    res.json(tasks.map(serializeTaskAssignees));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -145,8 +146,8 @@ router.get('/project-progress', authenticateToken, async (req, res) => {
 // Dynamic Overdue Tasks
 router.get('/overdue', authenticateToken, async (req, res) => {
   try {
-    const tasks = await Task.find({ status: { $ne: 'done' } }).populate('assigneeId');
-    res.json(tasks.filter(t => new Date(t.dueDate) < new Date()));
+    const tasks = await Task.find({ status: { $ne: 'done' } }).populate('assigneeIds').populate('assigneeId');
+    res.json(tasks.filter(t => new Date(t.dueDate) < new Date()).map(serializeTaskAssignees));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Calendar as CalendarIcon, Clock, Briefcase } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import TaskDetailDrawer from '../modals/TaskDetailDrawer';
+import { getTaskAssignees } from '../utils/taskAssignees';
 
 const statusStyle = {
   Active: 'bg-emerald-50 text-emerald-700 border-emerald-200 font-medium',
@@ -126,7 +127,7 @@ export default function CalendarTimelineView({ tasks = [], sprints = [], project
                     <div>
                       <span className="text-xs font-bold text-[#2563EB] mr-2">{task.taskId || 'TASK'}</span>
                       <span className="font-semibold text-[#0F172A] text-sm">{task.title}</span>
-                      <p className="text-xs text-[#475569] mt-0.5 font-normal">Assignee: {task.assigneeId?.name || 'Unassigned'}</p>
+                      <p className="text-xs text-[#475569] mt-0.5 font-normal">Assignee: {getTaskAssignees(task).map(user => user.name).join(', ') || 'Unassigned'}</p>
                     </div>
                     <div className="text-right shrink-0">
                       <span className="text-xs font-bold text-amber-800 bg-amber-50 px-3 py-1 rounded-lg border border-amber-200">

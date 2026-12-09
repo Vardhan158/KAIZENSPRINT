@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { CheckSquare, Lock, X, MessageSquare, Clock, Paperclip, Calendar, Eye, Trash2 } from 'lucide-react';
 import toast from '../utils/toast';
 import { API_BASE } from '../config/api';
+import { getTaskAssignees } from '../utils/taskAssignees';
 
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
@@ -289,7 +290,7 @@ export default function TaskDetailDrawer({ taskId, token, onClose, fetchAllData 
                   <div className="grid grid-cols-2 gap-4">
                     <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1">
                       <span className="text-[#475569] font-medium uppercase">Assignee</span>
-                      <span className="font-bold text-[#0F172A] block">{task.assigneeId?.name || 'Unassigned'}</span>
+                      <span className="font-bold text-[#0F172A] block">{getTaskAssignees(task).map(user => user.name).join(', ') || 'Unassigned'}</span>
                     </div>
                     <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1">
                       <span className="text-[#475569] font-medium uppercase">Due Date</span>

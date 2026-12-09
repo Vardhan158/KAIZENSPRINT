@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import toast from '../utils/toast';
+import { getTaskAssigneeIds } from '../utils/taskAssignees';
 
 export default function ReportsAnalyticsView({ tasks = [], bugs = [], sprints = [], projects = [], workloadData = [], users = [] }) {
   const [selectedReport, setSelectedReport] = useState('velocity');
@@ -73,15 +74,15 @@ export default function ReportsAnalyticsView({ tasks = [], bugs = [], sprints = 
   });
 
   filteredTasksForWorkload.forEach(t => {
-    const assignee = t.assigneeId;
-    const assigneeId = assignee?._id || assignee;
-    if (assigneeId && employeeWorkloadMap[assigneeId]) {
-      const entry = employeeWorkloadMap[assigneeId];
-      entry.assignedTasksCount++;
-      if (t.status === 'done') entry.completedTasksCount++;
-      else entry.pendingTasksCount++;
-      entry.allocatedHours += Number(t.estimatedHours || t.storyPoints * 4) || 16;
-    }
+    getTaskAssigneeIds(t).forEach(assigneeId => {
+      if (employeeWorkloadMap[assigneeId]) {
+        const entry = employeeWorkloadMap[assigneeId];
+        entry.assignedTasksCount++;
+        if (t.status === 'done') entry.completedTasksCount++;
+        else entry.pendingTasksCount++;
+        entry.allocatedHours += Number(t.estimatedHours || t.storyPoints * 4) || 16;
+      }
+    });
   });
 
   const employeeWorkloadList = Object.values(employeeWorkloadMap);

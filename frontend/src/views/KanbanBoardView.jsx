@@ -4,6 +4,7 @@ import TaskDetailModal from '../modals/TaskDetailModal';
 import CompleteSprintModal from '../modals/CompleteSprintModal';
 import toast from '../utils/toast';
 import { API_BASE } from '../config/api';
+import { getTaskAssignees } from '../utils/taskAssignees';
 
 
 export default function KanbanBoardView({ tasks = [], sprints = [], currentUser, token, fetchAllData }) {
@@ -214,11 +215,11 @@ export default function KanbanBoardView({ tasks = [], sprints = [], currentUser,
                     )}
 
                     <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                      {task.assigneeId ? (
-                        <div className="flex items-center space-x-1.5">
-                          <img src={task.assigneeId.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'} alt={task.assigneeId.name} className="w-5 h-5 rounded-full object-cover ring-1 ring-slate-200" />
-                          <span className="text-[11px] text-[#0F172A] font-medium truncate max-w-[60px]">{task.assigneeId.name.split(' ')[0]}</span>
-                        </div>
+                      {getTaskAssignees(task).length ? (
+                        <div className="flex flex-wrap items-center gap-1">{getTaskAssignees(task).map(assignee => <div key={String(assignee._id || assignee.id)} className="flex items-center gap-1">
+                          {assignee.avatar && <img src={assignee.avatar} alt={assignee.name} className="w-5 h-5 rounded-full object-cover ring-1 ring-slate-200" />}
+                          <span className="text-[11px] text-[#0F172A] font-medium truncate max-w-[60px]">{assignee.name.split(' ')[0]}</span>
+                        </div>)}</div>
                       ) : <span className="text-[10px] text-[#475569]">Unassigned</span>}
 
                       {isTaskLocked(task) ? (

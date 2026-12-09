@@ -6,6 +6,7 @@ import {
   Lock, Key, FileText, Check, ChevronRight, Eye, RefreshCw
 } from 'lucide-react';
 import toast from '../utils/toast';
+import { getTaskAssigneeIds } from '../utils/taskAssignees';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
@@ -15,7 +16,7 @@ export default function EmployeePortalView({ currentUser, tasks, projects, sprin
   const [activePortalTab, setActivePortalTab] = useState('dashboard');
 
   // Filtered data for the logged-in employee
-  const myTasks = tasks.filter(t => t.assigneeId && (t.assigneeId._id === currentUser.id || t.assigneeId === currentUser.id));
+  const myTasks = tasks.filter(t => getTaskAssigneeIds(t).includes(String(currentUser.id || currentUser._id || '')));
   const myProjects = projects.filter(p => {
     if (!p.members) return false;
     return p.members.some(m => (m._id === currentUser.id || m === currentUser.id)) || (p.lead && (p.lead._id === currentUser.id || p.lead === currentUser.id));

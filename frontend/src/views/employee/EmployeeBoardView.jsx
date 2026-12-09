@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, FolderKanban, ListTodo } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { getTaskAssigneeIds } from '../../utils/taskAssignees';
 
 const columns = [['To Do', ['todo', 'backlog']], ['In Progress', ['in_progress']], ['In Review', ['review', 'testing']], ['Completed', ['done', 'completed']]];
 const formatSprintStatus = value => String(value || '').trim().toLowerCase().replace(/\b\w/g, character => character.toUpperCase());
@@ -66,8 +67,7 @@ export default function EmployeeBoardView({ currentUser, tasks: taskRecords = []
   const isCompletedSprint = String(selectedSprint?.status || '').toLowerCase() === 'completed';
   const employeeId = currentUser?.id || currentUser?._id;
   const ownedTasks = board.tasks.filter(task => {
-    const taskAssigneeId = task.assigneeId?._id || task.assigneeId;
-    return String(taskAssigneeId || '') === String(employeeId || '');
+    return getTaskAssigneeIds(task).includes(String(employeeId || ''));
   });
 
   return <div className="space-y-6 font-sans">

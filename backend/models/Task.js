@@ -58,6 +58,7 @@ const taskSchema = new mongoose.Schema({
   projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', required: true },
   sprintId: { type: mongoose.Schema.Types.ObjectId, ref: 'Sprint', required: true },
   assigneeIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+  assigneeId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   assigneeCompletions: { type: [assigneeCompletionSchema], default: [] },
   reporterId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   reviewerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -85,22 +86,20 @@ const taskSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
-// Backward compatibility virtuals/getters/setters for single assigneeId
-taskSchema.virtual('assigneeId')
-  .get(function() {
-    return this.assigneeIds && this.assigneeIds.length > 0 ? this.assigneeIds[0] : null;
-  })
-  .set(function(v) {
-    if (v) {
-      if (!this.assigneeIds) this.assigneeIds = [];
-      if (!this.assigneeIds.some(id => String(id) === String(v))) {
-        this.assigneeIds.unshift(v);
-      }
-    }
-  });
-
 taskSchema.set('toJSON', { virtuals: true });
 taskSchema.set('toObject', { virtuals: true });
+
+taskSchema.pre('save', function syncSingleAssigneeCompatibility() {
+  const assignedIds = this.assigneeIds || [];
+  if (this.isNew) {
+    if (!assignedIds.length && this.assigneeId) this.assigneeIds = [this.assigneeId];
+    else this.assigneeId = assignedIds[0] || null;
+  } else if (this.isModified('assigneeIds')) {
+    this.assigneeId = assignedIds[0] || null;
+  } else if (this.isModified('assigneeId')) {
+    this.assigneeIds = this.assigneeId ? [this.assigneeId] : [];
+  }
+});
 
 // Pre-validate / pre-save hooks for Sprint-Project association and sprint protection
 taskSchema.pre('save', async function protectCompletedSprintTask() {
@@ -127,9 +126,11 @@ taskSchema.pre('save', function syncAssigneeCompletions() {
     const newAssigneeIds = (this.assigneeIds || []).map(id => String(id));
 
     // Keep completions for assignees still present, initialize new ones
-    const updatedCompletions = newAssigneeIds.map(userId => {
-      const existing = currentCompletions.find(c => String(c.user) === userId);
-      return existing || { user: userId, completed: false, completedAt: null };
+    const updatedCompletions = [...currentCompletions];
+    newAssigneeIds.forEach(userId => {
+      if (!updatedCompletions.some(c => String(c.user) === userId)) {
+        updatedCompletions.push({ user: userId, completed: false, completedAt: null });
+      }
     });
     this.assigneeCompletions = updatedCompletions;
   }

@@ -3,6 +3,7 @@ const Task = require('../models/Task');
 const Project = require('../models/Project');
 const Sprint = require('../models/Sprint');
 const User = require('../models/User');
+const { getTaskAssigneeIds } = require('../utils/taskAssigneeQuery');
 
 const isActiveEmployee = user => user
   && String(user.role || '').toLowerCase() === 'employee'
@@ -28,6 +29,9 @@ const validateTaskAssignment = async (req, res, next) => {
     const hasSprintField = Object.hasOwn(body, 'sprintId');
     const hasProjectField = Object.hasOwn(body, 'projectId');
     const hasAssigneeField = Object.hasOwn(body, 'assigneeIds') || Object.hasOwn(body, 'assigneeId');
+    if (!req.params.id && !hasAssigneeField) {
+      return res.status(400).json({ error: 'Assign at least one eligible employee to the task.' });
+    }
     if (!hasSprintField && !hasProjectField && !hasAssigneeField) return next();
 
     const role = String(req.user?.role || '').toLowerCase();
@@ -35,14 +39,14 @@ const validateTaskAssignment = async (req, res, next) => {
       return res.status(403).json({ error: 'Only Admins can change a task project or sprint.' });
     }
 
-    const existingTask = req.params.id ? await Task.findById(req.params.id).select('projectId sprintId assigneeIds startDate dueDate') : null;
+    const existingTask = req.params.id ? await Task.findById(req.params.id).select('projectId sprintId assigneeIds assigneeId startDate dueDate') : null;
     if (req.params.id && !existingTask) return res.status(404).json({ error: 'Task not found.' });
 
     const projectId = hasProjectField ? body.projectId : existingTask?.projectId;
     const sprintId = hasSprintField ? body.sprintId : existingTask?.sprintId;
     const assigneeIds = hasAssigneeField
       ? (Array.isArray(body.assigneeIds) ? body.assigneeIds : (body.assigneeId ? [body.assigneeId] : []))
-      : (existingTask?.assigneeIds || []);
+      : getTaskAssigneeIds(existingTask);
 
     if (!projectId || !mongoose.Types.ObjectId.isValid(projectId)) {
       return res.status(400).json({ error: 'A valid project is required for task assignment.' });
@@ -121,7 +125,7 @@ const validateTaskSprintMove = async (req, res, next) => {
     }
     const [sprint, task] = await Promise.all([
       Sprint.findById(sprintId).select('_id status members'),
-      Task.findById(taskId).select('_id projectId assigneeIds')
+      Task.findById(taskId).select('_id projectId assigneeIds assigneeId')
     ]);
     if (!sprint) return res.status(404).json({ error: 'Sprint not found.' });
     if (!task) return res.status(404).json({ error: 'Task not found.' });
@@ -135,7 +139,7 @@ const validateTaskSprintMove = async (req, res, next) => {
       return res.status(400).json({ error: 'The sprint and task project must be associated.' });
     }
 
-    const assigneeIds = task.assigneeIds || [];
+    const assigneeIds = getTaskAssigneeIds(task);
     if (assigneeIds.length > 0) {
       const projectMembers = new Set([String(project.lead || ''), ...(project.members || []).map(String)]);
       const sprintMembers = new Set((sprint.members || []).map(String));

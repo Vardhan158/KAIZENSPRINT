@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, Eye, CheckCircle2 } from 'lucide-react';
 import TaskDetailDrawer from '../../modals/TaskDetailDrawer';
+import { getTaskAssigneeIds } from '../../utils/taskAssignees';
 
 const statusBadgeStyle = (task) => {
   const dueStr = String(task.dueDate || '').slice(0, 10);
@@ -36,7 +37,7 @@ export default function EmployeeCalendarView({ currentUser, tasks = [], token, f
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedTaskId, setSelectedTaskId] = useState(null);
 
-  const myTasks = tasks.filter(t => t.assigneeId && (t.assigneeId._id === currentUser.id || t.assigneeId === currentUser.id));
+  const myTasks = tasks.filter(t => getTaskAssigneeIds(t).includes(String(currentUser.id || currentUser._id || '')));
 
   // Navigation handlers
   const handlePrev = () => {

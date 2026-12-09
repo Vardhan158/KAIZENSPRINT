@@ -9,6 +9,7 @@ const { queueAssignmentEmail } = require('../services/EmailNotificationService')
 const { uploadToCloudinary, cloudinary } = require('../infrastructure/storage/cloudinaryService');
 const fs = require('fs/promises');
 const path = require('path');
+const { getTaskAssigneeIds, withAssigneeFilter, serializeTaskAssignees } = require('../utils/taskAssigneeQuery');
 
 async function getNextTaskId(projectId) {
   const project = await Project.findById(projectId);
@@ -45,9 +46,10 @@ const isActiveEmployee = user => user
 const getTasks = async (req, res) => {
   try {
     const isEmployee = String(req.user?.role).toLowerCase() === 'employee';
-    const taskScope = isEmployee ? { assigneeIds: req.user.id } : {};
+    const taskScope = isEmployee ? withAssigneeFilter(req.user.id) : {};
     const tasks = await Task.find(taskScope)
       .populate('assigneeIds', 'name email avatar designation')
+      .populate('assigneeId', 'name email avatar designation')
       .populate('reporterId', 'name email avatar')
       .populate('reviewerId', 'name email avatar designation')
       .populate('projectId', '_id name key status')
@@ -57,7 +59,7 @@ const getTasks = async (req, res) => {
       .sort({ orderIndex: 1, createdAt: -1 })
       .lean();
 
-    res.json(tasks);
+    res.json(tasks.map(serializeTaskAssignees));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -67,10 +69,11 @@ const getTaskById = async (req, res) => {
   try {
     const isEmployee = String(req.user?.role).toLowerCase() === 'employee';
     const taskScope = isEmployee
-      ? { _id: req.params.id, assigneeIds: req.user.id }
+      ? withAssigneeFilter(req.user.id, { _id: req.params.id })
       : { _id: req.params.id };
     const task = await Task.findOne(taskScope)
       .populate('assigneeIds', 'name email avatar designation')
+      .populate('assigneeId', 'name email avatar designation')
       .populate('reporterId', 'name email avatar')
       .populate('reviewerId', 'name email avatar designation')
       .populate('projectId')
@@ -81,7 +84,7 @@ const getTaskById = async (req, res) => {
       .populate('auditHistory.performedBy', 'name email avatar');
 
     if (!task) return res.status(404).json({ error: 'Task not found' });
-    res.json(task);
+    res.json(serializeTaskAssignees(task));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -128,6 +131,7 @@ const createTask = async (req, res) => {
     }
 
     const resolvedAssigneeIds = Array.isArray(assigneeIds) ? assigneeIds : (assigneeId ? [assigneeId] : []);
+    if (!resolvedAssigneeIds.length) return res.status(400).json({ error: 'Assign at least one eligible employee to the task.' });
     const projectMemberIds = new Set([...(project.members || []).map(String), String(project.lead)]);
     const sprintMemberIds = new Set((sprint.members || []).map(String));
 
@@ -207,7 +211,10 @@ const createTask = async (req, res) => {
       `Created task ${taskId}: ${title}`
     );
 
-    res.json(newTask);
+    const responseTask = await Task.findById(newTask._id)
+      .populate('assigneeIds', 'name email avatar designation')
+      .populate('assigneeId', 'name email avatar designation');
+    res.json(serializeTaskAssignees(responseTask));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -221,7 +228,7 @@ const updateTask = async (req, res) => {
 
     const isEmployee = String(req.user?.role).toLowerCase() === 'employee';
     if (isEmployee) {
-      const assignedIds = (task.assigneeIds || []).map(String);
+      const assignedIds = getTaskAssigneeIds(task);
       if (!assignedIds.includes(String(req.user.id))) {
         return res.status(403).json({ error: 'You are only authorized to update tasks assigned to you.' });
       }
@@ -234,11 +241,14 @@ const updateTask = async (req, res) => {
 
     const updates = { ...req.body };
     delete updates.emailNotificationVersion;
+    const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
+    if (isAdmin && !Array.isArray(updates.assigneeIds) && Object.hasOwn(req.body, 'assigneeId')) {
+      updates.assigneeIds = req.body.assigneeId ? [String(req.body.assigneeId)] : [];
+    }
     delete updates.assigneeId;
     delete updates.assigneeCompletions;
-    const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
-    const previousAssigneeIds = (task.assigneeIds || []).map(String);
-    const newAssigneeIds = updates.assigneeIds ? updates.assigneeIds.map(String) : previousAssigneeIds;
+    const previousAssigneeIds = getTaskAssigneeIds(task);
+    const newAssigneeIds = Array.isArray(updates.assigneeIds) ? updates.assigneeIds.map(String) : previousAssigneeIds;
     const previousAssigneeSet = new Set(previousAssigneeIds);
     const assignmentChanged = isAdmin && (newAssigneeIds.length !== previousAssigneeSet.size || newAssigneeIds.some(assigneeId => !previousAssigneeSet.has(assigneeId)));
     const deadlineChanged = isAdmin && updates.dueDate && String(updates.dueDate) !== String(task.dueDate || '');
@@ -266,6 +276,7 @@ const updateTask = async (req, res) => {
 
     const updated = await Task.findById(id)
       .populate('assigneeIds', 'name email avatar designation')
+      .populate('assigneeId', 'name email avatar designation')
       .populate('projectId')
       .populate('sprintId');
 
@@ -280,7 +291,7 @@ const updateTask = async (req, res) => {
       await queueAssignmentEmail({ eventType: 'task_deadline_changed', sourceType: 'task', sourceId: task._id, recipientIds: newAssigneeIds, actorId: req.user.id, details: { dueDate: task.dueDate }, eventVersion: task.emailNotificationVersion });
     }
 
-    res.json(updated);
+    res.json(serializeTaskAssignees(updated));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -298,7 +309,7 @@ const updateAssigneeCompletion = async (req, res) => {
     const isEmployee = String(req.user?.role).toLowerCase() === 'employee';
     const targetUserId = isEmployee ? userId : (req.body.userId || userId);
 
-    const assignedIds = (task.assigneeIds || []).map(String);
+    const assignedIds = getTaskAssigneeIds(task);
     if (isEmployee && !assignedIds.includes(String(userId))) {
       return res.status(403).json({ error: 'You are not assigned to this task.' });
     }
@@ -320,8 +331,8 @@ const updateAssigneeCompletion = async (req, res) => {
     }
 
     // Enforce: Shared tasks complete only when all assignees finish
-    if (task.assigneeIds && task.assigneeIds.length > 0) {
-      const allCompleted = task.assigneeIds.every(aId => {
+    if (assignedIds.length > 0) {
+      const allCompleted = assignedIds.every(aId => {
         const comp = task.assigneeCompletions.find(c => String(c.user) === String(aId));
         return comp && comp.completed;
       });
@@ -345,11 +356,12 @@ const updateAssigneeCompletion = async (req, res) => {
 
     const updated = await Task.findById(id)
       .populate('assigneeIds', 'name email avatar designation')
+      .populate('assigneeId', 'name email avatar designation')
       .populate('projectId')
       .populate('sprintId');
 
     SocketService.emitTaskChange('task_updated', updated);
-    res.json(updated);
+    res.json(serializeTaskAssignees(updated));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -358,7 +370,7 @@ const updateAssigneeCompletion = async (req, res) => {
 const markTaskCompleted = async (req, res) => {
   try {
     const userId = req.user.id;
-    const task = await Task.findOne({ _id: req.params.id, assigneeIds: userId });
+    const task = await Task.findOne(withAssigneeFilter(userId, { _id: req.params.id }));
     if (!task) return res.status(404).json({ error: 'Assigned task not found' });
 
     if (!task.assigneeCompletions) task.assigneeCompletions = [];
@@ -371,8 +383,9 @@ const markTaskCompleted = async (req, res) => {
     }
 
     // Enforce shared task completion rule
-    const allCompleted = task.assigneeIds && task.assigneeIds.length > 0
-      ? task.assigneeIds.every(aId => {
+    const assignedIds = getTaskAssigneeIds(task);
+    const allCompleted = assignedIds.length > 0
+      ? assignedIds.every(aId => {
           const comp = task.assigneeCompletions.find(c => String(c.user) === String(aId));
           return comp && comp.completed;
         })
@@ -394,10 +407,11 @@ const markTaskCompleted = async (req, res) => {
 
     const updated = await Task.findById(task._id)
       .populate('assigneeIds', 'name email avatar designation')
+      .populate('assigneeId', 'name email avatar designation')
       .populate('projectId')
       .populate('sprintId');
     SocketService.emitTaskChange('task_updated', updated);
-    res.json(updated);
+    res.json(serializeTaskAssignees(updated));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

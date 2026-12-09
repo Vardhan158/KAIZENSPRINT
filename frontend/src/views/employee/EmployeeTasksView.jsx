@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CheckSquare, Lock, Search } from 'lucide-react';
 import toast from '../../utils/toast';
 import { API_BASE } from '../../config/api';
+import { getTaskAssigneeIds } from '../../utils/taskAssignees';
 
 
 const priorityStyle = {
@@ -27,8 +28,7 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
   const [statusFilter, setStatusFilter] = useState('All');
   const userId = currentUser?.id || currentUser?._id;
   const myTasks = tasks.filter(t => {
-    const assigneeIds = Array.isArray(t.assigneeIds) ? t.assigneeIds.map(value => value?._id || value) : [t.assigneeId?._id || t.assigneeId];
-    return userId && assigneeIds.some(assigneeId => String(assigneeId) === String(userId));
+    return userId && getTaskAssigneeIds(t).includes(String(userId));
   });
   const isMyCompletionDone = task => (task.assigneeCompletions || []).some(completion => String(completion.user?._id || completion.user) === String(userId) && completion.completed);
   const isTaskLocked = task => {
@@ -157,7 +157,7 @@ export default function EmployeeTasksView({ currentUser, tasks = [], projects = 
                   const stat = t.status || 'todo';
                   const myCompletionDone = isMyCompletionDone(t);
                   const completedCount = (t.assigneeCompletions || []).filter(completion => completion.completed).length;
-                  const assigneeCount = (t.assigneeIds || []).length;
+                  const assigneeCount = getTaskAssigneeIds(t).length;
                   const pri = t.priority || 'medium';
                   const projName = t.projectId?.name || 'Kaizen Project';
                   return (

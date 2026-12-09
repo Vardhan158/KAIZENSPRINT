@@ -8,6 +8,7 @@ const { getPaginationAndFilters } = require('../../middleware/pagination');
 const { getEmployeeFormOptions, createUser, updateUser, updateEmployeeStatus } = require('../../../controllers/userController');
 const EmployeeService = require('../../../services/EmployeeService');
 const upload = require('../../../middleware/upload');
+const { withAssigneeFilter, serializeTaskAssignees } = require('../../../utils/taskAssigneeQuery');
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role).toLowerCase() !== 'admin') {
@@ -43,8 +44,8 @@ router.get('/:id/workload', authenticateToken, async (req, res) => {
 // GET /employees/:id/tasks
 router.get('/:id/tasks', authenticateToken, async (req, res) => {
   try {
-    const tasks = await Task.find({ assigneeId: req.params.id }).populate('projectId');
-    res.json(tasks);
+    const tasks = await Task.find(withAssigneeFilter(req.params.id)).populate('assigneeIds', 'name email avatar designation').populate('assigneeId', 'name email avatar designation').populate('projectId');
+    res.json(tasks.map(serializeTaskAssignees));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

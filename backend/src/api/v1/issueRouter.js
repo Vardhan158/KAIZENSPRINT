@@ -11,6 +11,7 @@ const { queueAssignmentEmail } = require('../../../services/EmailNotificationSer
 const { requireMutableTask, requireOpenSprintForTask } = require('../../../middleware/taskSprintProtection');
 const { validateTaskAssignment } = require('../../../middleware/taskAssignmentValidation');
 const SocketService = require('../../../infrastructure/sockets/SocketService');
+const { withAssigneeFilter, getTaskAssigneeIds, serializeTaskAssignees } = require('../../../utils/taskAssigneeQuery');
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role || '').toLowerCase() !== 'admin') {
@@ -26,16 +27,14 @@ router.get('/', authenticateToken, async (req, res) => {
     const filter = {};
     const userRole = String(req.user?.role || '').toLowerCase();
 
-    if (userRole !== 'admin') {
-      filter.assigneeId = req.user.id;
-    }
+    if (userRole !== 'admin') Object.assign(filter, withAssigneeFilter(req.user.id));
 
     if (req.query.status) filter.status = req.query.status;
     if (req.query.assigneeId) {
       if (userRole !== 'admin' && String(req.query.assigneeId) !== String(req.user.id)) {
         return res.status(403).json({ error: 'Access denied. You can only view your own assigned tasks.' });
       }
-      filter.assigneeId = req.query.assigneeId;
+      if (userRole === 'admin') Object.assign(filter, withAssigneeFilter(req.query.assigneeId));
     }
     if (req.query.projectId) {
       if (userRole !== 'admin') {
@@ -49,9 +48,8 @@ router.get('/', authenticateToken, async (req, res) => {
     }
     if (req.query.sprintId) filter.sprintId = req.query.sprintId === 'null' ? null : req.query.sprintId;
     if (search) {
-      const existingAssignee = filter.assigneeId;
       filter.$and = [
-        existingAssignee ? { assigneeId: existingAssignee } : {},
+        ... (filter.$and || []),
         {
           $or: [
             { title: { $regex: search, $options: 'i' } },
@@ -60,10 +58,11 @@ router.get('/', authenticateToken, async (req, res) => {
           ]
         }
       ];
-      delete filter.assigneeId;
+      delete filter.$or;
     }
 
     const tasks = await Task.find(filter)
+      .populate('assigneeIds', 'name email avatar designation')
       .populate('assigneeId', 'name email avatar designation')
       .populate('reporterId', 'name email avatar')
       .populate('reviewerId', 'name email avatar designation')
@@ -73,7 +72,7 @@ router.get('/', authenticateToken, async (req, res) => {
       .limit(limit)
       .sort({ orderIndex: 1, createdAt: -1 });
 
-    res.json(tasks);
+    res.json(tasks.map(serializeTaskAssignees));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -120,6 +119,7 @@ router.post('/', authenticateToken, requireAdmin, validateTaskAssignment, requir
 router.get('/:id', authenticateToken, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id)
+      .populate('assigneeIds', 'name email avatar designation')
       .populate('assigneeId', 'name email avatar designation')
       .populate('reporterId', 'name email avatar')
       .populate('reviewerId', 'name email avatar designation')
@@ -132,13 +132,13 @@ router.get('/:id', authenticateToken, async (req, res) => {
 
     const userRole = String(req.user?.role || '').toLowerCase();
     if (userRole !== 'admin') {
-      const isAssignee = task.assigneeId && String(task.assigneeId._id || task.assigneeId) === String(req.user.id);
+      const isAssignee = getTaskAssigneeIds(task).includes(String(req.user.id));
       if (!isAssignee) {
         return res.status(403).json({ error: 'Access denied. You do not have permission to view this task.' });
       }
     }
 
-    res.json(task);
+    res.json(serializeTaskAssignees(task));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

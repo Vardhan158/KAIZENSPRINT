@@ -5,6 +5,7 @@ const { authenticateToken } = require('../middleware/auth');
 const Sprint = require('../models/Sprint');
 const Task = require('../models/Task');
 const mongoose = require('mongoose');
+const { withAssigneeFilter, serializeTaskAssignees } = require('../utils/taskAssigneeQuery');
 
 router.get('/', authenticateToken, getSprints);
 
@@ -45,7 +46,7 @@ router.get('/employee-board', authenticateToken, async (req, res) => {
       if (snapshot) {
         historicalDataSource = 'closure_snapshot';
         tasks = (snapshot.committedTasks || [])
-          .filter(task => String(task.assigneeId || '') === employeeId)
+          .filter(task => [task.assigneeId, ...(task.assigneeIds || [])].some(id => String(id?._id || id || '') === employeeId))
           .map(task => ({
             ...task,
             _id: String(task.taskMongoId || task._id || ''),
@@ -55,25 +56,26 @@ router.get('/employee-board', authenticateToken, async (req, res) => {
           }));
       } else {
         const [ownedTasks, historicalRecordCount] = await Promise.all([
-          Task.find({ sprintId: selectedSprint._id, assigneeId: req.user.id })
-          .populate('assigneeId', 'name avatar designation')
+          Task.find(withAssigneeFilter(req.user.id, { sprintId: selectedSprint._id }))
+          .populate('assigneeIds', 'name avatar designation').populate('assigneeId', 'name avatar designation')
           .populate('projectId', '_id name key')
           .select('-comments -workLogs -auditHistory -attachments')
           .sort({ orderIndex: 1, createdAt: -1 })
             .lean(),
           Task.countDocuments({ sprintId: selectedSprint._id })
         ]);
-        tasks = ownedTasks.map(task => ({ ...task, historical: true }));
+        tasks = ownedTasks.map(task => ({ ...serializeTaskAssignees(task), historical: true }));
         historicalTaskDataAvailable = historicalRecordCount > 0;
         if (historicalTaskDataAvailable) historicalDataSource = 'task_records';
       }
     } else if (selectedSprint) {
-      tasks = await Task.find({ sprintId: selectedSprint._id, assigneeId: req.user.id })
-        .populate('assigneeId', 'name avatar designation')
+      tasks = await Task.find(withAssigneeFilter(req.user.id, { sprintId: selectedSprint._id }))
+        .populate('assigneeIds', 'name avatar designation').populate('assigneeId', 'name avatar designation')
         .populate('projectId', '_id name key')
         .select('-comments -workLogs -auditHistory -attachments')
         .sort({ orderIndex: 1, createdAt: -1 })
         .lean();
+      tasks = tasks.map(serializeTaskAssignees);
     }
 
     const projects = [...new Map(sprints
@@ -114,9 +116,9 @@ router.get('/:id/board', authenticateToken, async (req, res) => {
     const isAssigned = (sprint.members || []).some(member => String(member) === String(req.user.id));
     if (!isAdmin && !isAssigned) return res.status(403).json({ error: 'Access denied. You are not assigned to this sprint.' });
     const taskFilter = { sprintId: req.params.id };
-    if (!isAdmin) taskFilter.assigneeId = req.user.id;
-    const tasks = await Task.find(taskFilter).populate('assigneeId', 'name email avatar designation').populate('projectId');
-    res.json(tasks);
+    const filter = isAdmin ? taskFilter : withAssigneeFilter(req.user.id, taskFilter);
+    const tasks = await Task.find(filter).populate('assigneeIds', 'name email avatar designation').populate('assigneeId', 'name email avatar designation').populate('projectId');
+    res.json(tasks.map(serializeTaskAssignees));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

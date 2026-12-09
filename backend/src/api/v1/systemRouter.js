@@ -10,6 +10,7 @@ const Project = require('../../../models/Project');
 const User = require('../../../models/User');
 const Bug = require('../../../models/Bug');
 const { authenticateToken } = require('../../../middleware/auth');
+const { withAssigneeFilter, serializeTaskAssignees } = require('../../../utils/taskAssigneeQuery');
 
 const requireAdmin = (req, res, next) => {
   if (String(req.user?.role || '').toLowerCase() !== 'admin') {
@@ -29,7 +30,7 @@ router.get('/search', authenticateToken, async (req, res) => {
     const isEmployee = String(req.user?.role).toLowerCase() === 'employee';
 
     const taskQuery = isEmployee
-      ? { assigneeId: req.user.id, $or: [{ title: pattern }, { taskId: pattern }, { description: pattern }] }
+      ? withAssigneeFilter(req.user.id, { $or: [{ title: pattern }, { taskId: pattern }, { description: pattern }] })
       : { $or: [{ title: pattern }, { taskId: pattern }, { description: pattern }] };
 
     const employeeQuery = isEmployee
@@ -93,8 +94,8 @@ router.patch('/notifications/read-all', authenticateToken, async (req, res) => {
 // Calendar
 router.get('/calendar', authenticateToken, async (req, res) => {
   try {
-    const tasks = await Task.find().populate('assigneeId');
-    res.json(tasks);
+    const tasks = await Task.find().populate('assigneeIds').populate('assigneeId');
+    res.json(tasks.map(serializeTaskAssignees));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

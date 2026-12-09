@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const Task = require('../models/Task');
+const { withAssigneeFilter } = require('../utils/taskAssigneeQuery');
 const Project = require('../models/Project');
 const Bug = require('../models/Bug');
 const Setting = require('../models/Setting');
@@ -167,7 +168,7 @@ class EmployeeService {
     const user = await User.findById(employeeId);
     const settings = await Setting.findOne().lean();
     const standardHoursPerDay = Number(settings?.workingDays?.standardHoursPerDay);
-    const tasks = await Task.find({ assigneeId: employeeId, status: { $ne: 'done' } });
+    const tasks = await Task.find(withAssigneeFilter(employeeId, { status: { $ne: 'done' } }));
     const allocatedHours = tasks.reduce((sum, t) => sum + (t.estimatedHours || (t.storyPoints || 3) * 6), 0);
 
     const configuredCapacity = Number(user?.workloadCapacity);
@@ -317,7 +318,7 @@ class EmployeeService {
     const user = await User.findById(id);
     if (!user || user.deletedAt || ['archived'].includes(String(user.accountStatus || '').toLowerCase()) || String(user.status || '').toLowerCase() === 'archived') throw new Error('Employee not found.');
 
-    const assignedTasksCount = await Task.countDocuments({ assigneeId: id, status: { $ne: 'done' } });
+    const assignedTasksCount = await Task.countDocuments(withAssigneeFilter(id, { status: { $ne: 'done' } }));
     const ledProjectsCount = await Project.countDocuments({ lead: id });
     const assignedBugsCount = await Bug.countDocuments({ assignedTo: id, workflowStatus: { $ne: 'closed' } });
 

@@ -1,5 +1,6 @@
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Lock } from 'lucide-react';
+import { getTaskAssignees } from '../../utils/taskAssignees';
 
 const priorityColors = {
   low: 'bg-slate-100 text-slate-700 border-slate-200',
@@ -21,6 +22,8 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
   const { id } = useParams();
   const task = tasks.find(t => t._id === id || t.taskId === id) || tasks[0];
   const taskSprint = task && (sprints.find(sprint => String(sprint._id) === String(task.sprintId?._id || task.sprintId || '')) || task.sprintId);
+  const assignees = getTaskAssignees(task, users);
+  const completionByAssignee = new Map((task?.assigneeCompletions || []).map(item => [String(item.user?._id || item.user), Boolean(item.completed)]));
 
   if (!task) {
     return (
@@ -132,15 +135,14 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
             <div className="pt-4 border-t border-slate-200 space-y-3">
               <div>
                 <span className="text-[11px] font-semibold text-[#475569] uppercase block mb-1">Assignee</span>
-                {task.assigneeId ? (
-                  <div className="flex items-center space-x-2.5 p-2 rounded-xl bg-slate-50 border border-slate-200">
-                    <img src={task.assigneeId.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'} alt={task.assigneeId.name} className="w-7 h-7 rounded-full object-cover" />
-                    <div>
-                      <p className="text-xs font-bold text-[#0F172A]">{task.assigneeId.name}</p>
-                      <p className="text-[10px] text-[#475569]">{task.assigneeId.designation || 'Engineer'}</p>
-                    </div>
-                  </div>
-                ) : <span className="text-xs text-[#475569]">Unassigned</span>}
+                {assignees.length ? <div className="space-y-2">{assignees.map(assignee => {
+                  const completed = completionByAssignee.get(String(assignee._id || assignee.id));
+                  return <div key={String(assignee._id || assignee.id)} className="flex items-center space-x-2.5 p-2 rounded-xl bg-slate-50 border border-slate-200">
+                    <img src={assignee.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'} alt={assignee.name} className="w-7 h-7 rounded-full object-cover" />
+                    <div className="min-w-0 flex-1"><p className="text-xs font-bold text-[#0F172A]">{assignee.name}</p><p className="text-[10px] text-[#475569]">{assignee.designation || 'Engineer'}</p></div>
+                    <span className={`text-[10px] font-semibold ${completed ? 'text-emerald-600' : 'text-slate-500'}`}>{completed ? 'Complete' : 'Pending'}</span>
+                  </div>;
+                })}</div> : <span className="text-xs text-[#475569]">Unassigned</span>}
               </div>
 
               <div>
