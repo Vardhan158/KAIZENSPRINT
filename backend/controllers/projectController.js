@@ -36,15 +36,13 @@ const createProject = async (req, res) => {
       return res.status(400).json({ error: 'Complete all required fields (Name, Key, Project Lead).' });
     }
 
-    const sprintsArray = Array.isArray(sprintIds) ? sprintIds : (req.body.sprintId ? [req.body.sprintId] : []);
+    const rawSprints = Array.isArray(sprintIds) ? sprintIds : (req.body.sprintId ? [req.body.sprintId] : []);
+    const sprintsArray = rawSprints.filter(id => id && mongoose.Types.ObjectId.isValid(String(id)));
     if (!sprintsArray.length) {
-      return res.status(400).json({ error: 'Projects cannot exist without a valid sprint. Please select at least one sprint.' });
+      return res.status(400).json({ error: 'Projects cannot exist without a valid sprint. Please select at least one valid sprint.' });
     }
 
     for (const sprintId of sprintsArray) {
-      if (!mongoose.Types.ObjectId.isValid(sprintId)) {
-        return res.status(400).json({ error: `Invalid sprint ID: ${sprintId}` });
-      }
       const sprintExists = await Sprint.exists({ _id: sprintId });
       if (!sprintExists) {
         return res.status(404).json({ error: `Associated sprint not found: ${sprintId}` });
@@ -132,19 +130,18 @@ const updateProject = async (req, res) => {
     const { startDate, endDate, key, sprintIds } = req.body;
 
     if (sprintIds !== undefined) {
-      const sprintsArray = Array.isArray(sprintIds) ? sprintIds : [sprintIds];
+      const rawSprints = Array.isArray(sprintIds) ? sprintIds : [sprintIds];
+      const sprintsArray = rawSprints.filter(sid => sid && mongoose.Types.ObjectId.isValid(String(sid)));
       if (!sprintsArray.length) {
         return res.status(400).json({ error: 'Projects cannot exist without at least one associated sprint.' });
       }
       for (const sprintId of sprintsArray) {
-        if (!mongoose.Types.ObjectId.isValid(sprintId)) {
-          return res.status(400).json({ error: `Invalid sprint ID: ${sprintId}` });
-        }
         const sprintExists = await Sprint.exists({ _id: sprintId });
         if (!sprintExists) {
           return res.status(404).json({ error: `Associated sprint not found: ${sprintId}` });
         }
       }
+      req.body.sprintIds = sprintsArray;
     }
 
     const normStartDate = startDate !== undefined ? String(startDate).trim() : undefined;
