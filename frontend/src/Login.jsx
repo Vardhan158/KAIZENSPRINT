@@ -5,7 +5,7 @@ import toast from './utils/toast';
 import { API_BASE } from './config/api';
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '744543574666-oqivljk6b1ds7g587a60r6d3bsonqlur.apps.googleusercontent.com';
 
-export default function Login({ setToken, setCurrentUser }) {
+export default function Login({ onAuthenticated, onAuthenticationFailure }) {
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -36,10 +36,7 @@ export default function Login({ setToken, setCurrentUser }) {
       const data = await res.json();
 
       if (res.ok) {
-        setToken(data.token);
-        setCurrentUser(data.user);
-        localStorage.setItem('jira_token', data.token);
-        localStorage.setItem('jira_user', JSON.stringify(data.user));
+        onAuthenticated(data);
         toast.success(`Welcome back, ${data.user.name || 'User'}!`);
 
         navigate(postLoginPath() || ((data.user.role === 'employee' || data.user.role === 'EMPLOYEE')
@@ -82,29 +79,20 @@ export default function Login({ setToken, setCurrentUser }) {
               const data = await res.json();
 
               if (res.ok) {
-                setToken(data.token);
-                setCurrentUser(data.user);
-                localStorage.setItem('jira_token', data.token);
-                localStorage.setItem('jira_user', JSON.stringify(data.user));
+                onAuthenticated(data);
                 toast.success(`Welcome via Google, ${data.user.name || 'User'}!`);
 
                 navigate(postLoginPath() || ((data.user.role === 'employee' || data.user.role === 'EMPLOYEE')
                   ? '/employee/dashboard'
                   : '/admin/dashboard'), { replace: true });
               } else {
-                setToken(null);
-                setCurrentUser(null);
-                localStorage.removeItem('jira_token');
-                localStorage.removeItem('jira_user');
+                onAuthenticationFailure();
                 const errText = 'Please sign in using the email address registered by your administrator.';
                 setErrorMessage(errText);
                 toast.error(errText);
               }
             } catch (err) {
-              setToken(null);
-              setCurrentUser(null);
-              localStorage.removeItem('jira_token');
-              localStorage.removeItem('jira_user');
+              onAuthenticationFailure();
               const netErr = 'Please sign in using the email address registered by your administrator.';
               setErrorMessage(netErr);
               toast.error(netErr);

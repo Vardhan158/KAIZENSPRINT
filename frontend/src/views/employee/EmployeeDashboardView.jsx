@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { CheckSquare, Clock, Eye, CheckCircle2, Lock, Sparkles } from 'lucide-react';
 import toast from '../../utils/toast';
 import { API_BASE } from '../../config/api';
+import { authenticatedFetch } from '../../utils/authSession';
 import { getTaskAssigneeIds } from '../../utils/taskAssignees';
 import UserAvatar from '../../components/UserAvatar';
 
-export default function EmployeeDashboardView({ currentUser, token, revision, onRefresh, onUnauthorized }) {
+export default function EmployeeDashboardView({ currentUser, token, revision, onRefresh, onUnauthorized, onTokenRefreshed }) {
   const [data, setData] = useState(null);
   const [failedRevision, setFailedRevision] = useState(null);
 
@@ -13,11 +14,11 @@ export default function EmployeeDashboardView({ currentUser, token, revision, on
     const controller = new AbortController();
     const { signal } = controller;
     const load = async resource => {
-      const response = await fetch(`${API_BASE}/${resource}`, {
+      const response = await authenticatedFetch(`${API_BASE}/${resource}`, {
         headers: { Authorization: `Bearer ${token}` },
         signal
-      });
-      if (response.status === 401 && !signal.aborted) {
+      }, onTokenRefreshed);
+      if ([401, 403].includes(response.status) && !signal.aborted) {
         controller.abort();
         onUnauthorized();
         return;
@@ -39,7 +40,7 @@ export default function EmployeeDashboardView({ currentUser, token, revision, on
       }
     });
     return () => controller.abort();
-  }, [token, revision, onUnauthorized]);
+  }, [token, revision, onUnauthorized, onTokenRefreshed]);
 
   if (failedRevision === revision) {
     return (

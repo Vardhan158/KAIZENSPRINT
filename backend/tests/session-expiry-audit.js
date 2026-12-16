@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const bcrypt = require('bcryptjs');
 const crypto = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
@@ -13,24 +14,31 @@ process.env.JWT_SECRET = secret;
 process.env.NODE_ENV = 'test';
 
 async function main() {
+  console.log('AUDIT starting isolated MongoDB');
   const mongo = await MongoMemoryServer.create({ instance: { ip: '127.0.0.1' } });
   process.env.MONGODB_URI = mongo.getUri('session_expiry_audit_test');
-  const server = app.listen(0, '127.0.0.1');
+  let server;
   try {
+    console.log('AUDIT connecting database', process.env.MONGODB_URI);
     await mongoose.connect(process.env.MONGODB_URI);
-    await new Promise(resolve => server.once('listening', resolve));
+    console.log('AUDIT connected database', mongoose.connection.name);
+    server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve, reject) => server.once('listening', resolve).once('error', reject));
     const base = `http://127.0.0.1:${server.address().port}`;
+    console.log('AUDIT listening', base);
     await Setting.create({ accountSecurity: { sessionTimeoutHours: 1 } });
     const accounts = [];
+    const passwordHash = await bcrypt.hash('AuditPassword123!', 10);
     for (const role of ['admin', 'employee']) {
-      accounts.push(await User.create({ name: role, email: `${role}@expiry.test`, role, password: 'hash' }));
+      accounts.push(await User.create({ name: role, email: `${role}@expiry.test`, role, password: passwordHash }));
     }
 
     for (const user of accounts) {
       const loginResponse = await fetch(`${base}/api/v1/auth/login`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: user.email, password: 'hash' })
+        body: JSON.stringify({ email: user.email, password: 'AuditPassword123!' })
       });
+      console.log('AUDIT login response', user.role, loginResponse.status);
       assert.equal(loginResponse.status, 200, `${user.role} fixture login`);
       const login = await loginResponse.json();
       const claims = jwt.decode(login.token);
@@ -58,10 +66,15 @@ async function main() {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: login.refreshToken })
       });
-      console.log(`REFRESH ${user.role}: lifetime=${refreshLifetime}s, expired=${expiredRefreshResponse.status}, rotated=${replayResponse.status}`);
+      const rotatedPayload = await replayResponse.json();
+      const refreshedSessionResponse = await fetch(`${base}/api/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${rotatedPayload.token}` }
+      });
+      console.log(`REFRESH ${user.role}: lifetime=${refreshLifetime}s, expired=${expiredRefreshResponse.status}, rotated=${replayResponse.status}, refreshedProtected=${refreshedSessionResponse.status}`);
       assert.equal(refreshLifetime, 7 * 24 * 3600);
       assert.equal(expiredRefreshResponse.status, 401);
       assert.equal(replayResponse.status, 200);
+      assert.equal(refreshedSessionResponse.status, 200);
       const replayed = await fetch(`${base}/api/v1/auth/refresh`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: login.refreshToken })
@@ -71,7 +84,7 @@ async function main() {
     console.log(`DATABASE ${mongoose.connection.name}: isolated in-memory MongoDB; only generated audit fixtures used.`);
   } finally {
     if (mongoose.connection.readyState) await mongoose.disconnect();
-    await new Promise(resolve => server.close(resolve));
+    if (server?.listening) await new Promise(resolve => server.close(resolve));
     await mongo.stop();
   }
 }

@@ -12,6 +12,7 @@ import ResetPasswordView from './views/auth/ResetPasswordView';
 import NotificationDropdown from './components/NotificationDropdown';
 import LoadingState from './components/LoadingState';
 import { API_BASE, SOCKET_URL } from './config/api';
+import { authenticatedFetch, clearPrivateSessionStorage, getTokenExpiry, refreshAuthSession, storeAuthSession } from './utils/authSession';
 
 const DashboardView = lazy(() => import('./views/DashboardView'));
 const EmployeesWorkloadView = lazy(() => import('./views/EmployeesWorkloadView'));
@@ -106,6 +107,80 @@ export default function App() {
   const [showBugModal, setShowBugModal] = useState(false);
   const [showSprintModal, setShowSprintModal] = useState(false);
   const [selectedTaskDetail, setSelectedTaskDetail] = useState(null);
+  const authFailureHandledRef = useRef(false);
+
+  const clearPrivateData = useCallback(() => {
+    taskFetchVersionRef.current += 1;
+    deletedUserIdsRef.current.clear();
+    setUsers([]);
+    setProjects([]);
+    setSprints([]);
+    setTasks([]);
+    setBugs([]);
+    setProgressLogs([]);
+    setWorkloadData([]);
+    setDashboardData(null);
+    setGlobalSearchTerm('');
+    setGlobalSearchResults([]);
+    setGlobalSearchState('idle');
+    setShowTaskModal(false);
+    setShowCreateProjectModal(false);
+    setShowUserModal(false);
+    setShowBugModal(false);
+    setShowSprintModal(false);
+    setSelectedTaskDetail(null);
+    setInitialDataLoading(false);
+  }, []);
+
+  const terminateSession = useCallback((message = '') => {
+    if (authFailureHandledRef.current) return;
+    authFailureHandledRef.current = true;
+    clearPrivateSessionStorage();
+    clearPrivateData();
+    setToken('');
+    setCurrentUser(null);
+    if (message) toast.error(message);
+    navigate('/login', { replace: true });
+  }, [clearPrivateData, navigate]);
+
+  const authenticatedRequest = useCallback(async (url, options = {}) => {
+    const response = await authenticatedFetch(url, options, setToken);
+    if (response.status === 401) {
+      terminateSession('Session expired or unauthorized. Please sign in again.');
+    }
+    return response;
+  }, [terminateSession]);
+
+  const establishSession = useCallback(({ token: nextToken, refreshToken, user }) => {
+    const changedUser = storeAuthSession({ token: nextToken, refreshToken, user });
+    if (changedUser) clearPrivateData();
+    authFailureHandledRef.current = false;
+    setToken(nextToken);
+    setCurrentUser(user);
+  }, [clearPrivateData]);
+
+  useEffect(() => {
+    if (token) authFailureHandledRef.current = false;
+  }, [token]);
+
+  // Refresh at access-token expiry. If the refresh credential is valid,
+  // keep the authenticated page alive and schedule against the rotated token.
+  useEffect(() => {
+    if (!token) return undefined;
+    const expiry = getTokenExpiry(token);
+    if (!expiry) return undefined;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const refreshedToken = await refreshAuthSession();
+      if (cancelled) return;
+      if (refreshedToken) setToken(refreshedToken);
+      else terminateSession('Your session has expired. Please sign in again.');
+    }, Math.max(0, expiry - Date.now() + 25));
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [token, terminateSession]);
 
   useEffect(() => {
     const query = globalSearchTerm.trim();
@@ -119,7 +194,7 @@ export default function App() {
     setGlobalSearchState('loading');
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`${API_BASE}/v1/search?query=${encodeURIComponent(query)}`, {
+        const res = await authenticatedRequest(`${API_BASE}/v1/search?query=${encodeURIComponent(query)}`, {
           signal: controller.signal,
           headers: { Authorization: `Bearer ${token}` }
         });
@@ -143,11 +218,34 @@ export default function App() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [globalSearchTerm, token]);
+  }, [globalSearchTerm, token, authenticatedRequest]);
 
   const fetchAllData = async () => {
     if (!token) return;
     const taskFetchVersion = ++taskFetchVersionRef.current;
+    try {
+      const identityResponse = await authenticatedRequest(`${API_BASE}/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (identityResponse.status === 403) {
+        terminateSession('This account is no longer authorized. Please sign in again.');
+        return;
+      }
+      if (identityResponse.status === 401) {
+        return;
+      }
+      if (!identityResponse.ok) return;
+      const identity = await identityResponse.json();
+      const knownUserId = currentUser?.id || currentUser?._id;
+      if (knownUserId && String(identity.id) !== String(knownUserId)) {
+        terminateSession('The signed-in account changed. Please sign in again.');
+        return;
+      }
+    } catch (error) {
+      console.error('Could not verify current session', error);
+      setInitialDataLoading(false);
+      return;
+    }
     const hasData = users.length || projects.length || tasks.length;
     if (!hasData) {
       try {
@@ -168,31 +266,21 @@ export default function App() {
     try {
       const headers = { Authorization: `Bearer ${token}` };
       const fetchPromises = [
-        fetch(`${API_BASE}/users`, { headers }),
-        fetch(`${API_BASE}/projects`, { headers }),
-        fetch(`${API_BASE}/sprints`, { headers }),
-        fetch(`${API_BASE}/tasks`, { headers }),
-        fetch(`${API_BASE}/bugs`, { headers }),
-        fetch(`${API_BASE}/progress`, { headers })
+        authenticatedRequest(`${API_BASE}/users`, { headers }),
+        authenticatedRequest(`${API_BASE}/projects`, { headers }),
+        authenticatedRequest(`${API_BASE}/sprints`, { headers }),
+        authenticatedRequest(`${API_BASE}/tasks`, { headers }),
+        authenticatedRequest(`${API_BASE}/bugs`, { headers }),
+        authenticatedRequest(`${API_BASE}/progress`, { headers })
       ];
 
       if (currentUser?.role === 'admin') {
-        fetchPromises.push(fetch(`${API_BASE}/v1/dashboard/admin`, { headers }).catch(() => null));
+        fetchPromises.push(authenticatedRequest(`${API_BASE}/v1/dashboard/admin`, { headers }).catch(() => null));
       }
 
-      const payloads = await Promise.all(fetchPromises.map(async request => {
-        const response = await request;
-        if (response?.status === 401) {
-          localStorage.removeItem('jira_token');
-          localStorage.removeItem('jira_user');
-          setToken(null);
-          setCurrentUser(null);
-          toast.error('Session expired or unauthorized. Please sign in again.');
-          window.location.href = '/login';
-          return null;
-        }
-        return response?.ok ? response.json() : null;
-      }));
+      const responses = await Promise.all(fetchPromises);
+      if (responses.some(response => response?.status === 401)) return;
+      const payloads = await Promise.all(responses.map(response => response?.ok ? response.json() : null));
       const [userPayload, projectData, sprintData, taskData, bugData, progressData, dashboard] = payloads;
       const nextData = {
         users: extractUsers(userPayload).filter(user => !deletedUserIdsRef.current.has(String(user._id))),
@@ -215,7 +303,7 @@ export default function App() {
       if (taskFetchVersion === taskFetchVersionRef.current) {
         try { sessionStorage.setItem(bootstrapCacheKey, JSON.stringify(nextData)); } catch { /* Cache is optional. */ }
       }
-      fetch(`${API_BASE}/analytics/workload`, { headers })
+      authenticatedRequest(`${API_BASE}/analytics/workload`, { headers })
         .then(response => response.ok ? response.json() : [])
         .then(workload => setWorkloadData(Array.isArray(workload) ? workload : []))
         .catch(() => {});
@@ -237,10 +325,10 @@ export default function App() {
       } else if (path.includes('/dashboard')) {
         const taskFetchVersion = ++taskFetchVersionRef.current;
         const [projRes, sprintRes, taskRes, dashRes] = await Promise.all([
-          fetch(`${API_BASE}/projects`, { headers }),
-          fetch(`${API_BASE}/sprints`, { headers }),
-          fetch(`${API_BASE}/tasks`, { headers }),
-          currentUser?.role === 'admin' ? fetch(`${API_BASE}/v1/dashboard/admin`, { headers }).catch(() => null) : Promise.resolve(null)
+          authenticatedRequest(`${API_BASE}/projects`, { headers }),
+          authenticatedRequest(`${API_BASE}/sprints`, { headers }),
+          authenticatedRequest(`${API_BASE}/tasks`, { headers }),
+          currentUser?.role === 'admin' ? authenticatedRequest(`${API_BASE}/v1/dashboard/admin`, { headers }).catch(() => null) : Promise.resolve(null)
         ]);
         if (projRes.ok) setProjects(await projRes.json());
         if (sprintRes.ok) setSprints(await sprintRes.json());
@@ -253,14 +341,14 @@ export default function App() {
           if (taskFetchVersion === taskFetchVersionRef.current) setDashboardData(dashboard);
         }
       } else if (path.includes('/employees')) {
-        const userRes = await fetch(`${API_BASE}/users`, { headers });
+        const userRes = await authenticatedRequest(`${API_BASE}/users`, { headers });
         if (userRes.ok) setUsers(extractUsers(await userRes.json()));
       } else if (path.includes('/projects')) {
         const taskFetchVersion = ++taskFetchVersionRef.current;
         const [projRes, taskRes, sprintRes] = await Promise.all([
-          fetch(`${API_BASE}/projects`, { headers }),
-          fetch(`${API_BASE}/tasks`, { headers }),
-          fetch(`${API_BASE}/sprints`, { headers })
+          authenticatedRequest(`${API_BASE}/projects`, { headers }),
+          authenticatedRequest(`${API_BASE}/tasks`, { headers }),
+          authenticatedRequest(`${API_BASE}/sprints`, { headers })
         ]);
         if (projRes.ok) setProjects(await projRes.json());
         if (taskRes.ok) {
@@ -271,10 +359,10 @@ export default function App() {
       } else if (path.includes('/tasks') || path.includes('/board')) {
         const taskFetchVersion = ++taskFetchVersionRef.current;
         const [taskRes, projRes, sprintRes, userRes] = await Promise.all([
-          fetch(`${API_BASE}/tasks`, { headers }),
-          fetch(`${API_BASE}/projects`, { headers }),
-          fetch(`${API_BASE}/sprints`, { headers }),
-          fetch(`${API_BASE}/users`, { headers })
+          authenticatedRequest(`${API_BASE}/tasks`, { headers }),
+          authenticatedRequest(`${API_BASE}/projects`, { headers }),
+          authenticatedRequest(`${API_BASE}/sprints`, { headers }),
+          authenticatedRequest(`${API_BASE}/users`, { headers })
         ]);
         if (taskRes.ok) {
           const taskData = await taskRes.json();
@@ -285,9 +373,9 @@ export default function App() {
         if (userRes.ok) setUsers(extractUsers(await userRes.json()));
       } else if (path.includes('/bugs')) {
         const [bugRes, projRes, userRes] = await Promise.all([
-          fetch(`${API_BASE}/bugs`, { headers }),
-          fetch(`${API_BASE}/projects`, { headers }),
-          fetch(`${API_BASE}/users`, { headers })
+          authenticatedRequest(`${API_BASE}/bugs`, { headers }),
+          authenticatedRequest(`${API_BASE}/projects`, { headers }),
+          authenticatedRequest(`${API_BASE}/users`, { headers })
         ]);
         if (bugRes.ok) setBugs(await bugRes.json());
         if (projRes.ok) setProjects(await projRes.json());
@@ -295,11 +383,11 @@ export default function App() {
       } else if (path.includes('/standups')) {
         const taskFetchVersion = ++taskFetchVersionRef.current;
         const [progRes, taskRes, projRes, sprintRes, userRes] = await Promise.all([
-          fetch(`${API_BASE}/progress`, { headers }),
-          fetch(`${API_BASE}/tasks`, { headers }),
-          fetch(`${API_BASE}/projects`, { headers }),
-          fetch(`${API_BASE}/sprints`, { headers }),
-          fetch(`${API_BASE}/users`, { headers })
+          authenticatedRequest(`${API_BASE}/progress`, { headers }),
+          authenticatedRequest(`${API_BASE}/tasks`, { headers }),
+          authenticatedRequest(`${API_BASE}/projects`, { headers }),
+          authenticatedRequest(`${API_BASE}/sprints`, { headers }),
+          authenticatedRequest(`${API_BASE}/users`, { headers })
         ]);
         if (progRes.ok) setProgressLogs(await progRes.json());
         if (taskRes.ok) {
@@ -317,7 +405,7 @@ export default function App() {
     } finally {
       setInitialDataLoading(false);
     }
-  }, [token, currentUser?.role]);
+  }, [token, currentUser?.role, authenticatedRequest]);
 
   useEffect(() => {
     if (token && !employeeDashboard) {
@@ -331,8 +419,8 @@ export default function App() {
       const taskFetchVersion = ++taskFetchVersionRef.current;
       const headers = { Authorization: `Bearer ${token}` };
       const [res, dashboardResponse] = await Promise.all([
-        fetch(`${API_BASE}/tasks`, { headers }),
-        currentUser?.role === 'admin' ? fetch(`${API_BASE}/v1/dashboard/admin`, { headers }).catch(() => null) : Promise.resolve(null)
+        authenticatedRequest(`${API_BASE}/tasks`, { headers }),
+        currentUser?.role === 'admin' ? authenticatedRequest(`${API_BASE}/v1/dashboard/admin`, { headers }).catch(() => null) : Promise.resolve(null)
       ]);
       if (res.ok) {
         const data = await res.json();
@@ -350,18 +438,18 @@ export default function App() {
         if (taskFetchVersion === taskFetchVersionRef.current) setDashboardData(dashboard);
       }
     } catch {}
-  }, [token, currentUser?.role, bootstrapCacheKey]);
+  }, [token, currentUser?.role, bootstrapCacheKey, authenticatedRequest]);
 
   const refreshSprints = useCallback(async () => {
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      const res = await fetch(`${API_BASE}/sprints`, { headers });
+      const res = await authenticatedRequest(`${API_BASE}/sprints`, { headers });
       if (res.ok) {
         const data = await res.json();
         setSprints(data || []);
       }
     } catch {}
-  }, [token]);
+  }, [token, authenticatedRequest]);
 
   const applySprintUpdate = useCallback((updatedSprint) => {
     if (!updatedSprint?._id) return;
@@ -389,24 +477,24 @@ export default function App() {
   const refreshBugs = useCallback(async () => {
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      const res = await fetch(`${API_BASE}/bugs`, { headers });
+      const res = await authenticatedRequest(`${API_BASE}/bugs`, { headers });
       if (res.ok) {
         const data = await res.json();
         setBugs(data || []);
       }
     } catch {}
-  }, [token]);
+  }, [token, authenticatedRequest]);
 
   const refreshProgress = useCallback(async () => {
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      const res = await fetch(`${API_BASE}/progress`, { headers });
+      const res = await authenticatedRequest(`${API_BASE}/progress`, { headers });
       if (res.ok) {
         const data = await res.json();
         setProgressLogs(data || []);
       }
     } catch {}
-  }, [token]);
+  }, [token, authenticatedRequest]);
 
   // Real-time Socket.io Sync (refreshes only affected records/collections)
   useEffect(() => {
@@ -445,12 +533,16 @@ export default function App() {
   }, [token, employeeDashboard, refreshEmployeeDashboard, refreshTasks, refreshSprints, refreshBugs, refreshProgress, bootstrapCacheKey]);
 
   const handleLogout = useCallback(() => {
-    localStorage.removeItem('jira_token');
-    localStorage.removeItem('jira_user');
+    const activeToken = token;
+    if (activeToken) {
+      fetch(`${API_BASE}/v1/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${activeToken}` } }).catch(() => {});
+    }
+    clearPrivateSessionStorage();
+    clearPrivateData();
     setToken('');
     setCurrentUser(null);
-    navigate('/login');
-  }, [navigate]);
+    navigate('/login', { replace: true });
+  }, [clearPrivateData, navigate, token]);
 
   const getHeaderTitle = () => {
     const p = location.pathname;
@@ -481,7 +573,7 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path="/login" element={<Login setToken={setToken} setCurrentUser={setCurrentUser} />} />
+      <Route path="/login" element={<Login onAuthenticated={establishSession} onAuthenticationFailure={handleLogout} />} />
       <Route path="/activate-account" element={<ActivateAccountView />} />
       <Route path="/forgot-password" element={<ForgotPasswordView />} />
       <Route path="/reset-password" element={<ResetPasswordView />} />
@@ -586,7 +678,7 @@ export default function App() {
                       />
 
                       {/* EMPLOYEE ROUTES (Dedicated Separate URLs) */}
-                      <Route path="/employee/dashboard" element={<EmployeeDashboardView key={currentUser?.id || currentUser?._id} currentUser={currentUser} token={token} revision={dashboardRevision} onRefresh={refreshEmployeeDashboard} onUnauthorized={handleLogout} />} />
+                      <Route path="/employee/dashboard" element={<EmployeeDashboardView key={currentUser?.id || currentUser?._id} currentUser={currentUser} token={token} revision={dashboardRevision} onRefresh={refreshEmployeeDashboard} onUnauthorized={handleLogout} onTokenRefreshed={setToken} />} />
                       <Route path="/employee/projects" element={<EmployeeProjectsView currentUser={currentUser} token={token} />} />
                       <Route path="/employee/projects/:id" element={<EmployeeProjectDetailView token={token} currentUser={currentUser} />} />
                       <Route path="/employee/tasks" element={<EmployeeTasksView currentUser={currentUser} tasks={tasks} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />
