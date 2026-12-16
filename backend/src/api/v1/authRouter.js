@@ -40,14 +40,22 @@ const validatePasswordComplexity = (password) => {
   return null;
 };
 
-// Admin-configured Session Timeout Lookup
+// Admin-configured Session Timeout Lookup (canonical sessionTimeoutMinutes with hours backward compatibility & unit conversion)
 const getSessionTimeout = async () => {
   try {
     const setting = await Setting.findOne().lean();
-    const hours = Number(setting?.accountSecurity?.sessionTimeoutHours || process.env.SESSION_TIMEOUT_HOURS || 24);
-    return `${hours}h`;
+    const sec = setting?.accountSecurity || {};
+    const minutes = Number(
+      sec.sessionTimeoutMinutes ??
+      (sec.sessionTimeoutHours ? Number(sec.sessionTimeoutHours) * 60 : null) ??
+      process.env.SESSION_TIMEOUT_MINUTES ??
+      (process.env.SESSION_TIMEOUT_HOURS ? Number(process.env.SESSION_TIMEOUT_HOURS) * 60 : null) ??
+      60
+    );
+    if (!Number.isFinite(minutes) || minutes <= 0) return 3600;
+    return Math.round(minutes * 60); // seconds
   } catch {
-    return process.env.SESSION_TIMEOUT || '24h';
+    return 3600;
   }
 };
 

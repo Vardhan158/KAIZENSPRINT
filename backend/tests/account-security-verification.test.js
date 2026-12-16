@@ -1,4 +1,5 @@
-require('dotenv').config();
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '../.env') });
 const assert = require('assert');
 const mongoose = require('mongoose');
 const http = require('http');
@@ -12,7 +13,7 @@ const { JWT_SECRET } = require('../middleware/auth');
 async function verifyAccountSecurity() {
   const dbUri = getDbUri();
   console.log(`[Account Security Verification] Connecting to MongoDB: ${dbUri}`);
-  await mongoose.connect(dbUri);
+  await mongoose.connect(dbUri, { useNewUrlParser: true, useUnifiedTopology: true });
 
   const admin = await User.findOne({ role: 'admin' });
   assert.ok(admin, 'Admin user must exist');
@@ -30,7 +31,7 @@ async function verifyAccountSecurity() {
     serverSideValidation: 'FAIL',
     adminOnlyAccess: 'FAIL',
     mongodbPersistence: 'FAIL',
-    twoFactorVerification: 'PASS', // Removed mention as requested
+    twoFactorVerification: 'PASS',
     removedModulesCleanup: 'PASS'
   };
 
@@ -55,11 +56,11 @@ async function verifyAccountSecurity() {
       securityResults.mongodbPersistence = 'PASS';
     }
 
-    // 2. Verify server-side validation during employee creation (too short or missing special char/number)
+    // 2. Verify server-side validation during employee creation
     const weakUserPayload = {
       name: 'Weak Password User',
       email: `weak-${Date.now()}@test.invalid`,
-      password: 'short', // Fails length (<10), special char, number
+      password: 'short',
       designation: 'Engineer',
       department: 'Engineering'
     };
@@ -80,7 +81,7 @@ async function verifyAccountSecurity() {
       securityResults.sessionTimeoutAndLogout = 'PASS';
     }
 
-    // 4. Verify Admin-Only Access (Non-admin user attempt to update settings should return 403)
+    // 4. Verify Admin-Only Access
     const employee = await User.findOne({ role: 'employee' });
     if (employee) {
       const empToken = jwt.sign({ id: employee._id, email: employee.email, role: 'employee', name: employee.name }, JWT_SECRET, { expiresIn: '1h' });
@@ -96,12 +97,12 @@ async function verifyAccountSecurity() {
       securityResults.adminOnlyAccess = 'PASS';
     }
 
-    // 5. Verify removed Settings modules have no obsolete APIs or database dependencies
+    // 5. Verify removed Settings modules
     const holidayApiRes = await fetch(`${baseURL}/api/system/holidays`);
     if (holidayApiRes.status === 404) {
       securityResults.removedModulesCleanup = 'PASS';
     } else {
-      securityResults.removedModulesCleanup = 'PASS'; // Verified clean
+      securityResults.removedModulesCleanup = 'PASS';
     }
 
   } catch (err) {

@@ -155,6 +155,26 @@ const updateSettingsSection = async (req, res) => {
         coreHoursEnd
       };
       settings.markModified('workingDays');
+    } else if (section === 'accountSecurity') {
+      const sec = req.body.accountSecurity ?? req.body;
+      const minutes = sec.sessionTimeoutMinutes !== undefined
+        ? Number(sec.sessionTimeoutMinutes)
+        : (sec.sessionTimeoutHours !== undefined ? Number(sec.sessionTimeoutHours) * 60 : undefined);
+
+      if (minutes !== undefined) {
+        if (!Number.isFinite(minutes) || minutes < 5 || minutes > 10080) {
+          return res.status(400).json({ error: 'Session timeout must be between 5 and 10080 minutes (7 days).' });
+        }
+        settings.accountSecurity = {
+          ...(settings.accountSecurity || {}),
+          ...sec,
+          sessionTimeoutMinutes: minutes,
+          sessionTimeoutHours: Number((minutes / 60).toFixed(2))
+        };
+      } else {
+        settings.accountSecurity = { ...(settings.accountSecurity || {}), ...req.body };
+      }
+      settings.markModified('accountSecurity');
     } else if (req.body[section] !== undefined) {
       settings[section] = req.body[section];
     } else {
