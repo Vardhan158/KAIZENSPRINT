@@ -60,6 +60,11 @@ class EmployeeService {
     return user;
   }
 
+  static async getUsersAndOptions() {
+    const users = await User.find({ deletedAt: null }).select('-password -passwordHash').lean();
+    return users;
+  }
+
   static async getFormOptions({ directory = false } = {}) {
     const settings = await Setting.findOne().lean();
     const standardHoursPerDay = Number(settings?.workingDays?.standardHoursPerDay);
@@ -81,7 +86,7 @@ class EmployeeService {
 
   static async getDirectory({ role, status, search, page = 1, limit = 10, currentUserRole, currentUserId }) {
     const query = { deletedAt: null };
-    if (String(currentUserrole || '').toLowerCase() !== 'admin') {
+    if (String(currentUserRole || '').toLowerCase() !== 'admin') {
       query.accountStatus = 'Active';
       query.status = 'ACTIVE';
     }
@@ -132,7 +137,7 @@ class EmployeeService {
     };
   }
 
-  static async createEmployee(body, actor) {
+  static async createUser(body, actor) {
     const { name, email, password, role } = body;
     const normalizedEmail = String(email || '').trim().toLowerCase();
     const rawPassword = String(password || '').trim();
