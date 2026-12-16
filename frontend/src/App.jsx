@@ -328,10 +328,12 @@ export default function App() {
       if (taskFetchVersion === taskFetchVersionRef.current) {
         try { sessionStorage.setItem(bootstrapCacheKey, JSON.stringify(nextData)); } catch { /* Cache is optional. */ }
       }
-      authenticatedRequest(`${API_BASE}/analytics/workload`, { headers })
-        .then(response => response.ok ? response.json() : [])
-        .then(workload => setWorkloadData(Array.isArray(workload) ? workload : []))
-        .catch(() => {});
+      if (String(currentUser?.role || '').toLowerCase() === 'admin') {
+        authenticatedRequest(`${API_BASE}/analytics/workload`, { headers })
+          .then(response => response.ok ? response.json() : [])
+          .then(workload => setWorkloadData(Array.isArray(workload) ? workload : []))
+          .catch(() => {});
+      }
     } catch (err) {
       console.error('Failed to fetch application data', err);
     } finally {
