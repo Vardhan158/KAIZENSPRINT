@@ -3,7 +3,7 @@ import { CheckSquare, Clock, Eye, CheckCircle2, Lock, Sparkles } from 'lucide-re
 import toast from '../../utils/toast';
 import { API_BASE } from '../../config/api';
 import { getTaskAssigneeIds } from '../../utils/taskAssignees';
-
+import UserAvatar from '../../components/UserAvatar';
 
 export default function EmployeeDashboardView({ currentUser, tasks = [], projects = [], sprints = [], token, fetchAllData }) {
   const userId = currentUser?.id || currentUser?._id;
@@ -53,7 +53,7 @@ export default function EmployeeDashboardView({ currentUser, tasks = [], project
       {/* Header Banner */}
       <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center space-x-4">
-          <img src={currentUser.avatar} alt={currentUser.name} className="w-16 h-16 rounded-2xl object-cover ring-2 ring-blue-500/30 shadow-xs" />
+          <UserAvatar user={currentUser} className="w-16 h-16 rounded-2xl object-cover ring-2 ring-blue-500/30 shadow-xs text-lg font-extrabold" />
           <div>
             <h2 className="text-2xl font-bold text-[#0F172A] flex items-center space-x-2">
               <span>Employee Portal: {currentUser.name}</span>
@@ -157,4 +157,3 @@ function MetricWidget({ title, value, label, icon }) {
     </div>
   );
 }
-
