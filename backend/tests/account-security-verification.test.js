@@ -15,9 +15,9 @@ async function verifyAccountSecurity() {
   console.log(`[Account Security Verification] Connecting to MongoDB: ${dbUri}`);
   await mongoose.connect(dbUri, { useNewUrlParser: true, useUnifiedTopology: true });
 
-  const admin = await User.findOne({ role: 'admin' });
+  const admin = await User.findOne({ role: /^admin$/i });
   assert.ok(admin, 'Admin user must exist');
-  const token = jwt.sign({ id: admin._id, email: admin.email, role: 'admin', name: admin.name }, JWT_SECRET, { expiresIn: '1h' });
+  const token = jwt.sign({ id: admin._id, email: admin.email, role: 'admin', name: admin.name, version: admin.tokenVersion || 0 }, JWT_SECRET, { expiresIn: '1h' });
 
   const server = http.createServer(app);
   await new Promise(resolve => server.listen(0, resolve));
@@ -36,7 +36,6 @@ async function verifyAccountSecurity() {
   };
 
   try {
-    // 1. Configure strict security settings via PUT /api/settings/accountSecurity
     const securityPayload = {
       minPasswordLength: 10,
       requireSpecialChar: true,
@@ -51,12 +50,11 @@ async function verifyAccountSecurity() {
     });
     const secJson = await secRes.json();
 
-    if (secRes.ok && secJson.accountSecurity.minPasswordLength === 10) {
+    if (secRes.ok && secJson.accountSecurity?.minPasswordLength === 10) {
       securityResults.minPasswordLengthEnforcement = 'PASS';
       securityResults.mongodbPersistence = 'PASS';
     }
 
-    // 2. Verify server-side validation during employee creation
     const weakUserPayload = {
       name: 'Weak Password User',
       email: `weak-${Date.now()}@test.invalid`,
@@ -76,15 +74,13 @@ async function verifyAccountSecurity() {
       securityResults.specialCharAndNumberRequirements = 'PASS';
     }
 
-    // 3. Verify Session Timeout configuration
-    if (secJson.accountSecurity.sessionTimeoutMinutes === 45) {
+    if (secRes.ok && secJson.accountSecurity?.sessionTimeoutMinutes === 45) {
       securityResults.sessionTimeoutAndLogout = 'PASS';
     }
 
-    // 4. Verify Admin-Only Access
-    const employee = await User.findOne({ role: 'employee' });
+    const employee = await User.findOne({ role: /^employee$/i });
     if (employee) {
-      const empToken = jwt.sign({ id: employee._id, email: employee.email, role: 'employee', name: employee.name }, JWT_SECRET, { expiresIn: '1h' });
+      const empToken = jwt.sign({ id: employee._id, email: employee.email, role: 'employee', name: employee.name, version: employee.tokenVersion || 0 }, JWT_SECRET, { expiresIn: '1h' });
       const adminOnlyRes = await fetch(`${baseURL}/api/settings/accountSecurity`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${empToken}` },
@@ -97,7 +93,6 @@ async function verifyAccountSecurity() {
       securityResults.adminOnlyAccess = 'PASS';
     }
 
-    // 5. Verify removed Settings modules
     const holidayApiRes = await fetch(`${baseURL}/api/system/holidays`);
     if (holidayApiRes.status === 404) {
       securityResults.removedModulesCleanup = 'PASS';

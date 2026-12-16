@@ -183,9 +183,7 @@ const updateSettingsSection = async (req, res) => {
     settings.updatedAt = new Date();
     await settings.save();
 
-    const persistedSettings = section === 'workingDays'
-      ? await Setting.findById(settings._id).lean()
-      : settings;
+    const persistedSettings = await Setting.findById(settings._id).lean();
     if (section === 'workingDays') {
       const saved = persistedSettings?.workingDays;
       const confirmed = Array.isArray(saved?.workDays)

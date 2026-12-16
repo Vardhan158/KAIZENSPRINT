@@ -609,6 +609,7 @@ export default function App() {
   const isEmployee = currentUser?.role === 'employee' || currentUser?.role === 'EMPLOYEE';
   const isProjectOverviewRoute = /^\/admin\/projects\/[^/]+\/?$/.test(location.pathname);
   const isSettingsRoute = /^\/admin\/settings\/?$/i.test(location.pathname);
+  const isEmployeesRoute = /^\/admin\/employees\/?$/i.test(location.pathname);
 
   return (
     <Routes>
@@ -668,7 +669,7 @@ export default function App() {
 
                 <div className="flex-1 overflow-y-auto p-8 max-w-7xl w-full mx-auto space-y-8 font-sans">
                   <Suspense fallback={<LoadingState label="Loading workspace..." fullPage />}>
-                    {initialDataLoading && !employeeDashboard && !isProjectOverviewRoute && !isSettingsRoute ? <LoadingState label="Loading workspace..." fullPage /> : <Routes>
+                    {initialDataLoading && !employeeDashboard && !isProjectOverviewRoute && !isSettingsRoute && !isEmployeesRoute ? <LoadingState label="Loading workspace..." fullPage /> : <Routes>
                       <Route
                         path="/"
                         element={
