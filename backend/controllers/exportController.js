@@ -14,7 +14,7 @@ const exportData = async (req, res) => {
     if (entity === 'tasks') {
       data = await Task.find().populate('assigneeId', 'name email').populate('projectId', 'name');
     } else if (entity === 'users') {
-      data = await User.find().select('-password');
+      data = await User.find().select('-password -passwordHash');
     } else if (entity === 'sprints') {
       data = await Sprint.find().populate('projectId', 'name');
     } else if (entity === 'bugs') {

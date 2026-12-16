@@ -74,23 +74,10 @@ export default function Login({ setToken, setCurrentUser }) {
           if (tokenResponse && tokenResponse.access_token) {
             setSubmitting(true);
             try {
-              const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
-              });
-              const userInfo = await userInfoRes.json();
-
-              if (!userInfo || !userInfo.email) {
-                throw new Error('Please sign in using the email address registered by your administrator.');
-              }
-
               const res = await fetch(`${API_BASE}/v1/auth/google`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  email: userInfo.email,
-                  name: userInfo.name || 'Google User',
-                  avatar: userInfo.picture || ''
-                })
+                body: JSON.stringify({ accessToken: tokenResponse.access_token })
               });
               const data = await res.json();
 

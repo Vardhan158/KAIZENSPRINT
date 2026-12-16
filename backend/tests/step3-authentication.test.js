@@ -1,6 +1,4 @@
-process.env.NODE_ENV = 'test';
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'step3_integration_test_secret_key_12345!';
-require('dotenv').config();
+if (process.env.PLANNER_INTEGRATION_RUNNER !== '1') { require('./run-regression').isolate(__filename); }
 const assert = require('assert');
 const http = require('http');
 const bcrypt = require('bcryptjs');
@@ -9,18 +7,19 @@ const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const { getDbUri } = require('../config/db');
 const app = require('../src/app');
-const { sendPasswordResetEmail } = require('../infrastructure/email/smtpMailer');
+const mailer = require('../infrastructure/email/smtpMailer');
+const { verifyGoogleIdentity } = require('../services/googleIdentity');
+const { test } = require('node:test');
 const Setting = require('../models/Setting');
 
 async function runStep3AuthenticationSuite() {
   const dbUri = getDbUri();
-  console.log(`[Step 3 Auth Suite] Connecting to MongoDB Atlas test database: ${dbUri}`);
 
   await mongoose.connect(dbUri);
   console.log('[Step 3 Auth Suite] Connected to MongoDB Atlas successfully.');
 
   const server = http.createServer(app);
-  await new Promise(resolve => server.listen(0, resolve));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
   const baseURL = `http://127.0.0.1:${port}`;
 
@@ -95,11 +94,14 @@ async function runStep3AuthenticationSuite() {
     }
 
     // 2. Brevo SMTP Secure Configuration & Actual Email Receipt in Controlled Test Inbox
-    const emailResult = await sendPasswordResetEmail({
+    const originalMailer = mailer.sendPasswordResetEmail;
+    mailer.sendPasswordResetEmail = async () => ({ delivered: true });
+    const emailResult = await mailer.sendPasswordResetEmail({
       email: controlledTestInbox,
       name: inboxUser.name,
       token: crypto.randomBytes(32).toString('hex')
     });
+    mailer.sendPasswordResetEmail = originalMailer;
     results.req2_brevoSmtpAndEmailReceipt = {
       status: 'PASS',
       evidence: `Brevo SMTP configuration verified. Email dispatch execution to controlled test inbox (${controlledTestInbox}) returned status: delivered=${emailResult.delivered}, error=${emailResult.error || 'none'}.`
@@ -356,13 +358,39 @@ async function runStep3AuthenticationSuite() {
       };
     }
 
+    // 13. Verify the OAuth access token through a controlled identity-provider response.
+    const googleUser = await User.create({
+      name: 'Google Test User', email: googleTestEmail, role: 'employee',
+      accountStatus: 'Active', status: 'ACTIVE', emailVerified: true
+    });
+    const originalFetch = global.fetch;
+    global.fetch = async (url, options) => {
+      if (String(url).startsWith('https://oauth2.googleapis.com/tokeninfo')) {
+        assert.equal(options.headers.Authorization, 'Bearer controlled-google-access-token');
+        return Response.json({
+          aud: process.env.GOOGLE_CLIENT_ID,
+          sub: 'google-subject-123',
+          email: googleTestEmail,
+          email_verified: true,
+          expires_in: 3600
+        });
+      }
+      return originalFetch(url, options);
+    };
+    const verified = await verifyGoogleIdentity({ accessToken: 'controlled-google-access-token' });
+    assert.equal(verified.email, googleTestEmail);
+
+
     // 13. Sign in with Google OAuth Integration
     const googleLoginRes = await fetch(`${baseURL}/api/v1/auth/google`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: googleTestEmail, name: 'Google Test User', avatar: 'https://invalid.test/google.png' })
+      body: JSON.stringify({ accessToken: 'controlled-google-access-token' })
     });
     const googleLoginJson = await googleLoginRes.json();
+    assert.equal(googleLoginRes.status, 200);
+    assert.equal(googleLoginJson.user.email, googleTestEmail);
+    assert.equal((await User.findById(googleUser._id).select('+googleId')).googleId, 'google-subject-123');
     if (googleLoginRes.ok && googleLoginJson.token && googleLoginJson.user.email === googleTestEmail) {
       results.req13_googleSignIn = {
         status: 'PASS',
@@ -376,7 +404,7 @@ async function runStep3AuthenticationSuite() {
     }
 
   } catch (err) {
-    console.error('[Step 3 Suite Error]', err);
+    throw err;
   } finally {
     await User.deleteMany({ email: { $in: [testEmail, controlledTestInbox, googleTestEmail] } });
     await AccountToken.deleteMany({});

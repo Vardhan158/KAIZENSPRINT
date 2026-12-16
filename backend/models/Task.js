@@ -155,4 +155,6 @@ taskSchema.index({ projectId: 1, orderIndex: 1, createdAt: -1 });
 taskSchema.index({ sprintId: 1, orderIndex: 1, createdAt: -1 });
 taskSchema.index({ status: 1, dueDate: 1 });
 
+taskSchema.plugin(require('../middleware/organizationScope').organizationScope, { tasks: true });
+
 module.exports = mongoose.models.Task || mongoose.model('Task', taskSchema);

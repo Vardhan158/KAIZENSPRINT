@@ -61,7 +61,7 @@ export default function BugTrackerView({ bugs = [], users = [], currentUser, tok
 
   const assignDeveloper = async (bugId, developerId) => {
     try {
-      const res = await fetch(`${API_BASE}/bugs/${bugId}/status`, {
+      const res = await fetch(`${API_BASE}/bugs/${bugId}/work`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ assignedTo: developerId })

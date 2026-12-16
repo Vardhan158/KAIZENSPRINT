@@ -4,6 +4,7 @@ const router = express.Router();
 const Sprint = require('../../../models/Sprint');
 const Task = require('../../../models/Task');
 const { authenticateToken } = require('../../../middleware/auth');
+const { requireAdmin } = require('../../../middleware/authorization');
 const { requireOpenSprint } = require('../../../middleware/taskSprintProtection');
 const { validateTaskSprintMove } = require('../../../middleware/taskAssignmentValidation');
 const SprintService = require('../../modules/sprints/sprint.service');
@@ -15,13 +16,6 @@ async function sprintNameExists(projectId, name, excludeId) {
   const rows = await Sprint.find({ projectId, ...(excludeId ? { _id: { $ne: excludeId } } : {}) }).select('name').lean();
   return rows.some(row => sprintNameKey(row.name) === sprintNameKey(name));
 }
-
-const requireAdmin = (req, res, next) => {
-  if (String(req.user?.role || '').toLowerCase() !== 'admin') {
-    return res.status(403).json({ error: 'Access denied. Admin privileges required.' });
-  }
-  next();
-};
 
 // GET /sprints
 router.get('/', authenticateToken, async (req, res) => {
@@ -47,7 +41,7 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
 // GET /sprints/:id
 router.get('/:id', authenticateToken, async (req, res) => {
   try {
-    const sprint = await Sprint.findById(req.params.id).populate('projectId').populate('members');
+    const sprint = await Sprint.findById(req.params.id).populate('projectId').populate('members', 'name email avatar designation');
     if (!sprint) return res.status(404).json({ error: 'Sprint not found' });
     const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
     const isAssigned = (sprint.members || []).some(member => String(member._id || member) === String(req.user.id));

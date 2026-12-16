@@ -1,3 +1,4 @@
+const { AsyncLocalStorage } = require('node:async_hooks');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
@@ -35,7 +36,8 @@ const originalSingle = upload.single.bind(upload);
 const processValidatedUpload = (fieldName) => {
   const multerMiddleware = originalSingle(fieldName);
   return (req, res, next) => {
-    multerMiddleware(req, res, (err) => {
+    // Keep the verified organization context across multipart stream events.
+    multerMiddleware(req, res, AsyncLocalStorage.bind((err) => {
       if (err) return res.status(400).json({ error: err.message });
       if (req.file) {
         if (!validateImageMagicBytes(req.file.buffer)) {
@@ -49,7 +51,7 @@ const processValidatedUpload = (fieldName) => {
         req.file.filename = filename;
       }
       next();
-    });
+    }));
   };
 };
 

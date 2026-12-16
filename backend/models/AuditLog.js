@@ -10,4 +10,6 @@ const auditLogSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
+auditLogSchema.plugin(require('../middleware/organizationScope').organizationScope);
+
 module.exports = mongoose.models.AuditLog || mongoose.model('AuditLog', auditLogSchema);

@@ -28,20 +28,23 @@ export default function NotificationDropdown({ currentUser, token }) {
     const recipientId = currentUser.id || currentUser._id;
     let active = true;
     const requestVersion = ++notificationVersionRef.current;
-    fetch(`${API_BASE}/notifications`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(response => {
-        if (!response.ok) throw new Error('Notification request failed');
-        return response.json();
-      })
-      .then(payload => {
-        if (active && requestVersion === notificationVersionRef.current) {
-          setNotifications(payload);
-          setState('ready');
-        }
-      })
-      .catch(() => {
-        if (active && requestVersion === notificationVersionRef.current) setState('error');
-      });
+    queueMicrotask(() => {
+      if (!active) return;
+      fetch(`${API_BASE}/notifications`, { headers: { Authorization: `Bearer ${token}` } })
+        .then(response => {
+          if (!response.ok) throw new Error('Notification request failed');
+          return response.json();
+        })
+        .then(payload => {
+          if (active && requestVersion === notificationVersionRef.current) {
+            setNotifications(payload);
+            setState('ready');
+          }
+        })
+        .catch(() => {
+          if (active && requestVersion === notificationVersionRef.current) setState('error');
+        });
+    });
     const socket = io(SOCKET_URL, { auth: { token } });
     socket.on(`notification_${recipientId}`, notification => {
       notificationVersionRef.current += 1;

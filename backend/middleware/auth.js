@@ -1,12 +1,9 @@
+const { isPendingInvitation } = require('../utils/accountStatus');
+const { runWithPrincipal } = require('./organizationScope');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
-const getJwtSecret = () => {
-  if (!process.env.JWT_SECRET) {
-    throw new Error('FATAL: JWT_SECRET environment variable is required.');
-  }
-  return process.env.JWT_SECRET;
-};
+const { getJwtSecret } = require('../config/jwt');
 
 const authenticateToken = async (req, res, next) => {
   const authHeader = req.headers['authorization'];
@@ -43,7 +40,7 @@ const authenticateToken = async (req, res, next) => {
       if (user.deletedAt || accountStatus === 'archived' || String(user.status || '').toLowerCase() === 'archived') {
         return res.status(403).json({ error: 'Account archived. Access revoked.' });
       }
-      if (accountStatus.includes('inactive')) {
+      if (isPendingInvitation(user) || accountStatus.includes('inactive')) {
         return res.status(403).json({ error: 'Account deactivated. Access revoked.' });
       }
 
@@ -58,11 +55,12 @@ const authenticateToken = async (req, res, next) => {
       const role = String(user.role || 'employee').toLowerCase();
       req.user = {
         id: user._id,
+        organizationId: user.organizationId ?? null,
         email: user.email,
         name: user.name,
         role
       };
-      next();
+      runWithPrincipal(req.user, next);
     } catch (dbErr) {
       // NEVER trust token claims on database lookup failure
       return res.status(401).json({ error: 'Authentication verification failed. Database lookup error.' });

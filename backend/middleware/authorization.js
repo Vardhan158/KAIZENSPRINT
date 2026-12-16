@@ -1,3 +1,5 @@
+const mongoose = require('mongoose');
+const User = require('../models/User');
 const Project = require('../models/Project');
 const Task = require('../models/Task');
 const { getTaskAssigneeIds } = require('../utils/taskAssigneeQuery');
@@ -10,6 +12,38 @@ const requireRole = (role) => (req, res, next) => {
     return res.status(403).json({ error: `Access denied. Requires ${expectedRole} privileges.` });
   }
   next();
+};
+
+const requireAdmin = requireRole('admin');
+
+const authorizeEmployeeAccess = async (req, res, next) => {
+  if (String(req.user.id) === req.params.id) return next();
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Access denied' });
+  try {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)
+        || !await User.exists({ _id: req.params.id, organizationId: req.user.organizationId })) {
+      return res.status(404).json({ error: 'Employee not found' });
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Project creation can send notifications. Check every recipient before writing.
+const authorizeProjectMembers = async (req, res, next) => {
+  const { lead, members } = req.body;
+  const ids = [...new Set([lead, ...(Array.isArray(members) ? members : [])].filter(Boolean))];
+  if (!ids.length) return next();
+  try {
+    if (!ids.every(id => mongoose.isObjectIdOrHexString(id))
+        || await User.countDocuments({ _id: { $in: ids }, organizationId: req.user.organizationId }) !== ids.length) {
+      return res.status(404).json({ error: 'Project member not found' });
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
 };
 
 const authorizeProjectAccess = async (req, res, next) => {
@@ -60,4 +94,4 @@ const authorizeIssueModification = async (req, res, next) => {
   }
 };
 
-module.exports = { requireRole, authorizeProjectAccess, authorizeIssueModification };
+module.exports = { requireRole, requireAdmin, authorizeEmployeeAccess, authorizeProjectMembers, authorizeProjectAccess, authorizeIssueModification };

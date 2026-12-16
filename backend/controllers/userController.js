@@ -30,7 +30,7 @@ const getProfile = async (req, res) => {
 
 const getEmployeeFormOptions = async (req, res) => {
   try {
-    const options = await EmployeeService.getFormOptions();
+    const options = await EmployeeService.getFormOptions({ directory: true });
     res.json(options);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -42,6 +42,7 @@ const createUser = async (req, res) => {
     const result = await EmployeeService.createUser(req.body, req.user, req.io);
     res.json(result);
   } catch (err) {
+    if (err.status === 503) return res.status(503).json({ error: err.message });
     const status = err.message.includes('required') || err.message.includes('valid email') || err.message.includes('Password') || err.message.includes('already exists') ? 400 : 500;
     res.status(status).json({ error: err.message });
   }
@@ -62,7 +63,7 @@ const updateEmployeeStatus = async (req, res) => {
     const isInactive = req.body.isInactive !== undefined
       ? Boolean(req.body.isInactive)
       : (String(req.body.accountStatus).toLowerCase() === 'inactive');
-    const updated = await EmployeeService.updateEmployeeStatus(req.params.id, isInactive);
+    const updated = await EmployeeService.updateEmployeeStatus(req.params.id, isInactive, req.io);
     if (req.io) {
       req.io.emit('user_updated', updated);
       req.io.emit('employee_updated', updated);
@@ -76,11 +77,11 @@ const updateEmployeeStatus = async (req, res) => {
 
 const updateProfile = async (req, res) => {
   try {
-    const updates = { ...req.body };
-    delete updates.role;
-    delete updates.accountStatus;
-    delete updates.email;
-    delete updates.employeeId;
+    // Self-service updates never accept database operators or identity fields.
+    const updates = {};
+    for (const field of ['name', 'mobileNumber', 'avatar']) {
+      if (typeof req.body[field] === 'string') updates[field] = req.body[field];
+    }
 
     if (req.file) {
       try {

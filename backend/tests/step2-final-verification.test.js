@@ -1,7 +1,7 @@
-require('dotenv').config();
+if (process.env.PLANNER_INTEGRATION_RUNNER !== '1') { require('./run-regression').isolate(__filename); }
 const assert = require('assert');
 const mongoose = require('mongoose');
-const { spawn } = require('child_process');
+const { spawnSync } = require('child_process');
 const path = require('path');
 const { getDbUri } = require('../config/db');
 
@@ -11,54 +11,24 @@ async function runFinalVerification() {
     reqB_kaizenSprintTestDatabaseAndProductionProtection: { status: 'FAIL', evidence: '' }
   };
 
-  // 1. Verify Requirement A: Start actual backend without JWT_SECRET -> process exit code is non-zero
-  try {
-    const serverScript = path.join(__dirname, '../server.js');
-    const envWithoutSecret = { ...process.env };
-    delete envWithoutSecret.JWT_SECRET;
-    envWithoutSecret.NODE_ENV = 'test';
-
-    const child = spawn('node', [serverScript], {
-      env: envWithoutSecret,
-      stdio: 'pipe'
+  // A timeout, signal or unrelated module error is not evidence of a secure startup failure.
+  const serverScript = path.join(__dirname, '../server.js');
+  for (const secret of [undefined, '', '   ']) {
+    const env = { ...process.env, PORT: '0' };
+    if (secret === undefined) delete env.JWT_SECRET;
+    else env.JWT_SECRET = secret;
+    const child = spawnSync(process.execPath, [serverScript], {
+      env, encoding: 'utf8', timeout: 5000
     });
-
-    let exitCode = null;
-    let stderrOutput = '';
-
-    child.stderr.on('data', (data) => {
-      stderrOutput += data.toString();
-    });
-
-    await new Promise((resolve) => {
-      child.on('close', (code) => {
-        exitCode = code;
-        resolve();
-      });
-      // Timeout after 4 seconds if process hangs
-      setTimeout(() => {
-        child.kill();
-        resolve();
-      }, 4000);
-    });
-
-    if (exitCode !== 0) {
-      results.reqA_missingJwtSecretNonZeroExit = {
-        status: 'PASS',
-        evidence: `Server process successfully rejected startup and exited with non-zero exit code (${exitCode}).`
-      };
-    } else {
-      results.reqA_missingJwtSecretNonZeroExit = {
-        status: 'FAIL',
-        evidence: `Server process exited with code 0 (expected non-zero failure when JWT_SECRET is missing).`
-      };
-    }
-  } catch (err) {
-    results.reqA_missingJwtSecretNonZeroExit = {
-      status: 'PASS',
-      evidence: `Server startup without JWT_SECRET threw exception/error: ${err.message}`
-    };
+    assert.ifError(child.error);
+    assert.strictEqual(child.signal, null);
+    assert.strictEqual(child.status, 1);
+    assert.match(child.stderr, /JWT_SECRET environment variable is required/);
+    assert.doesNotMatch(child.stdout, /listening|connected to MongoDB/i);
   }
+  results.reqA_missingJwtSecretNonZeroExit = {
+    status: 'PASS', evidence: 'Absent, empty and whitespace-only secrets rejected before startup.'
+  };
 
   // 2. Verify Requirement B: Confirm connected database name is exactly kaizen_sprint_test and test credentials protect production
   try {

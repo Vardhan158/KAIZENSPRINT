@@ -196,7 +196,7 @@ router.get('/:id/metrics', authenticateToken, getSprintMetricsController);
 
 router.get('/:id', authenticateToken, async (req, res) => {
   try {
-    const sprint = await Sprint.findById(req.params.id).populate('projectId').populate('members');
+    const sprint = await Sprint.findById(req.params.id).populate('projectId').populate('members', 'name email avatar designation');
     if (!sprint) return res.status(404).json({ error: 'Sprint not found' });
     const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
     const isAssigned = (sprint.members || []).some(member => String(member._id || member) === String(req.user.id));

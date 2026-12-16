@@ -1,0 +1,127 @@
+[
+  {
+    "_id": "6b1786857f0d769d1a614ff2",
+    "name": "Kaizen Care",
+    "key": "KC",
+    "description": "Implementation of the Kaizen care",
+    "lead": "6b17865e7f0d769d1a614fbe",
+    "members": [
+      "6b17865e7f0d769d1a614fbe"
+    ],
+    "startDate": "2026-12-08",
+    "endDate": "2026-12-31",
+    "priority": "High",
+    "methodology": "Scrum",
+    "status": "Active",
+    "projectColor": "from-indigo-500 to-purple-500",
+    "emailNotificationVersion": 1,
+    "createdAt": "2026-12-08T04:24:37.594Z",
+    "__v": 0
+  },
+  {
+    "_id": "6b18e28a49732cdaf2353a68",
+    "name": "Warehub",
+    "key": "MTU",
+    "description": "An Enterprise Grade warehouse management system.",
+    "lead": "6b18e1e449732cdaf23539a5",
+    "members": [
+      "6b18e1e449732cdaf23539a5"
+    ],
+    "startDate": "2026-12-07",
+    "endDate": "2026-12-14",
+    "priority": "High",
+    "methodology": "Scrum",
+    "status": "Active",
+    "projectColor": "from-indigo-500 to-purple-500",
+    "emailNotificationVersion": 1,
+    "createdAt": "2026-12-09T05:09:30.498Z",
+    "__v": 0
+  },
+  {
+    "_id": "6b18e2e549732cdaf2353ad8",
+    "name": "Warehub 360",
+    "key": "W360",
+    "description": "An Enterprise Grade 360 warehouse management System.",
+    "lead": "6b18e1b149732cdaf235396b",
+    "members": [
+      "6b18e1b149732cdaf235396b",
+      "6b18e17849732cdaf2353931",
+      "6b18e1e449732cdaf23539a5"
+    ],
+    "startDate": "2026-12-07",
+    "endDate": "2026-12-11",
+    "priority": "High",
+    "methodology": "Scrum",
+    "status": "Active",
+    "projectColor": "from-indigo-500 to-purple-500",
+    "emailNotificationVersion": 1,
+    "createdAt": "2026-12-09T05:11:01.913Z",
+    "__v": 0
+  },
+  {
+    "_id": "6b18e34f49732cdaf2353b60",
+    "name": "Tele-consultation",
+    "key": "TECO",
+    "description": "An Enterprise grade tele consultation software solution.",
+    "lead": "6b18e11c49732cdaf23538f0",
+    "members": [
+      "6b18e11c49732cdaf23538f0",
+      "6b17865e7f0d769d1a614fbe"
+    ],
+    "startDate": "2026-12-07",
+    "endDate": "2026-12-14",
+    "priority": "High",
+    "methodology": "Scrum",
+    "status": "Active",
+    "projectColor": "from-indigo-500 to-purple-500",
+    "emailNotificationVersion": 1,
+    "createdAt": "2026-12-09T05:12:47.948Z",
+    "__v": 0
+  },
+  {
+    "_id": "6b18e49749732cdaf2353c2d",
+    "name": "Ukraine Headquarters and region management",
+    "key": "UHARM",
+    "description": "An Enterprise grade Government based region and headquarters management system.",
+    "lead": "6b17865e7f0d769d1a614fbe",
+    "members": [
+      "6b17865e7f0d769d1a614fbe",
+      "6b18e17849732cdaf2353931",
+      "6b18e11c49732cdaf23538f0",
+      "6b18e20849732cdaf23539db",
+      "6b18e22849732cdaf2353a10",
+      "6b18e1b149732cdaf235396b"
+    ],
+    "startDate": "2026-12-14",
+    "endDate": "2027-06-30",
+    "priority": "Medium",
+    "methodology": "Scrum",
+    "status": "Active",
+    "projectColor": "from-indigo-500 to-purple-500",
+    "emailNotificationVersion": 1,
+    "createdAt": "2026-12-09T05:18:15.133Z",
+    "__v": 0
+  },
+  {
+    "_id": "6b18e4f449732cdaf2353cd2",
+    "name": "Property management system",
+    "key": "PMS",
+    "description": "An Quatar bases Enterprise grade property management system.",
+    "lead": "6b18e17849732cdaf2353931",
+    "members": [
+      "6b18e17849732cdaf2353931",
+      "6b18e22849732cdaf2353a10",
+      "6b18e20849732cdaf23539db",
+      "6b17865e7f0d769d1a614fbe"
+    ],
+    "startDate": "2026-12-07",
+    "endDate": "2027-02-28",
+    "priority": "Medium",
+    "methodology": "Scrum",
+    "status": "Active",
+    "projectColor": "from-indigo-500 to-purple-500",
+    "emailNotificationVersion": 1,
+    "createdAt": "2026-12-09T05:19:48.824Z",
+    "__v": 0
+  }
+]

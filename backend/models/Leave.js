@@ -10,4 +10,6 @@ const leaveSchema = new mongoose.Schema({
 
 leaveSchema.index({ userId: 1, status: 1, startDate: 1, endDate: 1 });
 
+leaveSchema.plugin(require('../middleware/organizationScope').organizationScope);
+
 module.exports = mongoose.models.Leave || mongoose.model('Leave', leaveSchema, 'leaves');

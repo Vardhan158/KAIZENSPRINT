@@ -4,21 +4,16 @@ const { getUsers, getProfile, getEmployeeFormOptions, createUser, updateUser, up
 const { authenticateToken } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 
-const requireAdmin = (req, res, next) => {
-  if (String(req.user?.role).toLowerCase() !== 'admin') {
-    return res.status(403).json({ error: 'Only administrators can perform this action.' });
-  }
-  next();
-};
+const { requireAdmin, authorizeEmployeeAccess } = require('../middleware/authorization');
 
 router.get('/', authenticateToken, getUsers);
 router.get('/profile', authenticateToken, getProfile);
 router.get('/form-options', authenticateToken, getEmployeeFormOptions);
-router.post('/', authenticateToken, upload.single('profilePhoto'), createUser);
+router.post('/', authenticateToken, requireAdmin, upload.single('profilePhoto'), createUser);
 router.put('/profile', authenticateToken, upload.single('profilePhoto'), updateProfile);
 router.put('/change-password', authenticateToken, changePassword);
-router.patch('/:id', authenticateToken, requireAdmin, upload.single('profilePhoto'), updateUser);
-router.patch('/:id/status', authenticateToken, requireAdmin, updateEmployeeStatus);
-router.delete('/:id', authenticateToken, requireAdmin, deleteEmployee);
+router.patch('/:id', authenticateToken, requireAdmin, authorizeEmployeeAccess, upload.single('profilePhoto'), updateUser);
+router.patch('/:id/status', authenticateToken, requireAdmin, authorizeEmployeeAccess, updateEmployeeStatus);
+router.delete('/:id', authenticateToken, requireAdmin, authorizeEmployeeAccess, deleteEmployee);
 
 module.exports = router;

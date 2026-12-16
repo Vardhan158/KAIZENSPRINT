@@ -11,6 +11,7 @@ const settingSchema = new mongoose.Schema({
   },
   departments: [{ type: Object }],
   designations: [{ type: Object }],
+  holidayCalendar: [{ type: Object }],
   workingDays: { type: Object },
   sprintDefaults: { type: Object },
   issuePriorities: [{ type: Object }],
@@ -18,5 +19,7 @@ const settingSchema = new mongoose.Schema({
   accountSecurity: { type: Object },
   updatedAt: { type: Date, default: Date.now }
 });
+
+settingSchema.plugin(require('../middleware/organizationScope').organizationScope);
 
 module.exports = mongoose.models.Setting || mongoose.model('Setting', settingSchema);

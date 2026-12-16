@@ -1,4 +1,6 @@
 require('dotenv').config();
+// Validate before loading the app, connecting to MongoDB or opening a socket.
+require('../config/jwt').getJwtSecret();
 const http = require('http');
 const { Server } = require('socket.io');
 

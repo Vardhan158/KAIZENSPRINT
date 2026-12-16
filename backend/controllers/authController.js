@@ -2,12 +2,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
-const getJwtSecret = () => {
-  if (!process.env.JWT_SECRET) {
-    throw new Error('FATAL: JWT_SECRET environment variable is required.');
-  }
-  return process.env.JWT_SECRET;
-};
+const { getJwtSecret } = require('../config/jwt');
 
 const login = async (req, res) => {
   try {

@@ -1,5 +1,7 @@
 process.env.NODE_ENV = 'test';
-require('dotenv').config();
+process.env.JWT_SECRET = require('node:crypto').randomBytes(48).toString('hex');
+const { test } = require('node:test');
+const { MongoMemoryServer } = require('mongodb-memory-server-core');
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -18,7 +20,10 @@ const Setting = require('../models/Setting');
 const Notification = require('../models/Notification');
 const Leave = require('../models/Leave');
 
-async function run() {
+test('dashboard integration', async t => {
+  const db = await MongoMemoryServer.create({ instance: { ip: '127.0.0.1' } });
+  t.after(() => db.stop());
+  process.env.MONGODB_URI = db.getUri('kaizen_sprint_test');
   const uri = getDbUri();
   assert.match(uri, /kaizen_sprint_test/, 'Integration tests must use the isolated test database');
   await mongoose.connect(uri);
@@ -32,24 +37,26 @@ async function run() {
       { name: 'Alice Rivera', email: 'alice@test.invalid', role: 'employee', designation: 'Frontend Engineer', workingHoursPerDay: 8, availabilityPercentage: 50, avatar: 'https://invalid.test/avatar.png' },
       { name: 'Bob Chen', email: 'bob@test.invalid', role: 'employee', designation: 'QA Engineer', workingHoursPerDay: 6, availabilityPercentage: 100, avatar: '' }
     ]);
-    const project = await Project.create({
-      name: 'Dashboard Verification', key: 'DASH', description: 'Isolated integration fixture', lead: admin._id,
-      members: [alice._id, bob._id], startDate: '2026-11-01', endDate: '2026-12-31', status: 'Active'
-    });
-    const emptyProject = await Project.create({
-      name: 'Existing Empty Project', key: 'EMPTY', description: 'Project with no tasks', lead: admin._id,
-      members: [], startDate: '2026-11-01', endDate: '2026-12-31', status: 'Active'
-    });
     const planningStart = new Date();
     planningStart.setUTCDate(planningStart.getUTCDate() - ((planningStart.getUTCDay() + 6) % 7));
     const planningEnd = new Date(planningStart);
     planningEnd.setUTCDate(planningStart.getUTCDate() + 11);
     const sprint = await Sprint.create({
-      name: 'Verification Sprint', projectId: project._id, status: 'active', members: [alice._id, bob._id],
+      name: 'Verification Sprint', goal: 'Verify delivery metrics', status: 'active', members: [alice._id, bob._id],
       startDate: planningStart.toISOString().slice(0, 10), endDate: planningEnd.toISOString().slice(0, 10), capacityHours: 60, plannedStoryPoints: 18
     });
-    const future = new Date(Date.now() + 7 * 86400000).toISOString();
-    const past = new Date(Date.now() - 86400000).toISOString();
+    await assert.rejects(Project.create({ name: 'Unlinked', key: 'NONE', lead: admin._id }),
+      /Projects require at least one associated sprint/);
+    const project = await Project.create({
+      name: 'Dashboard Verification', key: 'DASH', description: 'Isolated integration fixture', lead: admin._id, sprintIds: [sprint._id],
+      members: [alice._id, bob._id], startDate: sprint.startDate, endDate: sprint.endDate, status: 'Active'
+    });
+    const emptyProject = await Project.create({
+      name: 'Existing Empty Project', key: 'EMPTY', description: 'Project with no tasks', lead: admin._id, sprintIds: [sprint._id],
+      members: [], startDate: sprint.startDate, endDate: sprint.endDate, status: 'Active'
+    });
+    const future = sprint.endDate;
+    const past = sprint.startDate;
     const base = { projectId: project._id, sprintId: sprint._id, reporterId: admin._id, priority: 'medium' };
     const tasks = await Task.create([
       { ...base, taskId: 'DASH-1', title: 'Backlog task', status: 'backlog', assigneeId: alice._id, estimatedHours: 2, dueDate: future },
@@ -57,7 +64,7 @@ async function run() {
       { ...base, taskId: 'DASH-3', title: 'Blocked task', status: 'in_progress', assigneeId: alice._id, estimatedHours: 6, dependencies: 'DASH-2', dueDate: future },
       { ...base, taskId: 'DASH-4', title: 'Review task', status: 'review', assigneeId: bob._id, estimatedHours: 8, dueDate: future },
       { ...base, taskId: 'DASH-5', title: 'Overdue testing task', status: 'testing', assigneeId: bob._id, estimatedHours: 10, dueDate: past },
-      { ...base, taskId: 'DASH-6', title: 'Done task', status: 'done', assigneeId: bob._id, estimatedHours: 12, dueDate: past }
+      { ...base, taskId: 'DASH-6', title: 'Done task', status: 'done', assigneeId: bob._id, assigneeCompletions: [{ user: bob._id, completed: true }], estimatedHours: 12, dueDate: past }
     ]);
     await AuditLog.create({ performedBy: admin._id, userName: admin.name, action: 'TASK_UPDATED', module: 'Tasks', details: 'Updated DASH-3' });
     const monday = new Date();
@@ -73,7 +80,7 @@ async function run() {
     await Leave.create({ userId: alice._id, startDate: thursday, endDate: thursday, status: 'approved', reason: 'Approved test leave' });
     const notification = await Notification.create({ userId: admin._id, title: 'Dashboard test notification', message: 'Isolated fixture', type: 'task_assigned' });
 
-    server = app.listen(0);
+    server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     const token = jwt.sign({ id: admin._id, email: admin.email, role: admin.role, name: admin.name }, JWT_SECRET, { expiresIn: '5m' });
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/dashboard/admin`, { headers: { Authorization: `Bearer ${token}` } });
@@ -92,13 +99,14 @@ async function run() {
     assert.equal(Object.values(body.taskDistribution.workflowStatuses).reduce((sum, count) => sum + count, 0), body.taskDistribution.total);
     assert.equal(body.sprintProgress[0].progress, 17);
     assert.equal(body.sprintHealth[0].health, 'At risk');
-    assert.equal(body.projectProgress[0].progress, 17);
+    const populatedProject = body.projectProgress.find(item => String(item._id) === project.id);
+    assert.equal(populatedProject.progress, 17);
     const emptyProjectProgress = body.projectProgress.find(item => String(item._id) === String(emptyProject._id));
     assert.deepEqual({ totalTasks: emptyProjectProgress.totalTasks, completedTasks: emptyProjectProgress.completedTasks, progress: emptyProjectProgress.progress }, { totalTasks: 0, completedTasks: 0, progress: 0 });
     const projectReportResponse = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/reports/project-progress`, { headers: { Authorization: `Bearer ${token}` } });
     assert.equal(projectReportResponse.status, 200);
     const projectReport = await projectReportResponse.json();
-    assert.equal(projectReport.find(item => String(item.projectId) === String(project._id)).progress, body.projectProgress[0].progress);
+    assert.equal(projectReport.find(item => String(item.projectId) === String(project._id)).progress, populatedProject.progress);
     assert.equal(body.recentActivities.length, 1);
     assert.equal(body.upcomingDeadlines.length, 4);
     assert.equal(body.systemHealth.database, 'Connected');
@@ -142,7 +150,7 @@ async function run() {
     });
     assert.equal(forbiddenSprintCreate.status, 403);
 
-    sprint.status = 'planning';
+    sprint.status = 'planned';
     await sprint.save();
     const noPeriodResponse = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/dashboard/admin`, { headers: { Authorization: `Bearer ${token}` } });
     const noPeriodBody = await noPeriodResponse.json();
@@ -151,26 +159,26 @@ async function run() {
 
     const actionHeaders = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
     const addEmployeeResponse = await fetch(`http://127.0.0.1:${server.address().port}/api/users`, {
-      method: 'POST', headers: actionHeaders, body: JSON.stringify({ name: 'Action Test User', email: 'action-user@test.invalid', designation: 'Engineer', workingHoursPerDay: 7 })
+      method: 'POST', headers: actionHeaders, body: JSON.stringify({ name: 'Action Test User', email: 'action-user@test.invalid', password: require('node:crypto').randomBytes(16).toString('hex') + 'Aa1!', designation: 'Engineer', workingHoursPerDay: 7 })
     });
     assert.equal(addEmployeeResponse.status, 200);
     const planSprintResponse = await fetch(`http://127.0.0.1:${server.address().port}/api/sprints`, {
-      method: 'POST', headers: actionHeaders, body: JSON.stringify({ name: 'Action Test Sprint', projectId: project._id, startDate: future, endDate: future, members: [] })
+      method: 'POST', headers: actionHeaders, body: JSON.stringify({ name: 'Action Test Sprint', goal: 'Plan work', startDate: sprint.startDate, endDate: sprint.endDate, members: [] })
     });
     assert.equal(planSprintResponse.status, 200);
     const createTaskResponse = await fetch(`http://127.0.0.1:${server.address().port}/api/tasks`, {
-      method: 'POST', headers: actionHeaders, body: JSON.stringify({ title: 'Action Test Task', projectId: project._id, dueDate: future, status: 'todo' })
+      method: 'POST', headers: actionHeaders, body: JSON.stringify({ title: 'Action Test Task', projectId: project._id, sprintId: sprint._id, assigneeIds: [alice._id], estimatedHours: 2, dueDate: sprint.endDate, status: 'todo' })
     });
     assert.equal(createTaskResponse.status, 200);
 
     const dashboardSource = fs.readFileSync(path.join(__dirname, '../../frontend/src/views/DashboardView.jsx'), 'utf8');
     const appSource = fs.readFileSync(path.join(__dirname, '../../frontend/src/App.jsx'), 'utf8');
     const notificationSource = fs.readFileSync(path.join(__dirname, '../../frontend/src/components/NotificationDropdown.jsx'), 'utf8');
-    for (const expectedText of ['Loading dashboard data', 'Dashboard data is unavailable', 'No project data available.', 'No active sprint data available.', 'No employee workload data available.']) {
+    for (const expectedText of ['Loading dashboard data', 'Dashboard data is unavailable', 'No project data available.', 'No Active Sprints Found', 'No employee workload data available.']) {
       assert.equal(dashboardSource.includes(expectedText), true);
     }
     for (const expectedText of ['Searching workspace…', 'Search is temporarily unavailable.', 'No matching records found.', 'setShowSprintModal(true)', 'setShowUserModal(true)', 'setShowTaskModal(true)']) {
-      assert.equal(appSource.includes(expectedText), true);
+      assert.equal(appSource.includes(expectedText), true, expectedText);
     }
     for (const expectedText of ['Loading notifications…', 'Notifications are unavailable.', 'No notifications right now.']) {
       assert.equal(notificationSource.includes(expectedText), true);
@@ -207,7 +215,7 @@ async function run() {
       taskDistribution: body.taskDistribution,
       sprintProgress: body.sprintProgress[0].progress,
       sprintHealth: body.sprintHealth[0].health,
-      projectProgress: body.projectProgress[0].progress,
+      projectProgress: populatedProject.progress,
       emptyProjectProgress: { totalTasks: 0, completedTasks: 0, progress: 0 },
       workload: body.workload.map(item => ({ name: item.user.name, designation: item.user.designation, allocatedHours: item.estimatedHours, capacityHours: item.capacity })),
       recentActivities: body.recentActivities.length,
@@ -229,9 +237,4 @@ async function run() {
       await mongoose.disconnect();
     }
   }
-}
-
-run().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
 });

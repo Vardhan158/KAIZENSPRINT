@@ -1,0 +1,47 @@
+[
+  {
+    "_id": "6b17a7a213652b07f3b61f88",
+    "taskId": "KC-101",
+    "title": "Implement Patient Appointment Booking",
+    "description": "Implement patient appointment booking with doctor selection, slot availability and booking confirmation.",
+    "acceptanceCriteria": "",
+    "projectId": "6b1786857f0d769d1a614ff2",
+    "sprintId": "6b179298b827e529327f08be",
+    "assigneeId": "6b17865e7f0d769d1a614fbe",
+    "reporterId": "6b1785bb7f0d769d1a614f23",
+    "parentTaskId": null,
+    "epicName": "General Epic",
+    "status": "done",
+    "priority": "high",
+    "storyPoints": 5,
+    "estimatedHours": 16,
+    "startDate": "2026-12-08",
+    "dueDate": "2026-12-11",
+    "dependencies": "",
+    "labels": [],
+    "auditHistory": [
+      {
+        "action": "TASK_CREATED",
+        "performedBy": "6b1785bb7f0d769d1a614f23",
+        "details": "Created task KC-101: Implement Patient Appointment Booking",
+        "timestamp": "2026-12-08T06:45:54.317Z",
+        "_id": "6b17a7a213652b07f3b61f89"
+      },
+      {
+        "action": "STATUS_CHANGED",
+        "performedBy": "6b17865e7f0d769d1a614fbe",
+        "details": "Marked task KC-101 as completed",
+        "timestamp": "2026-12-08T06:54:31.469Z",
+        "_id": "6b17a9a7189345b7a7f8b3e2"
+      }
+    ],
+    "type": "task",
+    "orderIndex": 0,
+    "emailNotificationVersion": 1,
+    "attachments": [],
+    "comments": [],
+    "workLogs": [],
+    "createdAt": "2026-12-08T06:45:54.322Z",
+    "__v": 1
+  }
+]

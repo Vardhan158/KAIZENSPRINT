@@ -1,3 +1,4 @@
+const { isPendingInvitation } = require('../utils/accountStatus');
 const mongoose = require('mongoose');
 
 const userSchema = new mongoose.Schema({
@@ -22,6 +23,7 @@ const userSchema = new mongoose.Schema({
   accountStatus: { type: String, default: 'Active' },
   status: { type: String, default: 'ACTIVE' },
   deletedAt: { type: Date, default: null },
+  googleId: { type: String, select: false },
   emailVerified: { type: Boolean, default: true },
   tokenVersion: { type: Number, default: 0 },
   activationTokenHash: { type: String, default: null, select: false },
@@ -46,6 +48,12 @@ userSchema.pre('save', function (next) {
     next();
     return;
   }
+  if (isPendingInvitation(this)) {
+    this.accountStatus = 'Pending Invitation';
+    this.status = 'PENDING_INVITATION';
+    this.emailVerified = false;
+    return next();
+  }
   const statusStr = String(this.accountStatus || this.status || 'Active').toLowerCase();
   if (statusStr.includes('inactive')) {
     this.accountStatus = 'Inactive';
@@ -56,5 +64,7 @@ userSchema.pre('save', function (next) {
   }
   next();
 });
+
+userSchema.plugin(require('../middleware/organizationScope').organizationScope);
 
 module.exports = mongoose.models.User || mongoose.model('User', userSchema, 'users');

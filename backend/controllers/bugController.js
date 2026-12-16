@@ -71,6 +71,22 @@ const createBug = async (req, res) => {
   }
 };
 
+// Both the status selector and the employee work form follow the same lifecycle.
+const nextStage = new Map([
+  ['Reported', 'Triaged'], ['Triaged', 'Assigned'], ['Assigned', 'In Progress'],
+  ['In Progress', 'Retesting'], ['Retesting', 'Closed'], ['Closed', 'Reopened'],
+  ['Reopened', 'In Progress']
+]);
+
+function transitionBug(bug, stage) {
+  if (stage === bug.workflowStatus) return true;
+  if (nextStage.get(bug.workflowStatus) !== stage) return false;
+  bug.workflowStatus = stage;
+  if (stage === 'Closed') bug.resolvedAt = new Date();
+  if (stage === 'Reopened') bug.resolvedAt = undefined;
+  return true;
+}
+
 const updateBugStatus = async (req, res) => {
   try {
     const { workflowStatus } = req.body;
@@ -83,9 +99,8 @@ const updateBugStatus = async (req, res) => {
       return res.status(403).json({ error: 'Access denied. You can only update your assigned bugs.' });
     }
 
-    bug.workflowStatus = workflowStatus || bug.workflowStatus;
-    if (workflowStatus === 'Resolved' || workflowStatus === 'Closed') {
-      bug.resolvedAt = new Date();
+    if (!workflowStatus || !transitionBug(bug, workflowStatus)) {
+      return res.status(400).json({ error: 'Invalid bug workflow transition.' });
     }
     await bug.save();
 
@@ -113,6 +128,12 @@ const updateAssignedBug = async (req, res) => {
       return res.status(403).json({ error: 'Access denied. You can only work on your assigned bugs.' });
     }
     if (req.body.assignedTo && !isAdmin) return res.status(403).json({ error: 'Only admins can assign bugs.' });
+
+    const { workflowStatus, resolutionNotes } = req.body;
+    if (workflowStatus !== undefined && !transitionBug(bug, workflowStatus)) {
+      return res.status(400).json({ error: 'Invalid bug workflow transition.' });
+    }
+    if (resolutionNotes) bug.resolutionNotes = resolutionNotes;
 
     const previousAssigneeId = String(bug.assignedTo || '');
     const nextAssigneeId = req.body.assignedTo ? String(req.body.assignedTo) : previousAssigneeId;

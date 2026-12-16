@@ -94,6 +94,8 @@ sprintSchema.pre(['findOneAndUpdate', 'updateOne', 'updateMany', 'findOneAndDele
   }
 });
 
+sprintSchema.plugin(require('../../../middleware/organizationScope').organizationScope, { sprints: true });
+
 module.exports = mongoose.models.Sprint || mongoose.model('Sprint', sprintSchema, 'sprints');
 
 

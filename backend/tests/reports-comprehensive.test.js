@@ -1,4 +1,4 @@
-require('dotenv').config();
+if (process.env.PLANNER_INTEGRATION_RUNNER !== '1') { require('./run-regression').isolate(__filename); }
 const assert = require('assert');
 const mongoose = require('mongoose');
 const http = require('http');
@@ -14,7 +14,6 @@ const { JWT_SECRET } = require('../middleware/auth');
 
 async function runReportsVerification() {
   const dbUri = getDbUri();
-  console.log(`[Reports Verification] Connecting to MongoDB: ${dbUri}`);
   await mongoose.connect(dbUri);
 
   const admin = await User.findOne({ role: 'admin' });
@@ -22,7 +21,7 @@ async function runReportsVerification() {
   const token = jwt.sign({ id: admin._id, email: admin.email, role: 'admin', name: admin.name }, JWT_SECRET, { expiresIn: '1h' });
 
   const server = http.createServer(app);
-  await new Promise(resolve => server.listen(0, resolve));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
   const baseURL = `http://127.0.0.1:${port}`;
 
@@ -56,13 +55,40 @@ async function runReportsVerification() {
     const bugs = await bugsRes.json();
     const sprints = await sprintsRes.json();
     const projects = await projectsRes.json();
-    const users = await usersRes.json();
+    for (const response of [tasksRes, bugsRes, sprintsRes, projectsRes, usersRes]) {
+      assert.strictEqual(response.status, 200, response.url);
+    }
+    // App.extractUsers consumes the legacy { users, options } response.
+    const { users, options } = await usersRes.json();
+    assert.ok(Array.isArray(options.departments));
+    assert.ok(Array.isArray(options.designations));
 
     assert.ok(Array.isArray(tasks), 'Tasks API must return array');
     assert.ok(Array.isArray(bugs), 'Bugs API must return array');
     assert.ok(Array.isArray(sprints), 'Sprints API must return array');
     assert.ok(Array.isArray(projects), 'Projects API must return array');
     assert.ok(Array.isArray(users), 'Users API must return array');
+
+    assert.ok(users.length && tasks.length && projects.length && sprints.length);
+    assert.ok(users.every(user => !('password' in user) && !('passwordHash' in user)));
+    for (const [name, fields] of Object.entries({
+      burndown: ['dayLabels', 'ideal', 'actual'], burnup: ['totalScope', 'completed'],
+      velocity: ['sprints', 'commitment', 'completed'], workload: [], overdue: [],
+      bugs: [], 'project-progress': [], 'time-tracking': ['totalLoggedHours', 'estimatedHours'],
+      'cycle-time': ['averageCycleTimeDays', 'leadTimeDays', 'completedCount']
+    })) {
+      const res = await fetch(baseURL + '/api/v1/reports/' + name, { headers: { Authorization: 'Bearer ' + token } });
+      assert.strictEqual(res.status, 200, name);
+      const data = await res.json();
+      if (!fields.length) assert.ok(Array.isArray(data), name);
+      for (const field of fields) {
+        if (['time-tracking', 'cycle-time'].includes(name)) assert.ok(Number.isFinite(data[field]), field);
+        else assert.ok(Array.isArray(data[field]), field);
+      }
+      if (name === 'project-progress') assert.strictEqual(data[0].totalTasks, tasks.length);
+      if (name === 'workload') assert.strictEqual(data.length, tasks.length);
+      if (name === 'time-tracking') assert.strictEqual(data.estimatedHours, tasks.reduce((sum, task) => sum + task.estimatedHours, 0));
+    }
 
     // 2. Verify all 11 reports data consistency & calculations against DB
     for (const repId of reportIds) {
@@ -155,7 +181,7 @@ async function runReportsVerification() {
     }
 
   } catch (err) {
-    console.error('[Verification Error]', err);
+    throw err;
   } finally {
     await new Promise(resolve => server.close(resolve));
     await mongoose.disconnect();
@@ -169,7 +195,8 @@ async function runReportsVerification() {
   }
   console.log('==================================================');
 
-  const allPassed = Object.values(results).every(r => r === 'PASS');
+  const allPassed = reportIds.every(id => results[id] === 'PASS');
+  assert.ok(allPassed);
   console.log(`OVERALL REPORTS VERIFICATION: ${allPassed ? 'PASS' : 'FAIL'}`);
 }
 

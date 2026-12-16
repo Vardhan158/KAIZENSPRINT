@@ -6,18 +6,11 @@ const Sprint = require('../../../models/Sprint');
 const mongoose = require('mongoose');
 const Task = require('../../../models/Task');
 const { authenticateToken } = require('../../../middleware/auth');
-const { authorizeProjectAccess } = require('../../../middleware/authorization');
+const { authorizeProjectAccess, requireAdmin, authorizeProjectMembers } = require('../../../middleware/authorization');
 const { getPaginationAndFilters } = require('../../middleware/pagination');
 const { queueAssignmentEmail } = require('../../../services/EmailNotificationService');
 const { getProjectMetrics } = require('../../../services/projectMetrics');
 const { getTaskAssigneeIds, assigneeFilter } = require('../../../utils/taskAssigneeQuery');
-
-const requireAdmin = (req, res, next) => {
-  if (String(req.user?.role || '').toLowerCase() !== 'admin') {
-    return res.status(403).json({ error: 'Access denied. Admin privileges required.' });
-  }
-  next();
-};
 
 // GET /projects
 router.get('/', authenticateToken, async (req, res) => {
@@ -49,7 +42,7 @@ router.get('/', authenticateToken, async (req, res) => {
 });
 
 // POST /projects (Admin only)
-router.post('/', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/', authenticateToken, requireAdmin, authorizeProjectMembers, async (req, res) => {
   try {
     const { sprintIds, name, key, lead, description, startDate, endDate } = req.body;
     if (!String(name || '').trim() || !String(key || '').trim() || !lead) {
@@ -203,7 +196,7 @@ router.delete('/:id/members/:employeeId', authenticateToken, requireAdmin, autho
 // GET /projects/:id/overview
 router.get('/:id/overview', authenticateToken, authorizeProjectAccess, async (req, res) => {
   try {
-    const project = await Project.findById(req.params.id).populate('lead').populate('members');
+    const project = await Project.findById(req.params.id).populate('lead').populate('members', 'name email avatar designation');
     if (!project) return res.status(404).json({ error: 'Project not found' });
     const metrics = await getProjectMetrics([project._id]);
     res.json({ project, ...(metrics.get(String(project._id)) || {}) });

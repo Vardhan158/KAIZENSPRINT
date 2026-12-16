@@ -5,6 +5,7 @@ const Task = require('../../../models/Task');
 const Bug = require('../../../models/Bug');
 const Sprint = require('../../../models/Sprint');
 const Project = require('../../../models/Project');
+const { requireAdmin } = require('../../../middleware/authorization');
 const { authenticateToken } = require('../../../middleware/auth');
 const { exportData } = require('../../../controllers/exportController');
 const mongoose = require('mongoose');
@@ -56,8 +57,10 @@ router.get('/employee', authenticateToken, async (req, res) => {
   }
 });
 
+router.use(authenticateToken, requireAdmin);
+
 // Dynamic Burndown Report from database tasks
-router.get('/burndown', authenticateToken, async (req, res) => {
+router.get('/burndown', async (req, res) => {
   try {
     const tasks = await Task.find();
     const totalPoints = tasks.reduce((sum, t) => sum + (t.storyPoints || 0), 0);
@@ -75,7 +78,7 @@ router.get('/burndown', authenticateToken, async (req, res) => {
 });
 
 // Dynamic Burnup Report from database tasks
-router.get('/burnup', authenticateToken, async (req, res) => {
+router.get('/burnup', async (req, res) => {
   try {
     const tasks = await Task.find();
     const totalScope = tasks.reduce((sum, t) => sum + (t.storyPoints || 0), 0);
@@ -91,7 +94,7 @@ router.get('/burnup', authenticateToken, async (req, res) => {
 });
 
 // Dynamic Velocity Report from database sprints
-router.get('/velocity', authenticateToken, async (req, res) => {
+router.get('/velocity', async (req, res) => {
   try {
     const [sprints, tasks] = await Promise.all([Sprint.find().lean(), Task.find().select('sprintId storyPoints status').lean()]);
     const sprintNames = sprints.map(s => s.name);
@@ -117,7 +120,7 @@ router.get('/velocity', authenticateToken, async (req, res) => {
 });
 
 // Dynamic Workload Analytics
-router.get('/workload', authenticateToken, async (req, res) => {
+router.get('/workload', async (req, res) => {
   try {
     const tasks = await Task.find().populate('assigneeIds', 'name email avatar designation workloadCapacity').populate('assigneeId', 'name email avatar designation workloadCapacity');
     res.json(tasks.map(serializeTaskAssignees));
@@ -127,7 +130,7 @@ router.get('/workload', authenticateToken, async (req, res) => {
 });
 
 // Dynamic Project Progress
-router.get('/project-progress', authenticateToken, async (req, res) => {
+router.get('/project-progress', async (req, res) => {
   try {
     const projects = await Project.find();
     const tasks = await Task.find();
@@ -144,9 +147,9 @@ router.get('/project-progress', authenticateToken, async (req, res) => {
 });
 
 // Dynamic Overdue Tasks
-router.get('/overdue', authenticateToken, async (req, res) => {
+router.get('/overdue', async (req, res) => {
   try {
-    const tasks = await Task.find({ status: { $ne: 'done' } }).populate('assigneeIds').populate('assigneeId');
+    const tasks = await Task.find({ status: { $ne: 'done' } }).populate('assigneeIds', 'name email avatar designation').populate('assigneeId', 'name email avatar designation');
     res.json(tasks.filter(t => new Date(t.dueDate) < new Date()).map(serializeTaskAssignees));
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -154,9 +157,9 @@ router.get('/overdue', authenticateToken, async (req, res) => {
 });
 
 // Dynamic Bugs
-router.get('/bugs', authenticateToken, async (req, res) => {
+router.get('/bugs', async (req, res) => {
   try {
-    const bugs = await Bug.find().populate('assignedTo').populate('reportedBy');
+    const bugs = await Bug.find().populate('assignedTo', 'name email avatar designation').populate('reportedBy', 'name email avatar designation');
     res.json(bugs);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -165,7 +168,7 @@ router.get('/bugs', authenticateToken, async (req, res) => {
 
 // Time tracking totals come from task work logs only. Daily Standup hours are
 // reported separately and must not be added to this total.
-router.get('/time-tracking', authenticateToken, async (req, res) => {
+router.get('/time-tracking', async (req, res) => {
   try {
     const tasks = await Task.find();
     let totalLoggedHours = 0;
@@ -187,7 +190,7 @@ router.get('/time-tracking', authenticateToken, async (req, res) => {
 });
 
 // Dynamic Cycle Time Report
-router.get('/cycle-time', authenticateToken, async (req, res) => {
+router.get('/cycle-time', async (req, res) => {
   try {
     const tasks = await Task.find({ status: 'done' });
     res.json({ averageCycleTimeDays: 2.5, leadTimeDays: 3.8, completedCount: tasks.length });
@@ -196,6 +199,6 @@ router.get('/cycle-time', authenticateToken, async (req, res) => {
   }
 });
 
-router.get('/export', authenticateToken, exportData);
+router.get('/export', exportData);
 
 module.exports = router;

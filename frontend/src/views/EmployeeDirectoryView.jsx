@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
-import { Eye, Pencil, Search, UserMinus, UserPlus, Users, UserCheck, UserX, X, Trash2 } from 'lucide-react';
+import { Mail, Eye, Pencil, Search, UserMinus, UserPlus, Users, UserCheck, UserX, X, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import EditUserModal from '../modals/EditUserModal';
@@ -8,11 +8,12 @@ import toast from '../utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'https://kaizensprint.onrender.com';
-const emptySummary = { total: 0, active: 0, inactive: 0 };
+const emptySummary = { total: 0, active: 0, inactive: 0, pendingInvitation: 0 };
 
 const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
 
 const statusStyle = {
+  'Pending Invitation': 'bg-amber-50 text-amber-700 border-amber-200',
   Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   Inactive: 'bg-slate-100 text-slate-600 border-slate-200'
 };
@@ -108,7 +109,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
       requestVersionRef.current += 1;
       cacheRef.current.clear();
       setEmployees(prev => prev.filter(emp => String(emp._id) !== String(deletingEmployee._id)));
-      setSummary(prev => ({ ...prev, total: Math.max(0, prev.total - 1), active: Math.max(0, prev.active - (deletingEmployee.accountStatus === 'Inactive' ? 0 : 1)), inactive: Math.max(0, prev.inactive - (deletingEmployee.accountStatus === 'Inactive' ? 1 : 0)) }));
+      setSummary(prev => ({ ...prev, total: Math.max(0, prev.total - 1), active: Math.max(0, prev.active - (deletingEmployee.accountStatus === 'Active' ? 1 : 0)), pendingInvitation: Math.max(0, prev.pendingInvitation - (deletingEmployee.accountStatus === 'Pending Invitation' ? 1 : 0)), inactive: Math.max(0, prev.inactive - (deletingEmployee.accountStatus === 'Inactive' ? 1 : 0)) }));
       toast.success(`${deletingEmployee.name} archived/deleted successfully.`);
       setDeletingEmployee(null);
       await loadDirectory();
@@ -261,6 +262,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
   const metrics = [
     { label: 'Total Employees', value: summary.total, icon: Users, iconClass: 'bg-blue-50 text-[#2563EB]', filterValue: 'All' },
     { label: 'Active', value: summary.active, icon: UserCheck, iconClass: 'bg-emerald-50 text-emerald-600', filterValue: 'Active' },
+    { label: 'Pending Invitation', value: summary.pendingInvitation, icon: Mail, iconClass: 'bg-amber-50 text-amber-700', filterValue: 'Pending Invitation' },
     { label: 'Inactive', value: summary.inactive, icon: UserX, iconClass: 'bg-slate-100 text-slate-600', filterValue: 'Inactive' }
   ];
 
@@ -282,7 +284,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {metrics.map(metric => (
           <MetricCardItem key={metric.label} {...metric} status={status} setStatus={setStatus} state={state} />
         ))}
@@ -323,7 +325,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
             <label className="flex-1 md:flex-none">
               <span className="sr-only">Filter by status</span>
               <select value={status} onChange={event => setStatus(event.target.value)} className="w-full min-w-40 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-[#0F172A] focus:border-indigo-600 focus:outline-none focus:ring-4 focus:ring-indigo-100">
-                <option value="All">All Statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option>
+                <option value="All">All Statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Pending Invitation">Pending Invitation</option>
               </select>
             </label>
             {isFetching && (
@@ -438,7 +440,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {paginatedEmployees.map(employee => {
-                    const employeeStatus = employee.accountStatus === 'Inactive' ? 'Inactive' : 'Active';
+                    const employeeStatus = employee.accountStatus || 'Active';
                     const roleLabel = String(employee.role || 'employee').toLowerCase() === 'admin' ? 'Admin' : 'Employee';
                     return <tr key={employee._id} tabIndex={0} className="group hover:bg-blue-50/60 focus-within:bg-blue-50/70 transition-all duration-200 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-inset">
                       <td className="px-6 py-4">
@@ -482,6 +484,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
                           <button type="button" title="Edit employee account settings" aria-label="Edit employee account settings" onClick={() => setEditingEmployee(employee)} className="rounded-xl p-2 text-indigo-600 hover:bg-indigo-100/80 transition-all active:scale-95 cursor-pointer"><Pencil className="h-4 w-4" /></button>
                           <button
                             type="button"
+                            disabled={employeeStatus === 'Pending Invitation'}
                             title={employeeStatus === 'Inactive' ? 'Reactivate employee account' : 'Deactivate employee account'}
                             aria-label={employeeStatus === 'Inactive' ? 'Reactivate employee account' : 'Deactivate employee account'}
                             onClick={() => setDeactivatingEmployee(employee)}

@@ -1,3 +1,4 @@
+const { isPendingInvitation } = require('../utils/accountStatus');
 const mongoose = require('mongoose');
 const Task = require('../models/Task');
 const Project = require('../models/Project');
@@ -7,6 +8,7 @@ const { getTaskAssigneeIds } = require('../utils/taskAssigneeQuery');
 
 const isActiveEmployee = user => user
   && String(user.role || '').toLowerCase() === 'employee'
+  && !isPendingInvitation(user)
   && !user.deletedAt
   && user.isActive !== false
   && ![user.accountStatus, user.status].filter(Boolean).some(value => ['inactive', 'archived'].includes(String(value).toLowerCase()));

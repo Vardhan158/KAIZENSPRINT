@@ -33,4 +33,6 @@ projectSchema.index({ lead: 1 });
 projectSchema.index({ members: 1 });
 projectSchema.index({ sprintIds: 1 });
 
+projectSchema.plugin(require('../middleware/organizationScope').organizationScope);
+
 module.exports = mongoose.models.Project || mongoose.model('Project', projectSchema);

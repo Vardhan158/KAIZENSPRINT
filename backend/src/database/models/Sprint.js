@@ -27,4 +27,6 @@ sprintSchema.pre('save', function (next) {
   next();
 });
 
+sprintSchema.plugin(require('../../../middleware/organizationScope').organizationScope, { sprints: true });
+
 module.exports = mongoose.models.Sprint || mongoose.model('Sprint', sprintSchema, 'sprints');

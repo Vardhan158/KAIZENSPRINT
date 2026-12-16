@@ -1,0 +1,138 @@
+[
+  {
+    "_id": "6b179298b827e529327f08be",
+    "sprintId": "SPRINT-2026-001",
+    "name": "Sprint 1 - Core Development",
+    "projectId": "6b1786857f0d769d1a614ff2",
+    "goal": "Complete core teleconsultation functionality and integration.",
+    "startDate": "2026-12-08",
+    "endDate": "2026-12-22",
+    "durationWeeks": 2,
+    "members": [
+      "6b17865e7f0d769d1a614fbe"
+    ],
+    "capacityHours": 480,
+    "plannedStoryPoints": 34,
+    "description": "Complete core teleconsultation functionality and integration.",
+    "status": "completed",
+    "emailNotificationVersion": 3,
+    "sprintCode": "SPRINT-2025-377",
+    "createdAt": "2026-12-08T05:16:08.838Z",
+    "__v": 0
+  },
+  {
+    "_id": "6b17b51164070a267e2a7221",
+    "sprintId": "SPRINT-2026-002",
+    "name": "core-backend",
+    "projectId": "6b1786857f0d769d1a614ff2",
+    "goal": "backend implementation",
+    "startDate": "2026-12-08",
+    "endDate": "2026-12-22",
+    "durationWeeks": 2,
+    "members": [
+      "6b17865e7f0d769d1a614fbe"
+    ],
+    "capacityHours": 480,
+    "plannedStoryPoints": 34,
+    "description": "backend implementation",
+    "status": "completed",
+    "emailNotificationVersion": 3,
+    "sprintCode": "SPRINT-2025-469",
+    "createdAt": "2026-12-08T07:43:13.140Z",
+    "sprintNameKey": "core-backend",
+    "__v": 0
+  },
+  {
+    "_id": "6b17d15a4b0dc3c6e7a04ef8",
+    "sprintId": "SPRINT-2026-003",
+    "name": "core frontend",
+    "projectId": "6b1786857f0d769d1a614ff2",
+    "goal": "frontend",
+    "startDate": "2026-12-08",
+    "endDate": "2026-12-22",
+    "durationWeeks": 2,
+    "members": [
+      "6b17865e7f0d769d1a614fbe"
+    ],
+    "capacityHours": 480,
+    "plannedStoryPoints": 34,
+    "description": "frontend",
+    "status": "completed",
+    "closureSnapshot": {
+      "committedTaskCount": 1,
+      "completedTaskCount": 0,
+      "carriedOverTaskCount": 1,
+      "committedTasks": [
+        {
+          "taskMongoId": "6b17b68d64070a267e2a737b",
+          "taskId": "KC-102",
+          "title": "login backend",
+          "description": "hbguv",
+          "status": "todo",
+          "priority": "high",
+          "storyPoints": 3,
+          "estimatedHours": 45,
+          "assigneeId": "6b17865e7f0d769d1a614fbe",
+          "assigneeName": "HarshaVardhan M V",
+          "dueDate": "2026-12-22"
+        }
+      ],
+      "completedTasks": [],
+      "carriedOverTasks": [
+        {
+          "taskMongoId": "6b17b68d64070a267e2a737b",
+          "taskId": "KC-102",
+          "title": "login backend",
+          "description": "hbguv",
+          "status": "todo",
+          "priority": "high",
+          "storyPoints": 3,
+          "estimatedHours": 45,
+          "assigneeId": "6b17865e7f0d769d1a614fbe",
+          "assigneeName": "HarshaVardhan M V",
+          "dueDate": "2026-12-22"
+        }
+      ],
+      "plannedStoryPoints": 3,
+      "completedStoryPoints": 0,
+      "originalAllocatedHours": 45,
+      "sprintCapacityHours": 99,
+      "capacityConfigurationWarning": "",
+      "completionPercentage": 0,
+      "closedAt": "2026-12-08T11:49:09.447Z",
+      "carryoverDestination": {
+        "type": "backlog",
+        "sprintId": null,
+        "sprintName": ""
+      }
+    },
+    "emailNotificationVersion": 3,
+    "sprintCode": "SPRINT-2025-424",
+    "createdAt": "2026-12-08T09:43:54.521Z",
+    "sprintNameKey": "core frontend",
+    "__v": 0
+  },
+  {
+    "_id": "6b18e94c49732cdaf23542fc",
+    "sprintId": "SPRINT-2026-004",
+    "name": "sprint 1",
+    "projectId": "6b18e28a49732cdaf2353a68",
+    "goal": "Checklist validation against warehub application.",
+    "startDate": "2026-12-07",
+    "endDate": "2026-12-11",
+    "durationWeeks": 2,
+    "members": [
+      "6b18e1e449732cdaf23539a5"
+    ],
+    "capacityHours": 480,
+    "plannedStoryPoints": 34,
+    "description": "Checklist validation against warehub application.",
+    "status": "planned",
+    "closureSnapshot": null,
+    "emailNotificationVersion": 1,
+    "sprintCode": "SPRINT-2025-547",
+    "createdAt": "2026-12-09T05:38:20.232Z",
+    "sprintNameKey": "sprint 1",
+    "__v": 0
+  }
+]

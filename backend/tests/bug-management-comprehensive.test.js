@@ -1,4 +1,4 @@
-require('dotenv').config();
+if (process.env.PLANNER_INTEGRATION_RUNNER !== '1') { require('./run-regression').isolate(__filename); }
 const assert = require('assert');
 const mongoose = require('mongoose');
 const http = require('http');
@@ -13,7 +13,6 @@ const { JWT_SECRET } = require('../middleware/auth');
 
 async function runComprehensiveBugTest() {
   const dbUri = getDbUri();
-  console.log(`[Comprehensive Bug Test] Connecting to MongoDB test database: ${dbUri}`);
   await mongoose.connect(dbUri);
 
   // Clean test records
@@ -48,7 +47,7 @@ async function runComprehensiveBugTest() {
   }
 
   const server = http.createServer(app);
-  await new Promise(resolve => server.listen(0, resolve));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
   const baseURL = `http://127.0.0.1:${port}`;
 
@@ -93,6 +92,7 @@ async function runComprehensiveBugTest() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify({ workflowStatus: 'Closed' })
     });
+    assert.equal((await Bug.findById(bug._id)).workflowStatus, 'Reported');
     if (req2.status === 400) {
       results.stageBypassRejection = 'PASS';
     }
@@ -124,14 +124,27 @@ async function runComprehensiveBugTest() {
     let allStepsPassed = true;
 
     for (const step of workflowSteps.slice(1)) {
-      bug.workflowStatus = step;
-      await bug.save();
+      const response = await fetch(baseURL + '/api/bugs/' + bug.id + '/status', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+        body: JSON.stringify({ workflowStatus: step })
+      });
+      assert.strictEqual(response.status, 200, step);
+      assert.strictEqual((await response.json()).workflowStatus, step);
       const reloaded = await Bug.findById(bug._id);
       if (reloaded.workflowStatus !== step) {
         allStepsPassed = false;
       }
     }
     results.sevenStepWorkflow = allStepsPassed ? 'PASS' : 'FAIL';
+
+    const work = async workflowStatus => fetch(baseURL + '/api/bugs/' + bug.id + '/work', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+      body: JSON.stringify({ workflowStatus })
+    });
+    assert.equal((await work('Closed')).status, 400);
+    assert.equal((await work('In Progress')).status, 200);
+    assert.equal((await Bug.findById(bug.id)).workflowStatus, 'In Progress');
 
     // 7. Test Search and Filters via API GET /api/bugs
     const searchRes = await fetch(`${baseURL}/api/bugs`, {
@@ -147,7 +160,7 @@ async function runComprehensiveBugTest() {
     await User.deleteOne({ _id: unauthorizedEmp._id });
 
   } catch (testErr) {
-    console.error('[Test Error]', testErr);
+    throw testErr;
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
@@ -167,6 +180,7 @@ async function runComprehensiveBugTest() {
   console.log(`OVERALL RESULT: ${allPassed ? 'PASS' : 'FAIL'}`);
 
   await mongoose.disconnect();
+  assert.ok(allPassed);
 }
 
 runComprehensiveBugTest().catch(err => {

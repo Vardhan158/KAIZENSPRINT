@@ -8,7 +8,7 @@ const getTaskAssigneeIds = task => {
 const assigneeFilter = employeeId => ({
   $or: [
     { assigneeIds: employeeId },
-    { assigneeId: employeeId }
+    { assigneeId: employeeId, 'assigneeIds.0': { $exists: false } }
   ]
 });
 

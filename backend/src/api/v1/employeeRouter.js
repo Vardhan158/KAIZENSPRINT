@@ -10,12 +10,7 @@ const EmployeeService = require('../../../services/EmployeeService');
 const upload = require('../../../middleware/upload');
 const { withAssigneeFilter, serializeTaskAssignees } = require('../../../utils/taskAssigneeQuery');
 
-const requireAdmin = (req, res, next) => {
-  if (String(req.user?.role).toLowerCase() !== 'admin') {
-    return res.status(403).json({ error: 'Admin access required' });
-  }
-  return next();
-};
+const { requireAdmin, authorizeEmployeeAccess } = require('../../../middleware/authorization');
 
 // GET /employees/form-options
 router.get('/form-options', authenticateToken, getEmployeeFormOptions);
@@ -32,7 +27,7 @@ router.get('/directory', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // GET /employees/:id/workload
-router.get('/:id/workload', authenticateToken, async (req, res) => {
+router.get('/:id/workload', authenticateToken, authorizeEmployeeAccess, async (req, res) => {
   try {
     const workload = await EmployeeService.getEmployeeWorkload(req.params.id);
     res.json(workload);
@@ -42,7 +37,7 @@ router.get('/:id/workload', authenticateToken, async (req, res) => {
 });
 
 // GET /employees/:id/tasks
-router.get('/:id/tasks', authenticateToken, async (req, res) => {
+router.get('/:id/tasks', authenticateToken, authorizeEmployeeAccess, async (req, res) => {
   try {
     const tasks = await Task.find(withAssigneeFilter(req.params.id)).populate('assigneeIds', 'name email avatar designation').populate('assigneeId', 'name email avatar designation').populate('projectId');
     res.json(tasks.map(serializeTaskAssignees));
@@ -52,7 +47,7 @@ router.get('/:id/tasks', authenticateToken, async (req, res) => {
 });
 
 // GET /employees/:id/projects
-router.get('/:id/projects', authenticateToken, async (req, res) => {
+router.get('/:id/projects', authenticateToken, authorizeEmployeeAccess, async (req, res) => {
   try {
     const employeeId = req.params.id;
     const Project = require('../../../models/Project');
@@ -61,7 +56,7 @@ router.get('/:id/projects', authenticateToken, async (req, res) => {
         { members: employeeId },
         { lead: employeeId }
       ]
-    }).populate('lead members');
+    }).populate('lead members', 'name email avatar designation');
     res.json(projects);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -85,10 +80,10 @@ router.get('/:id', authenticateToken, async (req, res) => {
 });
 
 // PATCH /employees/:id
-router.patch('/:id', authenticateToken, requireAdmin, upload.single('profilePhoto'), updateUser);
+router.patch('/:id', authenticateToken, requireAdmin, authorizeEmployeeAccess, upload.single('profilePhoto'), updateUser);
 
 // PATCH /employees/:id/status
-router.patch('/:id/status', authenticateToken, requireAdmin, updateEmployeeStatus);
+router.patch('/:id/status', authenticateToken, requireAdmin, authorizeEmployeeAccess, updateEmployeeStatus);
 
 // GET /employees
 router.get('/', authenticateToken, async (req, res) => {

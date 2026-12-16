@@ -12,6 +12,7 @@ const bugSchema = new mongoose.Schema({
   severity: { type: String, enum: ['Minor', 'Major', 'Critical', 'Blocker'], default: 'Major' },
   environment: { type: String, enum: ['Development', 'Testing', 'Production'], default: 'Testing' },
   screenshots: [String],
+  resolvedAt: Date,
   resolutionNotes: { type: String, default: '' },
   evidence: [{ type: String }],
   workflowStatus: {
@@ -28,5 +29,7 @@ const bugSchema = new mongoose.Schema({
 bugSchema.index({ projectId: 1, workflowStatus: 1, createdAt: -1 });
 bugSchema.index({ assignedTo: 1, workflowStatus: 1 });
 bugSchema.index({ reportedBy: 1, createdAt: -1 });
+
+bugSchema.plugin(require('../middleware/organizationScope').organizationScope);
 
 module.exports = mongoose.models.Bug || mongoose.model('Bug', bugSchema);

@@ -94,7 +94,7 @@ router.patch('/notifications/read-all', authenticateToken, async (req, res) => {
 // Calendar
 router.get('/calendar', authenticateToken, async (req, res) => {
   try {
-    const tasks = await Task.find().populate('assigneeIds').populate('assigneeId');
+    const tasks = await Task.find().populate('assigneeIds assigneeId', 'name email avatar designation');
     res.json(tasks.map(serializeTaskAssignees));
   } catch (err) {
     res.status(500).json({ error: err.message });

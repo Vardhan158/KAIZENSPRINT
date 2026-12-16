@@ -1,15 +1,57 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckSquare, Clock, Eye, CheckCircle2, Lock, Sparkles } from 'lucide-react';
 import toast from '../../utils/toast';
 import { API_BASE } from '../../config/api';
 import { getTaskAssigneeIds } from '../../utils/taskAssignees';
 import UserAvatar from '../../components/UserAvatar';
 
-export default function EmployeeDashboardView({ currentUser, tasks = [], projects = [], sprints = [], token, fetchAllData, loading = false }) {
-  if (loading) {
-    return <EmployeeDashboardSkeleton />;
-  }
+export default function EmployeeDashboardView({ currentUser, token, revision, onRefresh, onUnauthorized }) {
+  const [data, setData] = useState(null);
+  const [failedRevision, setFailedRevision] = useState(null);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const load = async resource => {
+      const response = await fetch(`${API_BASE}/${resource}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal
+      });
+      if (response.status === 401 && !signal.aborted) {
+        controller.abort();
+        onUnauthorized();
+        return;
+      }
+      if (!response.ok) throw new Error('Dashboard request failed');
+      const records = await response.json();
+      if (!Array.isArray(records)) throw new Error('Invalid dashboard response');
+      return records;
+    };
+
+    // Skip effects already cleaned up by StrictMode or a route change.
+    queueMicrotask(async () => {
+      if (signal.aborted) return;
+      try {
+        const [tasks, sprints] = await Promise.all([load('tasks'), load('sprints')]);
+        if (!signal.aborted) setData({ tasks, sprints });
+      } catch {
+        if (!signal.aborted) setFailedRevision(revision);
+      }
+    });
+    return () => controller.abort();
+  }, [token, revision, onUnauthorized]);
+
+  if (failedRevision === revision) {
+    return (
+      <div role="alert" className="rounded-2xl bg-white p-6 shadow-sm">
+        Unable to load dashboard data.
+        <button className="ml-3 text-blue-600" onClick={onRefresh}>Try again</button>
+      </div>
+    );
+  }
+  if (!data) return <EmployeeDashboardSkeleton />;
+
+  const { tasks, sprints } = data;
   const userId = currentUser?.id || currentUser?._id;
   const myTasks = tasks.filter(t => {
     return userId && getTaskAssigneeIds(t).includes(String(userId));
@@ -42,7 +84,7 @@ export default function EmployeeDashboardView({ currentUser, tasks = [], project
         },
       });
       if (res.ok) {
-        fetchAllData();
+        onRefresh();
         toast.success('Task marked as completed!');
       } else {
         toast.error('Failed to update task status.');
@@ -164,7 +206,7 @@ function MetricWidget({ title, value, label, icon }) {
 
 function EmployeeDashboardSkeleton() {
   return (
-    <div className="space-y-6 font-sans animate-pulse">
+    <div role="status" aria-label="Loading employee dashboard" className="space-y-6 font-sans animate-pulse">
       {/* Header Banner Skeleton */}
       <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center space-x-4">

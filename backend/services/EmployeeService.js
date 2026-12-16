@@ -1,3 +1,6 @@
+const crypto = require('node:crypto');
+const mailer = require('../infrastructure/email/smtpMailer');
+const { isPendingInvitation } = require('../utils/accountStatus');
 const User = require('../models/User');
 const Task = require('../models/Task');
 const { withAssigneeFilter } = require('../utils/taskAssigneeQuery');
@@ -46,12 +49,23 @@ class EmployeeService {
     return user;
   }
 
-  static async getFormOptions() {
+  static async getFormOptions({ directory = false } = {}) {
     const settings = await Setting.findOne().lean();
     const standardHoursPerDay = Number(settings?.workingDays?.standardHoursPerDay);
     const departments = (settings?.departments || []).filter(department => String(department.status).toLowerCase() === 'active');
     const designations = (settings?.designations || []).filter(designation => String(designation.status).toLowerCase() === 'active');
 
+    if (directory) {
+      const reportingManagers = await User.find({
+        deletedAt: null, accountStatus: 'Active', status: 'ACTIVE'
+      }).select('name employeeId').sort({ name: 1 }).lean();
+      return {
+        departments: departments.map(({ id, name }) => ({ id, name })),
+        designations: designations.map(({ id, name }) => ({ id, name })),
+        reportingManagers,
+        defaultWorkingHours: Number.isFinite(standardHoursPerDay) ? standardHoursPerDay : null
+      };
+    }
     return {
       departments: departments.length ? departments.map(d => d.name) : ['Engineering', 'Product Management', 'UI/UX Design', 'Quality Assurance', 'Human Resources'],
       designations: designations.length ? designations.map(ds => ds.name) : ['Lead Architect', 'Senior Full Stack Dev', 'Product Manager', 'UI/UX Designer', 'QA Engineer'],
@@ -124,10 +138,15 @@ class EmployeeService {
 
     let activeCount = 0;
     let inactiveCount = 0;
+    let pendingInvitation = 0;
 
     employeeUsers.forEach(emp => {
       const st = String(emp.accountStatus || emp.status || 'Active').toLowerCase();
-      if (st.includes('inactive')) {
+      if (isPendingInvitation(emp)) {
+        emp.accountStatus = 'Pending Invitation';
+        emp.status = 'PENDING_INVITATION';
+        pendingInvitation++;
+      } else if (st.includes('inactive')) {
         emp.accountStatus = 'Inactive';
         emp.status = 'INACTIVE';
         inactiveCount++;
@@ -143,6 +162,8 @@ class EmployeeService {
       const searchLower = search.toLowerCase();
       filteredEmployees = filteredEmployees.filter(emp =>
         (emp.employeeId && emp.employeeId.toLowerCase().includes(searchLower)) ||
+        (emp.department && emp.department.toLowerCase().includes(searchLower)) ||
+        (emp.designation && emp.designation.toLowerCase().includes(searchLower)) ||
         (emp.name && emp.name.toLowerCase().includes(searchLower)) ||
         (emp.email && emp.email.toLowerCase().includes(searchLower))
       );
@@ -150,7 +171,7 @@ class EmployeeService {
     if (status && status !== 'All') {
       const statusLower = status.toLowerCase();
       filteredEmployees = filteredEmployees.filter(emp =>
-        String(emp.accountStatus || emp.status).toLowerCase().includes(statusLower)
+        String(emp.accountStatus || emp.status).toLowerCase() === statusLower
       );
     }
 
@@ -159,13 +180,14 @@ class EmployeeService {
       summary: {
         total: employeeUsers.length,
         active: activeCount,
-        inactive: inactiveCount
+        inactive: inactiveCount,
+        pendingInvitation
       }
     };
   }
 
   static async getEmployeeWorkload(employeeId) {
-    const user = await User.findById(employeeId);
+    const user = await User.findById(employeeId).lean();
     const settings = await Setting.findOne().lean();
     const standardHoursPerDay = Number(settings?.workingDays?.standardHoursPerDay);
     const tasks = await Task.find(withAssigneeFilter(employeeId, { status: { $ne: 'done' } }));
@@ -200,7 +222,8 @@ class EmployeeService {
     const rawPassword = String(password || '').trim();
     const assignedRole = String(role || 'employee').trim().toLowerCase();
 
-    if (!String(name || '').trim() || !normalizedEmail || !rawPassword) {
+    const invite = assignedRole === 'employee' && password === undefined;
+    if (!String(name || '').trim() || !normalizedEmail || (!invite && !rawPassword)) {
       throw new Error('Username, email and password are required.');
     }
 
@@ -208,7 +231,7 @@ class EmployeeService {
       throw new Error('Enter a valid email address.');
     }
 
-    const complexityError = EmployeeService.validatePasswordComplexity(rawPassword);
+    const complexityError = !invite && EmployeeService.validatePasswordComplexity(rawPassword);
     if (complexityError) {
       throw new Error(complexityError);
     }
@@ -218,7 +241,9 @@ class EmployeeService {
       throw new Error('An account with this email address already exists.');
     }
 
-    const hashedPassword = await bcrypt.hash(rawPassword, 10);
+    const activationToken = invite ? crypto.randomBytes(32).toString('hex') : null;
+    const invitationSentAt = invite ? new Date() : null;
+    const hashedPassword = await bcrypt.hash(invite ? crypto.randomBytes(32).toString('hex') : rawPassword, 10);
 
     const newUser = await User.create({
       name: String(name).trim(),
@@ -226,8 +251,16 @@ class EmployeeService {
       password: hashedPassword,
       passwordHash: hashedPassword,
       role: assignedRole,
-      accountStatus: 'Active',
-      status: 'ACTIVE'
+      designation: body.designation,
+      department: body.department,
+      joiningDate: body.joiningDate,
+      workingHoursPerDay: body.workingHoursPerDay,
+      accountStatus: invite ? 'Pending Invitation' : 'Active',
+      status: invite ? 'PENDING_INVITATION' : 'ACTIVE',
+      emailVerified: !invite,
+      activationTokenHash: invite ? crypto.createHash('sha256').update(activationToken).digest('hex') : null,
+      activationTokenExpiresAt: invite ? new Date(invitationSentAt.getTime() + 86400000) : null,
+      invitationSentAt
     });
 
     if (assignedRole === 'employee') {
@@ -235,7 +268,20 @@ class EmployeeService {
       await newUser.save();
     }
 
+    if (invite) {
+      try {
+        const delivery = await mailer.sendEmployeeInvitation({
+          email: newUser.email, name: newUser.name, employeeId: newUser.employeeId, token: activationToken
+        });
+        if (!delivery?.delivered) throw new Error('Invitation delivery failed.');
+      } catch {
+        await User.deleteOne({ _id: newUser._id, status: 'PENDING_INVITATION' });
+        throw Object.assign(new Error('Unable to deliver employee invitation.'), { status: 503 });
+      }
+    }
     const safeUser = newUser.toObject();
+    delete safeUser.activationTokenHash;
+    delete safeUser.activationTokenExpiresAt;
     delete safeUser.password;
     delete safeUser.passwordHash;
 
@@ -256,6 +302,14 @@ class EmployeeService {
 
   static async updateUser(id, body, reqUser, io, file) {
     const updates = { ...body };
+    // Activation credentials and invitation status can only change through the lifecycle endpoints.
+    for (const key of ['activationTokenHash', 'activationTokenExpiresAt', 'emailVerified', 'invitationSentAt']) {
+      delete updates[key];
+    }
+    if (isPendingInvitation(await User.findById(id).select('accountStatus status').lean())) {
+      delete updates.status;
+      delete updates.accountStatus;
+    }
     if (updates.email) {
       updates.email = String(updates.email).trim().toLowerCase();
     }
@@ -301,11 +355,11 @@ class EmployeeService {
     return updated;
   }
 
-  static async updateEmployeeStatus(id, isInactive) {
+  static async updateEmployeeStatus(id, isInactive, io) {
     const accountStatus = isInactive ? 'Inactive' : 'Active';
-    const updated = await User.findByIdAndUpdate(
-      id,
-      { accountStatus, $inc: { tokenVersion: 1 } },
+    const updated = await User.findOneAndUpdate(
+      { _id: id, status: { $ne: 'PENDING_INVITATION' }, accountStatus: { $ne: 'Pending Invitation' } },
+      { accountStatus, status: accountStatus.toUpperCase(), $inc: { tokenVersion: 1 } },
       { new: true }
     ).select('-password -passwordHash');
 

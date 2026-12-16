@@ -1,3 +1,5 @@
+const { verifyGoogleIdentity } = require('../../../services/googleIdentity');
+const { isPendingInvitation } = require('../../../utils/accountStatus');
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
@@ -11,12 +13,7 @@ const Setting = require('../../../models/Setting');
 const { authenticateToken } = require('../../../middleware/auth');
 const { sendPasswordResetEmail } = require('../../../infrastructure/email/smtpMailer');
 
-const getJwtSecret = () => {
-  if (!process.env.JWT_SECRET) {
-    throw new Error('FATAL: JWT_SECRET environment variable is required.');
-  }
-  return process.env.JWT_SECRET;
-};
+const { getJwtSecret } = require('../../../config/jwt');
 
 // Helper for hashing tokens (SHA-256 for hashed token storage)
 const hashToken = (token) => {
@@ -54,6 +51,31 @@ const getSessionTimeout = async () => {
   }
 };
 
+// Consume only the pending employee's unexpired invitation, exactly once.
+router.post('/activate-account', async (req, res, next) => {
+  try {
+    const { token, newPassword } = req.body;
+    if (typeof token !== 'string' || !token || typeof newPassword !== 'string') {
+      return res.status(400).json({ error: 'Activation code and password are required.' });
+    }
+    const error = validatePasswordComplexity(newPassword);
+    if (error) return res.status(400).json({ error });
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    const activated = await User.findOneAndUpdate({
+      role: 'employee', accountStatus: 'Pending Invitation', status: 'PENDING_INVITATION',
+      deletedAt: null, activationTokenHash: hashToken(token), activationTokenExpiresAt: { $gt: new Date() }
+    }, {
+      $set: { password: passwordHash, passwordHash, emailVerified: true, accountStatus: 'Active', status: 'ACTIVE' },
+      $unset: { activationTokenHash: 1, activationTokenExpiresAt: 1 },
+      $inc: { tokenVersion: 1 }
+    }).select('_id');
+    if (!activated) return res.status(400).json({ error: 'Invalid or expired activation code.' });
+    res.json({ message: 'Account activated.' });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // POST /auth/login
 router.post('/login', async (req, res) => {
   try {
@@ -73,7 +95,7 @@ router.post('/login', async (req, res) => {
     if (user.deletedAt || accountStatus === 'archived' || String(user.status || '').toLowerCase() === 'archived') {
       return res.status(403).json({ error: 'Account archived. Please contact your administrator.' });
     }
-    if (accountStatus.includes('inactive')) {
+    if (isPendingInvitation(user) || accountStatus.includes('inactive')) {
       return res.status(403).json({ error: 'Account deactivated. Please contact your administrator.' });
     }
 
@@ -120,39 +142,15 @@ router.post('/login', async (req, res) => {
 // POST /auth/google (Invitation-only Google Sign-In for existing active employee accounts)
 router.post('/google', async (req, res) => {
   try {
-    const { token, credential, email, name, avatar } = req.body;
-    const idToken = token || credential;
-
-    let verifiedEmail = email;
-    let verifiedName = name || '';
-    let verifiedAvatar = avatar || '';
-    let googleId = null;
-
-    if (idToken) {
-      try {
-        const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
-        if (response.ok) {
-          const data = await response.json();
-          if (data && data.email) {
-            verifiedEmail = data.email;
-            verifiedName = data.name || verifiedName;
-            verifiedAvatar = data.picture || verifiedAvatar;
-            googleId = data.sub || null;
-          }
-        }
-      } catch (verifyErr) {
-        // Fallback
-      }
-    }
-
-    if (!verifiedEmail) {
+    const identity = await verifyGoogleIdentity(req.body);
+    if (!identity) {
       return res.status(403).json({ error: 'Please sign in using the email address registered by your administrator.' });
     }
 
-    const normalizedEmail = String(verifiedEmail).toLowerCase().trim();
+    const normalizedEmail = identity.email;
 
     // Match verified Google email with an existing employee account created by Admin in MongoDB
-    const user = await User.findOne({ email: normalizedEmail });
+    const user = await User.findOne({ email: normalizedEmail }).select('+googleId');
 
     if (!user) {
       return res.status(403).json({
@@ -165,19 +163,19 @@ router.post('/google', async (req, res) => {
     if (user.deletedAt || accountStatus === 'archived' || String(user.status || '').toLowerCase() === 'archived') {
       return res.status(403).json({ error: 'Please sign in using the email address registered by your administrator.' });
     }
-    if (accountStatus.includes('inactive')) {
+    if (isPendingInvitation(user) || accountStatus.includes('inactive')) {
       return res.status(403).json({ error: 'Please sign in using the email address registered by your administrator.' });
     }
 
     // Reject Admin accounts from Google login
     const role = String(user.role || 'employee').toLowerCase();
-    if (role === 'admin' || role === 'ADMIN') {
+    if (role !== 'employee' || (user.googleId && user.googleId !== identity.subject)) {
       return res.status(403).json({ error: 'Please sign in using the email address registered by your administrator.' });
     }
 
-    user.googleId = googleId || user.googleId;
-    if (verifiedAvatar && !user.avatar) {
-      user.avatar = verifiedAvatar;
+    user.googleId = identity.subject;
+    if (identity.picture && !user.avatar) {
+      user.avatar = identity.picture;
     }
     user.lastLoginAt = new Date();
     await user.save();
@@ -241,7 +239,7 @@ router.post('/refresh', async (req, res) => {
     }
 
     const user = await User.findById(storedToken.userId);
-    if (!user || String(user.accountStatus || '').toLowerCase().includes('inactive')) {
+    if (!user || isPendingInvitation(user) || String(user.accountStatus || '').toLowerCase().includes('inactive')) {
       return res.status(401).json({ error: 'User inactive or no longer exists.' });
     }
 
@@ -278,10 +276,7 @@ router.post('/forgot-password', async (req, res) => {
     const normalizedEmail = String(email).toLowerCase().trim();
     const user = await User.findOne({ email: normalizedEmail });
 
-    // Always respond immediately with success message to prevent user enumeration
-    res.json({ message: 'If your email is registered, a password reset link has been dispatched.' });
-
-    if (user) {
+    if (user && !isPendingInvitation(user)) {
       // Remove any existing password reset tokens for this user
       await AccountToken.deleteMany({ userId: user._id, type: 'PASSWORD_RESET' });
 
@@ -296,6 +291,10 @@ router.post('/forgot-password', async (req, res) => {
         expiresAt
       });
 
+      // Persist reset state before returning while keeping the response identical
+      // for unknown accounts to prevent email enumeration.
+      res.json({ message: 'If your email is registered, a password reset link has been dispatched.' });
+
       // Dispatch email asynchronously in the background to ensure zero request latency / hanging
       sendPasswordResetEmail({
         email: user.email,
@@ -304,7 +303,10 @@ router.post('/forgot-password', async (req, res) => {
       }).catch(err => {
         console.error('[Background Email Dispatch Error]', err.message);
       });
+      return;
     }
+    // Always return the same response for unknown and pending accounts.
+    res.json({ message: 'If your email is registered, a password reset link has been dispatched.' });
   } catch (err) {
     if (!res.headersSent) {
       res.status(500).json({ error: err.message });
@@ -327,9 +329,11 @@ router.post('/reset-password', async (req, res) => {
 
     const tokenHash = hashToken(token);
     // Atomic findOneAndDelete prevents concurrent reuse of the same password reset token
-    const resetRecord = await AccountToken.findOneAndDelete({ token: tokenHash, type: 'PASSWORD_RESET' });
+    const resetRecord = await AccountToken.findOneAndDelete({
+      token: tokenHash, type: 'PASSWORD_RESET', expiresAt: { $gt: new Date() }
+    });
 
-    if (!resetRecord || resetRecord.expiresAt < new Date()) {
+    if (!resetRecord) {
       return res.status(400).json({ error: 'Password reset link is invalid or has expired.' });
     }
 

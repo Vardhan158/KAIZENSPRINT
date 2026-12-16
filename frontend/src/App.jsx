@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { io } from 'socket.io-client';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import EmployeeDashboardView from './views/employee/EmployeeDashboardView';
+import toast from './utils/toast';
 import Sidebar from './components/Sidebar';
 import ProtectedRoute from './components/ProtectedRoute';
 import Login from './Login';
@@ -26,7 +28,6 @@ const AdministrationSettingsView = lazy(() => import('./views/AdministrationSett
 const AuditLogsView = lazy(() => import('./views/AuditLogsView'));
 const ProjectsView = lazy(() => import('./views/ProjectsView'));
 
-const EmployeeDashboardView = lazy(() => import('./views/employee/EmployeeDashboardView'));
 const EmployeeProjectsView = lazy(() => import('./views/employee/EmployeeProjectsView'));
 const EmployeeProjectDetailView = lazy(() => import('./views/employee/EmployeeProjectDetailView'));
 const EmployeeTasksView = lazy(() => import('./views/employee/EmployeeTasksView'));
@@ -67,8 +68,8 @@ const extractUsers = payload => {
 };
 
 export default function App() {
-  const [token, setToken] = useState(localStorage.getItem('jira_token') || '');
-  const [currentUser, setCurrentUser] = useState(JSON.parse(localStorage.getItem('jira_user') || 'null'));
+  const [token, setToken] = useState(() => localStorage.getItem('jira_token') || '');
+  const [currentUser, setCurrentUser] = useState(() => JSON.parse(localStorage.getItem('jira_user') || 'null'));
 
   // Global Header Search Term
   const [globalSearchTerm, setGlobalSearchTerm] = useState('');
@@ -77,6 +78,10 @@ export default function App() {
 
   const navigate = useNavigate();
   const location = useLocation();
+
+  const employeeDashboard = /^\/employee\/dashboard\/?$/i.test(location.pathname);
+  const [dashboardRevision, setDashboardRevision] = useState(0);
+  const refreshEmployeeDashboard = useCallback(() => setDashboardRevision(value => value + 1), []);
 
   // App data state
   const [users, setUsers] = useState([]);
@@ -110,28 +115,34 @@ export default function App() {
       return;
     }
 
+    const controller = new AbortController();
     setGlobalSearchState('loading');
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`${API_BASE}/search?query=${encodeURIComponent(query)}`, {
+        const res = await fetch(`${API_BASE}/v1/search?query=${encodeURIComponent(query)}`, {
+          signal: controller.signal,
           headers: { Authorization: `Bearer ${token}` }
         });
         if (res.ok) {
           const data = await res.json();
-          setGlobalSearchResults(Array.isArray(data) ? data : []);
+          setGlobalSearchResults(Array.isArray(data.results) ? data.results : []);
           setGlobalSearchState('success');
         } else {
           setGlobalSearchResults([]);
           setGlobalSearchState('error');
         }
       } catch (err) {
+        if (controller.signal.aborted) return;
         console.error('Global search error', err);
         setGlobalSearchResults([]);
         setGlobalSearchState('error');
       }
     }, 300);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [globalSearchTerm, token]);
 
   const fetchAllData = async () => {
@@ -309,10 +320,10 @@ export default function App() {
   }, [token, currentUser?.role]);
 
   useEffect(() => {
-    if (token) {
+    if (token && !employeeDashboard) {
       fetchModuleData(location.pathname);
     }
-  }, [token, location.pathname, fetchModuleData]);
+  }, [token, location.pathname, fetchModuleData, employeeDashboard]);
 
   // Targeted entity refresh handlers for real-time Socket.io sync
   const refreshTasks = useCallback(async () => {
@@ -402,14 +413,16 @@ export default function App() {
     if (!token) return;
     const socket = io(SOCKET_URL, { auth: { token } });
 
-    socket.on('task_created', refreshTasks);
-    socket.on('task_updated', refreshTasks);
-    socket.on('task_assigned', refreshTasks);
-    socket.on('task_deleted', refreshTasks);
-    socket.on('task_reopened', refreshTasks);
-    socket.on('sprint_created', refreshSprints);
-    socket.on('sprint_updated', refreshSprints);
-    socket.on('sprint_deleted', refreshSprints);
+    const onTaskChange = employeeDashboard ? refreshEmployeeDashboard : refreshTasks;
+    const onSprintChange = employeeDashboard ? refreshEmployeeDashboard : refreshSprints;
+    socket.on('task_created', onTaskChange);
+    socket.on('task_updated', onTaskChange);
+    socket.on('task_assigned', onTaskChange);
+    socket.on('task_deleted', onTaskChange);
+    socket.on('task_reopened', onTaskChange);
+    socket.on('sprint_created', onSprintChange);
+    socket.on('sprint_updated', onSprintChange);
+    socket.on('sprint_deleted', onSprintChange);
     socket.on('bug_created', refreshBugs);
     socket.on('bug_updated', refreshBugs);
     socket.on('progress_logged', refreshProgress);
@@ -429,15 +442,15 @@ export default function App() {
     socket.on('employee_deleted', removeDeletedUser);
 
     return () => socket.disconnect();
-  }, [token, refreshTasks, refreshSprints, refreshBugs, refreshProgress, bootstrapCacheKey]);
+  }, [token, employeeDashboard, refreshEmployeeDashboard, refreshTasks, refreshSprints, refreshBugs, refreshProgress, bootstrapCacheKey]);
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     localStorage.removeItem('jira_token');
     localStorage.removeItem('jira_user');
     setToken('');
     setCurrentUser(null);
     navigate('/login');
-  };
+  }, [navigate]);
 
   const getHeaderTitle = () => {
     const p = location.pathname;
@@ -495,11 +508,25 @@ export default function App() {
                     <div className="relative w-full max-w-md hidden sm:block">
                       <input
                         type="text"
+                        onKeyDown={event => { if (event.key === 'Escape') setGlobalSearchTerm(''); }}
                         value={globalSearchTerm}
                         onChange={e => setGlobalSearchTerm(e.target.value)}
                         placeholder="Global search projects, tasks, bugs, employees..."
                         className="w-full bg-slate-100 text-xs text-slate-900 border border-slate-200 rounded-xl py-2 pl-9 pr-4 focus:outline-none focus:bg-white focus:border-indigo-600 transition-all"
                       />
+                      {globalSearchTerm.trim().length >= 2 && (
+                        <div aria-live="polite" className="absolute top-full mt-2 w-full max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-lg">
+                          {globalSearchState === 'loading' && <p>Searching workspace…</p>}
+                          {globalSearchState === 'error' && <p>Search is temporarily unavailable.</p>}
+                          {globalSearchState === 'success' && !globalSearchResults.length && <p>No matching records found.</p>}
+                          {globalSearchState === 'success' && globalSearchResults.map(item => (
+                            <button key={item.type + item.id} className="block w-full rounded p-2 text-left hover:bg-slate-100"
+                              onClick={() => { setGlobalSearchTerm(''); navigate(item.href); }}>
+                              {item.primary} <span className="text-xs text-slate-500">{item.secondary}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -510,7 +537,7 @@ export default function App() {
 
                 <div className="flex-1 overflow-y-auto p-8 max-w-7xl w-full mx-auto space-y-8 font-sans">
                   <Suspense fallback={<LoadingState label="Loading workspace..." fullPage />}>
-                    {initialDataLoading && !isProjectOverviewRoute ? <LoadingState label="Loading workspace..." fullPage /> : <Routes>
+                    {initialDataLoading && !employeeDashboard && !isProjectOverviewRoute ? <LoadingState label="Loading workspace..." fullPage /> : <Routes>
                       <Route
                         path="/"
                         element={
@@ -559,7 +586,7 @@ export default function App() {
                       />
 
                       {/* EMPLOYEE ROUTES (Dedicated Separate URLs) */}
-                      <Route path="/employee/dashboard" element={<EmployeeDashboardView currentUser={currentUser} tasks={tasks} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} loading={initialDataLoading} />} />
+                      <Route path="/employee/dashboard" element={<EmployeeDashboardView key={currentUser?.id || currentUser?._id} currentUser={currentUser} token={token} revision={dashboardRevision} onRefresh={refreshEmployeeDashboard} onUnauthorized={handleLogout} />} />
                       <Route path="/employee/projects" element={<EmployeeProjectsView currentUser={currentUser} token={token} />} />
                       <Route path="/employee/projects/:id" element={<EmployeeProjectDetailView token={token} currentUser={currentUser} />} />
                       <Route path="/employee/tasks" element={<EmployeeTasksView currentUser={currentUser} tasks={tasks} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />

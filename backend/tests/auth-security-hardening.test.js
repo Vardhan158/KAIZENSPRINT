@@ -1,4 +1,4 @@
-require('dotenv').config();
+if (process.env.PLANNER_INTEGRATION_RUNNER !== '1') { require('./run-regression').isolate(__filename); }
 const assert = require('assert');
 const mongoose = require('mongoose');
 const http = require('http');
@@ -6,15 +6,13 @@ const bcrypt = require('bcryptjs');
 const { getDbUri } = require('../config/db');
 const User = require('../models/User');
 const app = require('../src/app');
-const { authenticateToken } = require('../middleware/auth');
 
 async function verifyAuthSecurityHardening() {
   const dbUri = getDbUri();
-  console.log(`[Security Hardening Verification] Connecting to MongoDB: ${dbUri}`);
   await mongoose.connect(dbUri);
 
   const server = http.createServer(app);
-  await new Promise(resolve => server.listen(0, resolve));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
   const baseURL = `http://127.0.0.1:${port}`;
 
@@ -47,15 +45,15 @@ async function verifyAuthSecurityHardening() {
     const originalSecret = process.env.JWT_SECRET;
     delete process.env.JWT_SECRET;
     try {
-      const { authenticateToken: authCheck } = require('../middleware/auth');
-      // Should throw or fail when JWT_SECRET is missing
-      const mockReq = { headers: { authorization: 'Bearer some.token' } };
-      const mockRes = { status: () => ({ json: () => {} }) };
-      await authCheck(mockReq, mockRes, () => {});
-    } catch (jwtErr) {
-      if (jwtErr.message.includes('JWT_SECRET')) {
-        hardeningResults.noFallbackJwtSecrets = 'PASS';
-      }
+      const response = await fetch(baseURL + '/api/users/profile', {
+        headers: { Authorization: 'Bearer invalid' }
+      });
+      assert.strictEqual(response.status, 500);
+      const body = await response.json();
+      assert.match(body.error, /JWT_SECRET/);
+      assert.equal(body.token, undefined);
+      assert.throws(() => require('../config/jwt').getJwtSecret(), /JWT_SECRET/);
+      hardeningResults.noFallbackJwtSecrets = 'PASS';
     } finally {
       process.env.JWT_SECRET = originalSecret;
     }
@@ -88,7 +86,7 @@ async function verifyAuthSecurityHardening() {
     await User.deleteOne({ email: testEmail });
 
   } catch (err) {
-    console.error('[Hardening Verification Error]', err);
+    throw err;
   } finally {
     await new Promise(resolve => server.close(resolve));
     await mongoose.disconnect();
@@ -106,6 +104,7 @@ async function verifyAuthSecurityHardening() {
   console.log('==================================================');
 
   const allPassed = Object.values(hardeningResults).every(r => r === 'PASS');
+  assert.ok(allPassed);
   console.log(`OVERALL HARDENING RESULT: ${allPassed ? 'PASS' : 'FAIL'}`);
 }
 
