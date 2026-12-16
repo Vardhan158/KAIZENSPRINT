@@ -10,6 +10,36 @@ const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate
 
 const allWeekDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+const parse24To12 = (timeStr) => {
+  if (!timeStr || typeof timeStr !== 'string' || !timeStr.includes(':')) return { hour: '09', minute: '30', period: 'AM' };
+  const [hStr, mStr] = timeStr.split(':');
+  let h = parseInt(hStr, 10);
+  const m = mStr ? mStr.padEnd(2, '0').slice(0, 2) : '30';
+  if (isNaN(h)) h = 9;
+  const period = h >= 12 ? 'PM' : 'AM';
+  let h12 = h % 12;
+  if (h12 === 0) h12 = 12;
+  return {
+    hour: String(h12).padStart(2, '0'),
+    minute: ['00', '15', '30', '45'].includes(m) ? m : '30',
+    period
+  };
+};
+
+const format12To24 = ({ hour, minute, period }) => {
+  let h = parseInt(hour, 10) || 9;
+  const m = parseInt(minute, 10) || 0;
+  if (period === 'PM' && h < 12) h += 12;
+  if (period === 'AM' && h === 12) h = 0;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+};
+
+const timeToMinutes = (timeStr) => {
+  if (!timeStr || !timeStr.includes(':')) return 0;
+  const [h, m] = timeStr.split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+};
+
 export default function AdministrationSettingsView({ currentUser, token, users = [] }) {
   const [activeSubTab, setActiveSubTab] = useState('org_profile');
   const [settings, setSettings] = useState(null);
@@ -29,7 +59,13 @@ export default function AdministrationSettingsView({ currentUser, token, users =
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) throw new Error('Failed to load saved settings.');
-      setSettings(await res.json());
+      const data = await res.json();
+      // Ensure default office timings if not set
+      if (data && data.workingDays) {
+        if (!data.workingDays.coreHoursStart) data.workingDays.coreHoursStart = '09:30';
+        if (!data.workingDays.coreHoursEnd) data.workingDays.coreHoursEnd = '18:30';
+      }
+      setSettings(data);
     } catch (err) {
       console.error('Failed to load settings', err);
       toast.error(err.message || 'Failed to load saved settings.');
@@ -115,8 +151,8 @@ export default function AdministrationSettingsView({ currentUser, token, users =
     const workDays = settings.workingDays?.workDays || [];
     const standardHours = Number(settings.workingDays?.standardHoursPerDay);
     const overtime = Number(settings.workingDays?.overtimeThresholdHours);
-    const coreHoursStart = String(settings.workingDays?.coreHoursStart || '').trim();
-    const coreHoursEnd = String(settings.workingDays?.coreHoursEnd || '').trim();
+    const coreHoursStart = String(settings.workingDays?.coreHoursStart || '09:30').trim();
+    const coreHoursEnd = String(settings.workingDays?.coreHoursEnd || '18:30').trim();
 
     if (workDays.length === 0) {
       toast.warning('At least one working day must be selected.');
@@ -131,8 +167,10 @@ export default function AdministrationSettingsView({ currentUser, token, users =
       return;
     }
 
-    if (!coreHoursStart || !coreHoursEnd) {
-      toast.warning('Core hours start and end are required.');
+    const startMin = timeToMinutes(coreHoursStart);
+    const endMin = timeToMinutes(coreHoursEnd);
+    if (endMin <= startMin) {
+      toast.warning('Core Hours End time must be strictly after Start time.');
       return;
     }
 
@@ -435,23 +473,19 @@ export default function AdministrationSettingsView({ currentUser, token, users =
               </div>
 
               <div>
-                <label>
-                  <span className={labelClass}>Core Hours (Start - End)</span>
-                  <div className="flex space-x-2">
-                    <input
-                      type="text"
-                      value={settings.workingDays?.coreHoursStart ?? ''}
-                      onChange={(e) => setSettings({ ...settings, workingDays: { ...settings.workingDays, coreHoursStart: e.target.value } })}
-                      className={inputClass}
-                    />
-                    <input
-                      type="text"
-                      value={settings.workingDays?.coreHoursEnd ?? ''}
-                      onChange={(e) => setSettings({ ...settings, workingDays: { ...settings.workingDays, coreHoursEnd: e.target.value } })}
-                      className={inputClass}
-                    />
-                  </div>
-                </label>
+                <TimePicker12h
+                  label="Core Hours Start"
+                  value={settings.workingDays?.coreHoursStart || '09:30'}
+                  onChange={(val) => setSettings({ ...settings, workingDays: { ...settings.workingDays, coreHoursStart: val } })}
+                />
+              </div>
+
+              <div>
+                <TimePicker12h
+                  label="Core Hours End"
+                  value={settings.workingDays?.coreHoursEnd || '18:30'}
+                  onChange={(val) => setSettings({ ...settings, workingDays: { ...settings.workingDays, coreHoursEnd: val } })}
+                />
               </div>
             </div>
           </div>
@@ -537,6 +571,64 @@ export default function AdministrationSettingsView({ currentUser, token, users =
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function TimePicker12h({ label, value, onChange }) {
+  const parsed = parse24To12(value || '09:30');
+  const [hour, setHour] = useState(parsed.hour);
+  const [minute, setMinute] = useState(parsed.minute);
+  const [period, setPeriod] = useState(parsed.period);
+
+  useEffect(() => {
+    const updated = parse24To12(value || '09:30');
+    setHour(updated.hour);
+    setMinute(updated.minute);
+    setPeriod(updated.period);
+  }, [value]);
+
+  const updateTime = (h, m, p) => {
+    setHour(h);
+    setMinute(m);
+    setPeriod(p);
+    const time24 = format12To24({ hour: h, minute: m, period: p });
+    onChange(time24);
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <span className={labelClass}>{label}</span>
+      <div className="flex items-center space-x-2">
+        <select
+          value={hour}
+          onChange={(e) => updateTime(e.target.value, minute, period)}
+          className={`${inputClass} font-mono`}
+        >
+          {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(h => (
+            <option key={h} value={h}>{h}</option>
+          ))}
+        </select>
+        <span className="font-bold text-slate-400">:</span>
+        <select
+          value={minute}
+          onChange={(e) => updateTime(hour, e.target.value, period)}
+          className={`${inputClass} font-mono`}
+        >
+          {['00', '15', '30', '45'].map(m => (
+            <option key={m} value={m}>{m}</option>
+          ))}
+        </select>
+        <select
+          value={period}
+          onChange={(e) => updateTime(hour, minute, e.target.value)}
+          className={`${inputClass} font-bold text-[#2563EB]`}
+        >
+          <option value="AM">AM</option>
+          <option value="PM">PM</option>
+        </select>
+      </div>
+      <p className="text-[10px] text-slate-500 font-medium">Display format (12h): {hour}:{minute} {period}</p>
     </div>
   );
 }
