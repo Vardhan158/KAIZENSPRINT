@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ShieldCheck, UserPlus, Eye, EyeOff, X, Loader2 } from 'lucide-react';
 import toast from '../utils/toast';
 
@@ -18,29 +18,56 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
     password: '',
     role: 'employee'
   });
+  const [securitySettings, setSecuritySettings] = useState({
+    minPasswordLength: 10,
+    requireNumber: true,
+    requireSpecialChar: true
+  });
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (!token) return;
+    fetch(`${API_BASE}/settings`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (data?.accountSecurity) {
+          setSecuritySettings({
+            minPasswordLength: Number(data.accountSecurity.minPasswordLength || 10),
+            requireNumber: data.accountSecurity.requireNumber !== false,
+            requireSpecialChar: data.accountSecurity.requireSpecialChar !== false
+          });
+        }
+      })
+      .catch(() => {});
+  }, [token]);
+
   const update = (field, value) => setForm(current => ({ ...current, [field]: value }));
 
   const pwd = form.password;
-  const hasLength = pwd.length >= 8;
+  const minLen = securitySettings.minPasswordLength || 10;
+  const reqNum = securitySettings.requireNumber;
+  const reqSpecial = securitySettings.requireSpecialChar;
+
+  const hasLength = pwd.length >= minLen;
   const hasUpper = /[A-Z]/.test(pwd);
   const hasLower = /[a-z]/.test(pwd);
-  const hasNumber = /[0-9]/.test(pwd);
-  const hasSpecial = /[^A-Za-z0-9]/.test(pwd);
+  const hasNumber = !reqNum || /[0-9]/.test(pwd);
+  const hasSpecial = !reqSpecial || /[^A-Za-z0-9]/.test(pwd);
   const isFormValid = form.name.trim() && form.email.trim() && hasLength && hasUpper && hasLower && hasNumber && hasSpecial;
 
   const validate = () => {
     if (!form.name.trim() || !form.email.trim() || !form.password.trim()) {
       return 'All fields (Username, Email, Password) are required.';
     }
-    if (!hasLength) return 'Password must be at least 8 characters long.';
+    if (!hasLength) return `Password must be at least ${minLen} characters long.`;
     if (!hasUpper) return 'Password must contain at least one uppercase letter.';
     if (!hasLower) return 'Password must contain at least one lowercase letter.';
-    if (!hasNumber) return 'Password must contain at least one number.';
-    if (!hasSpecial) return 'Password must contain at least one special character.';
+    if (reqNum && !hasNumber) return 'Password must contain at least one number.';
+    if (reqSpecial && !hasSpecial) return 'Password must contain at least one special character.';
     return '';
   };
 
@@ -156,11 +183,11 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
               </button>
             </div>
 
-            {/* Live Password Requirement Indicators */}
+            {/* Live Password Requirement Indicators (Dynamic from settings) */}
             <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px] font-medium">
               <span className={`flex items-center gap-1.5 ${hasLength ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${hasLength ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                At least 8 characters
+                At least {minLen} characters
               </span>
               <span className={`flex items-center gap-1.5 ${hasUpper ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${hasUpper ? 'bg-emerald-500' : 'bg-slate-300'}`} />
@@ -170,14 +197,18 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
                 <span className={`w-1.5 h-1.5 rounded-full ${hasLower ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                 One lowercase letter
               </span>
-              <span className={`flex items-center gap-1.5 ${hasNumber ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${hasNumber ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                One number
-              </span>
-              <span className={`flex items-center gap-1.5 ${hasSpecial ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${hasSpecial ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                One special character
-              </span>
+              {reqNum && (
+                <span className={`flex items-center gap-1.5 ${hasNumber ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${hasNumber ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                  One number
+                </span>
+              )}
+              {reqSpecial && (
+                <span className={`flex items-center gap-1.5 ${hasSpecial ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${hasSpecial ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                  One special character
+                </span>
+              )}
             </div>
           </label>
 
