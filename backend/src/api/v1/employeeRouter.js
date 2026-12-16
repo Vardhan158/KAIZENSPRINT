@@ -18,7 +18,7 @@ router.get('/form-options', authenticateToken, getEmployeeFormOptions);
 // GET /employees/directory - unpaginated employee directory & status summary
 router.get('/directory', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const result = await EmployeeService.getEmployeeDirectory(req.query);
+    const result = await EmployeeService.getDirectory(req.query);
     res.json(result);
   } catch (err) {
     console.error('Error in /employees/directory:', err);

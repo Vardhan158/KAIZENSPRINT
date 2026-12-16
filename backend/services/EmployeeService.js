@@ -75,6 +75,10 @@ class EmployeeService {
     return { departments, designations };
   }
 
+  static async getEmployeeDirectory(query) {
+    return EmployeeService.getDirectory(query);
+  }
+
   static async getDirectory({ role, status, search, page = 1, limit = 10, currentUserRole, currentUserId }) {
     const query = { deletedAt: null };
     if (String(currentUserrole || '').toLowerCase() !== 'admin') {
