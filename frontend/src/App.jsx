@@ -559,7 +559,7 @@ export default function App() {
                       />
 
                       {/* EMPLOYEE ROUTES (Dedicated Separate URLs) */}
-                      <Route path="/employee/dashboard" element={<EmployeeDashboardView currentUser={currentUser} tasks={tasks} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />
+                      <Route path="/employee/dashboard" element={<EmployeeDashboardView currentUser={currentUser} tasks={tasks} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} loading={initialDataLoading} />} />
                       <Route path="/employee/projects" element={<EmployeeProjectsView currentUser={currentUser} token={token} />} />
                       <Route path="/employee/projects/:id" element={<EmployeeProjectDetailView token={token} currentUser={currentUser} />} />
                       <Route path="/employee/tasks" element={<EmployeeTasksView currentUser={currentUser} tasks={tasks} projects={projects} sprints={sprints} token={token} fetchAllData={fetchAllData} />} />

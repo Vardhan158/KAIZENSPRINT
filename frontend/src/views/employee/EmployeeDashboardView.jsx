@@ -5,7 +5,11 @@ import { API_BASE } from '../../config/api';
 import { getTaskAssigneeIds } from '../../utils/taskAssignees';
 import UserAvatar from '../../components/UserAvatar';
 
-export default function EmployeeDashboardView({ currentUser, tasks = [], projects = [], sprints = [], token, fetchAllData }) {
+export default function EmployeeDashboardView({ currentUser, tasks = [], projects = [], sprints = [], token, fetchAllData, loading = false }) {
+  if (loading) {
+    return <EmployeeDashboardSkeleton />;
+  }
+
   const userId = currentUser?.id || currentUser?._id;
   const myTasks = tasks.filter(t => {
     return userId && getTaskAssigneeIds(t).includes(String(userId));
@@ -153,6 +157,62 @@ function MetricWidget({ title, value, label, icon }) {
       <div className="flex items-baseline space-x-2">
         <span className="text-3xl font-extrabold text-[#0F172A]">{value}</span>
         <span className="text-xs text-[#475569] font-normal">{label}</span>
+      </div>
+    </div>
+  );
+}
+
+function EmployeeDashboardSkeleton() {
+  return (
+    <div className="space-y-6 font-sans animate-pulse">
+      {/* Header Banner Skeleton */}
+      <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center space-x-4">
+          <div className="w-16 h-16 rounded-2xl bg-slate-200 shrink-0" />
+          <div className="space-y-2">
+            <div className="h-6 w-64 bg-slate-200 rounded-lg" />
+            <div className="h-4 w-96 bg-slate-200 rounded-lg" />
+          </div>
+        </div>
+        <div className="h-10 w-32 bg-slate-200 rounded-xl" />
+      </div>
+
+      {/* KPI Cards Skeleton */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        {[1, 2, 3, 4].map(i => (
+          <div key={i} className="p-6 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="h-3 w-24 bg-slate-200 rounded" />
+              <div className="w-6 h-6 rounded-lg bg-slate-200" />
+            </div>
+            <div className="h-8 w-16 bg-slate-200 rounded" />
+          </div>
+        ))}
+      </div>
+
+      {/* Current Tasks Skeleton */}
+      <div className="rounded-2xl p-8 border border-slate-200 bg-white shadow-sm space-y-6">
+        <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+          <div className="space-y-2">
+            <div className="h-5 w-56 bg-slate-200 rounded-lg" />
+            <div className="h-3 w-80 bg-slate-200 rounded-lg" />
+          </div>
+          <div className="h-6 w-24 bg-slate-200 rounded-full" />
+        </div>
+        <div className="space-y-4">
+          {[1, 2, 3].map(i => (
+            <div key={i} className="p-5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-2 flex-1">
+                <div className="flex items-center space-x-3">
+                  <div className="h-5 w-16 bg-slate-200 rounded-lg" />
+                  <div className="h-5 w-48 bg-slate-200 rounded-lg" />
+                </div>
+                <div className="h-3 w-full bg-slate-200 rounded-lg" />
+              </div>
+              <div className="h-6 w-28 bg-slate-200 rounded-lg" />
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
