@@ -146,14 +146,7 @@ export default function AdministrationSettingsView({ currentUser, token, users =
   };
 
   if (loading || !settings) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="flex flex-col items-center space-y-3">
-          <RefreshCw className="w-8 h-8 text-[#2563EB] animate-spin" />
-          <p className="text-sm text-[#475569]">Loading Administration & Settings Configuration...</p>
-        </div>
-      </div>
-    );
+    return <AdministrationSettingsSkeleton />;
   }
 
   const selectedWorkDays = settings.workingDays?.workDays || [];
@@ -544,6 +537,50 @@ export default function AdministrationSettingsView({ currentUser, token, users =
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function AdministrationSettingsSkeleton() {
+  return (
+    <div className="space-y-6 pb-12 font-sans animate-pulse">
+      {/* Top Banner Header */}
+      <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center space-x-4">
+          <div className="w-12 h-12 rounded-xl bg-slate-200" />
+          <div className="space-y-2">
+            <div className="h-6 w-64 bg-slate-200 rounded-lg" />
+            <div className="h-4 w-48 bg-slate-200 rounded-lg" />
+          </div>
+        </div>
+      </div>
+
+      {/* Sub-Tab Navigation Header */}
+      <div className="flex border-b border-slate-200 bg-white rounded-2xl px-6 pt-4 shadow-sm gap-8">
+        <div className="h-10 w-28 bg-slate-200 rounded-t-lg" />
+        <div className="h-10 w-36 bg-slate-200 rounded-t-lg" />
+        <div className="h-10 w-32 bg-slate-200 rounded-t-lg" />
+      </div>
+
+      {/* Card Skeleton */}
+      <div className="rounded-2xl p-8 border border-slate-200 bg-white shadow-sm space-y-6">
+        <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+          <div className="space-y-2">
+            <div className="h-5 w-56 bg-slate-200 rounded-lg" />
+            <div className="h-3 w-80 bg-slate-200 rounded-lg" />
+          </div>
+          <div className="h-10 w-40 bg-slate-200 rounded-xl" />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+          {[1, 2, 3, 4, 5, 6].map(i => (
+            <div key={i} className="space-y-2">
+              <div className="h-3 w-32 bg-slate-200 rounded" />
+              <div className="h-11 w-full bg-slate-200 rounded-xl" />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
