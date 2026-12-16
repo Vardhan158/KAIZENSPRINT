@@ -71,8 +71,8 @@ export default function EditSprintModal({ sprint, users = [], sprints = [], toke
       const data = await res.json();
 
       if (res.ok) {
-        toast.success('Sprint updated successfully!');
-        await onUpdated();
+        toast.success('Sprint updated successfully!', 'Changes persisted securely.');
+        if (onUpdated) onUpdated();
         onClose();
       } else {
         const msg = data.error || 'Failed to update sprint.';

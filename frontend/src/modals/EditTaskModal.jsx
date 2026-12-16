@@ -155,8 +155,8 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
       const data = await res.json();
 
       if (res.ok) {
-        toast.success('Task updated successfully!');
-        if (onUpdated) await onUpdated();
+        toast.success('Task updated successfully!', 'Changes persisted securely.');
+        if (onUpdated) onUpdated();
         onClose();
       } else {
         const msg = data.error || 'Failed to update task.';
