@@ -68,6 +68,8 @@ const extractUsers = payload => {
   return filterDeletedUsers(candidates);
 };
 
+const authChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('kaizen_auth_channel') : null;
+
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('jira_token') || '');
   const [currentUser, setCurrentUser] = useState(() => JSON.parse(localStorage.getItem('jira_user') || 'null'));
@@ -132,9 +134,32 @@ export default function App() {
     setInitialDataLoading(false);
   }, []);
 
+  useEffect(() => {
+    const handleLogoutSync = (event) => {
+      if (event.type === 'storage' && event.key !== 'jira_logout' && event.key !== 'jira_token') return;
+      if (event.type === 'message' && event.data?.type !== 'LOGOUT') return;
+      clearPrivateSessionStorage();
+      clearPrivateData();
+      setToken('');
+      setCurrentUser(null);
+      if (!/^\/login/i.test(window.location.pathname)) {
+        navigate('/login', { replace: true });
+      }
+    };
+
+    authChannel?.addEventListener('message', handleLogoutSync);
+    window.addEventListener('storage', handleLogoutSync);
+    return () => {
+      authChannel?.removeEventListener('message', handleLogoutSync);
+      window.removeEventListener('storage', handleLogoutSync);
+    };
+  }, [clearPrivateData, navigate]);
+
   const terminateSession = useCallback((message = '') => {
     if (authFailureHandledRef.current) return;
     authFailureHandledRef.current = true;
+    authChannel?.postMessage({ type: 'LOGOUT' });
+    localStorage.setItem('jira_logout', String(Date.now()));
     clearPrivateSessionStorage();
     clearPrivateData();
     setToken('');
@@ -537,6 +562,8 @@ export default function App() {
     if (activeToken) {
       fetch(`${API_BASE}/v1/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${activeToken}` } }).catch(() => {});
     }
+    authChannel?.postMessage({ type: 'LOGOUT' });
+    localStorage.setItem('jira_logout', String(Date.now()));
     clearPrivateSessionStorage();
     clearPrivateData();
     setToken('');
