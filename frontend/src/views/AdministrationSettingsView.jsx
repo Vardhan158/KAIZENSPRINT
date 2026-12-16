@@ -501,7 +501,7 @@ export default function AdministrationSettingsView({ currentUser, token, users =
                 <Lock className="w-5 h-5 text-[#2563EB]" />
                 <span>Account Security & Authentication Policy</span>
               </h3>
-              <p className="text-xs text-[#475569]">Configure password complexity requirements, two-factor authentication and session timeouts.</p>
+              <p className="text-xs text-[#475569]">Configure password complexity requirements and session timeouts.</p>
             </div>
             <button
               type="button"
