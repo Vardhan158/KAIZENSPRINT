@@ -136,8 +136,17 @@ export default function App() {
 
   useEffect(() => {
     const handleLogoutSync = (event) => {
-      if (event.type === 'storage' && event.key !== 'jira_logout' && event.key !== 'jira_token') return;
+      if (event.type === 'storage') {
+        if (event.key === 'jira_logout') {
+          // Proceed with logout sync
+        } else if (event.key === 'jira_token' && !event.newValue) {
+          // Token explicitly cleared/removed
+        } else {
+          return;
+        }
+      }
       if (event.type === 'message' && event.data?.type !== 'LOGOUT') return;
+
       clearPrivateSessionStorage();
       clearPrivateData();
       setToken('');
