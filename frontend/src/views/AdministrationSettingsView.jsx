@@ -15,6 +15,7 @@ export default function AdministrationSettingsView({ currentUser, token, users =
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [successSection, setSuccessSection] = useState('');
   const savingLock = useRef(false);
 
   useEffect(() => {
@@ -60,7 +61,10 @@ export default function AdministrationSettingsView({ currentUser, token, users =
           if (!persisted) throw new Error('The backend did not confirm all saved working-hours settings.');
         }
         setSettings(updated);
-        toast.success(successMessage || `Section "${section.replace('_', ' ')}" updated successfully!`);
+        const msg = successMessage || `Section "${section.replace('_', ' ')}" updated successfully!`;
+        toast.success(msg, 'Changes persisted securely in MongoDB.');
+        setSuccessSection(section);
+        setTimeout(() => setSuccessSection(''), 3500);
         return true;
       } else {
         const data = await res.json().catch(() => ({}));
@@ -104,7 +108,7 @@ export default function AdministrationSettingsView({ currentUser, token, users =
       toast.warning('Please enter a valid official contact email address.');
       return;
     }
-    await saveSettingsSection('orgProfile', settings.orgProfile);
+    await saveSettingsSection('orgProfile', settings.orgProfile, 'Organization profile saved successfully.');
   };
 
   const handleSaveWorkingDays = async () => {
@@ -178,14 +182,41 @@ export default function AdministrationSettingsView({ currentUser, token, users =
         </div>
       </div>
 
-      {/* Settings Navigation Tabs (Exactly 3 Equally Sized Tabs in a Single Row) */}
-      <div className="rounded-2xl p-3 grid grid-cols-3 gap-3 border border-slate-200 bg-white shadow-sm">
-        <SubTabBtn id="org_profile" label="Org Profile" icon={<Building2 className="w-4 h-4" />} activeSubTab={activeSubTab} setActiveSubTab={setActiveSubTab} />
-        <SubTabBtn id="working_days" label="Work Days & Hours" icon={<Clock className="w-4 h-4" />} activeSubTab={activeSubTab} setActiveSubTab={setActiveSubTab} />
-        <SubTabBtn id="security" label="Account Security" icon={<Lock className="w-4 h-4" />} activeSubTab={activeSubTab} setActiveSubTab={setActiveSubTab} />
+      {/* Sub-Tab Navigation Header */}
+      <div className="flex border-b border-slate-200 bg-white rounded-2xl px-6 pt-4 shadow-sm gap-8">
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('org_profile')}
+          className={`pb-4 text-xs font-bold border-b-2 transition cursor-pointer flex items-center space-x-2 ${
+            activeSubTab === 'org_profile' ? 'border-[#2563EB] text-[#2563EB]' : 'border-transparent text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          <Building2 className="w-4 h-4" />
+          <span>Org Profile</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('working_days')}
+          className={`pb-4 text-xs font-bold border-b-2 transition cursor-pointer flex items-center space-x-2 ${
+            activeSubTab === 'working_days' ? 'border-[#2563EB] text-[#2563EB]' : 'border-transparent text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          <Clock className="w-4 h-4" />
+          <span>Work Days & Hours</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('security')}
+          className={`pb-4 text-xs font-bold border-b-2 transition cursor-pointer flex items-center space-x-2 ${
+            activeSubTab === 'security' ? 'border-[#2563EB] text-[#2563EB]' : 'border-transparent text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          <Lock className="w-4 h-4" />
+          <span>Account Security</span>
+        </button>
       </div>
 
-      {/* SUB-SECTION 1: ORGANIZATION PROFILE */}
+      {/* SUB-SECTION 1: ORG PROFILE */}
       {activeSubTab === 'org_profile' && (
         <div className="rounded-2xl p-8 border border-slate-200 bg-white shadow-sm space-y-6">
           <div className="flex items-center justify-between border-b border-slate-200 pb-4">
@@ -200,10 +231,12 @@ export default function AdministrationSettingsView({ currentUser, token, users =
               type="button"
               onClick={handleSaveOrgProfile}
               disabled={saving}
-              className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center space-x-2 transition cursor-pointer disabled:opacity-60"
+              className={`rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center space-x-2 transition cursor-pointer disabled:opacity-60 ${
+                successSection === 'orgProfile' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-[#2563EB] hover:bg-indigo-700 text-white'
+              }`}
             >
-              <Check className="w-4 h-4" />
-              <span>{saving ? 'Saving...' : 'Save Profile Changes'}</span>
+              {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+              <span>{saving ? 'Saving...' : successSection === 'orgProfile' ? 'Saved Successfully! ✔' : 'Save Profile Changes'}</span>
             </button>
           </div>
 
@@ -328,10 +361,12 @@ export default function AdministrationSettingsView({ currentUser, token, users =
               onClick={handleSaveWorkingDays}
               disabled={saving}
               aria-busy={saving}
-              className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center space-x-2 transition cursor-pointer disabled:opacity-60"
+              className={`rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center space-x-2 transition cursor-pointer disabled:opacity-60 ${
+                successSection === 'workingDays' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-[#2563EB] hover:bg-indigo-700 text-white'
+              }`}
             >
               {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-              <span>{saving ? 'Saving...' : 'Save Working Hours'}</span>
+              <span>{saving ? 'Saving...' : successSection === 'workingDays' ? 'Saved Successfully! ✔' : 'Save Working Hours'}</span>
             </button>
           </div>
 
@@ -443,12 +478,16 @@ export default function AdministrationSettingsView({ currentUser, token, users =
             </div>
             <button
               type="button"
-              onClick={() => saveSettingsSection('accountSecurity', settings.accountSecurity)}
+              onClick={async () => {
+                await saveSettingsSection('accountSecurity', settings.accountSecurity, 'Account security settings saved successfully.');
+              }}
               disabled={saving}
-              className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center space-x-2 transition cursor-pointer disabled:opacity-60"
+              className={`rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center space-x-2 transition cursor-pointer disabled:opacity-60 ${
+                successSection === 'accountSecurity' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-[#2563EB] hover:bg-indigo-700 text-white'
+              }`}
             >
-              <Check className="w-4 h-4" />
-              <span>{saving ? 'Saving...' : 'Save Security Settings'}</span>
+              {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+              <span>{saving ? 'Saving...' : successSection === 'accountSecurity' ? 'Saved Successfully! ✔' : 'Save Security Settings'}</span>
             </button>
           </div>
 
@@ -508,22 +547,3 @@ export default function AdministrationSettingsView({ currentUser, token, users =
     </div>
   );
 }
-
-function SubTabBtn({ id, label, icon, activeSubTab, setActiveSubTab }) {
-  const isActive = activeSubTab === id;
-  return (
-    <button
-      type="button"
-      onClick={() => setActiveSubTab(id)}
-      className={`flex items-center justify-center space-x-2 px-3 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-        isActive
-          ? 'bg-blue-50 text-[#2563EB] border border-blue-200 font-bold shadow-xs'
-          : 'text-[#475569] hover:bg-slate-50 hover:text-[#0F172A]'
-      }`}
-    >
-      {icon}
-      <span>{label}</span>
-    </button>
-  );
-}
-
