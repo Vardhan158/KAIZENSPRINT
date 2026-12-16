@@ -14,12 +14,16 @@ export default function Login({ onAuthenticated, onAuthenticationFailure }) {
 
   const navigate = useNavigate();
   const location = useLocation();
-  const postLoginPath = () => {
+
+  const postLoginPath = (role) => {
     const from = location.state?.from;
     const intendedPath = from ? `${from.pathname || ''}${from.search || ''}${from.hash || ''}` : '';
-    return intendedPath.startsWith('/') && !intendedPath.startsWith('//')
-      ? intendedPath
-      : '';
+    if (!intendedPath.startsWith('/') || intendedPath.startsWith('//')) return '';
+    const isEmpRole = String(role || '').toLowerCase() === 'employee';
+    const isEmpRoute = intendedPath.startsWith('/employee');
+    if (isEmpRole && !isEmpRoute) return '/employee/dashboard';
+    if (!isEmpRole && isEmpRoute) return '/admin/dashboard';
+    return intendedPath;
   };
 
   const handleLogin = async (e) => {
@@ -39,9 +43,9 @@ export default function Login({ onAuthenticated, onAuthenticationFailure }) {
         onAuthenticated(data);
         toast.success(`Welcome back, ${data.user.name || 'User'}!`);
 
-        navigate(postLoginPath() || ((data.user.role === 'employee' || data.user.role === 'EMPLOYEE')
-          ? '/employee/dashboard'
-          : '/admin/dashboard'), { replace: true });
+        const userRole = String(data.user.role || 'employee').toLowerCase();
+        const targetPath = postLoginPath(userRole) || (userRole === 'employee' ? '/employee/dashboard' : '/admin/dashboard');
+        navigate(targetPath, { replace: true });
       } else {
         const errText = data.error || 'Invalid credentials. Please check email and password.';
         setErrorMessage(errText);
@@ -82,9 +86,9 @@ export default function Login({ onAuthenticated, onAuthenticationFailure }) {
                 onAuthenticated(data);
                 toast.success(`Welcome via Google, ${data.user.name || 'User'}!`);
 
-                navigate(postLoginPath() || ((data.user.role === 'employee' || data.user.role === 'EMPLOYEE')
-                  ? '/employee/dashboard'
-                  : '/admin/dashboard'), { replace: true });
+                const userRole = String(data.user.role || 'employee').toLowerCase();
+                const targetPath = postLoginPath(userRole) || (userRole === 'employee' ? '/employee/dashboard' : '/admin/dashboard');
+                navigate(targetPath, { replace: true });
               } else {
                 onAuthenticationFailure();
                 const errText = 'Please sign in using the email address registered by your administrator.';
