@@ -8,15 +8,14 @@ async function verifyGoogleIdentity({ accessToken, credential, token }) {
   const endpoint = 'https://oauth2.googleapis.com/tokeninfo';
   const options = { signal: AbortSignal.timeout(5000), redirect: 'error' };
   try {
-    const response = accessToken
-      ? await fetch(endpoint, {
-          ...options, method: 'POST',
-          headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/x-www-form-urlencoded' }
-        })
-      : await fetch(endpoint + '?id_token=' + encodeURIComponent(idToken), options);
+    const url = accessToken
+      ? `${endpoint}?access_token=${encodeURIComponent(accessToken)}`
+      : `${endpoint}?id_token=${encodeURIComponent(idToken)}`;
+    const response = await fetch(url, options);
     if (!response.ok) return null;
     const claims = await response.json();
-    if ((claims.aud ?? claims.audience) !== clientId || (claims.azp && claims.azp !== clientId)) return null;
+    if ((claims.aud ?? claims.audience) !== clientId) return null;
+    if (claims.azp && claims.azp !== clientId) return null;
     if (accessToken) {
       if (!(Number(claims.expires_in) > 0)) return null;
     } else if (!['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss)
