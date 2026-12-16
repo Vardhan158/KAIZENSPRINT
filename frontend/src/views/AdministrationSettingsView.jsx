@@ -6,7 +6,7 @@ import toast from '../utils/toast';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://kaizensprint.onrender.com/api';
 const labelClass = 'block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5';
-const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
+const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all h-11';
 
 const allWeekDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -60,7 +60,6 @@ export default function AdministrationSettingsView({ currentUser, token, users =
       });
       if (!res.ok) throw new Error('Failed to load saved settings.');
       const data = await res.json();
-      // Ensure default office timings if not set
       if (data && data.workingDays) {
         if (!data.workingDays.coreHoursStart) data.workingDays.coreHoursStart = '09:30';
         if (!data.workingDays.coreHoursEnd) data.workingDays.coreHoursEnd = '18:30';
@@ -443,7 +442,8 @@ export default function AdministrationSettingsView({ currentUser, token, users =
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+            {/* Responsive 4-Column Grid for Desktop Horizontal Alignment */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-2">
               <div>
                 <label>
                   <span className={labelClass}>Standard Hours Per Day (4–12)</span>
@@ -460,7 +460,7 @@ export default function AdministrationSettingsView({ currentUser, token, users =
 
               <div>
                 <label>
-                  <span className={labelClass}>Overtime Threshold (Weekly Hours, 35–60)</span>
+                  <span className={labelClass}>Overtime Threshold (Hours, 35–60)</span>
                   <input
                     type="number"
                     min="35"
@@ -599,21 +599,21 @@ function TimePicker12h({ label, value, onChange }) {
   return (
     <div className="space-y-1.5">
       <span className={labelClass}>{label}</span>
-      <div className="flex items-center space-x-2">
+      <div className="flex items-center space-x-1.5">
         <select
           value={hour}
           onChange={(e) => updateTime(e.target.value, minute, period)}
-          className={`${inputClass} font-mono`}
+          className="rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm font-mono text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all flex-1 h-11"
         >
           {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(h => (
             <option key={h} value={h}>{h}</option>
           ))}
         </select>
-        <span className="font-bold text-slate-400">:</span>
+        <span className="font-bold text-slate-400 px-0.5">:</span>
         <select
           value={minute}
           onChange={(e) => updateTime(hour, e.target.value, period)}
-          className={`${inputClass} font-mono`}
+          className="rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm font-mono text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all flex-1 h-11"
         >
           {['00', '15', '30', '45'].map(m => (
             <option key={m} value={m}>{m}</option>
@@ -622,13 +622,12 @@ function TimePicker12h({ label, value, onChange }) {
         <select
           value={period}
           onChange={(e) => updateTime(hour, minute, e.target.value)}
-          className={`${inputClass} font-bold text-[#2563EB]`}
+          className="rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm font-bold text-[#2563EB] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all w-20 h-11"
         >
           <option value="AM">AM</option>
           <option value="PM">PM</option>
         </select>
       </div>
-      <p className="text-[10px] text-slate-500 font-medium">Display format (12h): {hour}:{minute} {period}</p>
     </div>
   );
 }
@@ -664,8 +663,8 @@ function AdministrationSettingsSkeleton() {
           <div className="h-10 w-40 bg-slate-200 rounded-xl" />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-          {[1, 2, 3, 4, 5, 6].map(i => (
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-2">
+          {[1, 2, 3, 4].map(i => (
             <div key={i} className="space-y-2">
               <div className="h-3 w-32 bg-slate-200 rounded" />
               <div className="h-11 w-full bg-slate-200 rounded-xl" />
