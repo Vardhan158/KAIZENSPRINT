@@ -328,12 +328,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
                 <option value="All">All Statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Pending Invitation">Pending Invitation</option>
               </select>
             </label>
-            {isFetching && (
-              <div className="flex items-center gap-2 text-xs text-[#2563EB] font-semibold px-2 shrink-0">
-                <span className="w-3.5 h-3.5 border-2 border-[#2563EB] border-t-transparent rounded-full animate-spin" />
-                <span className="hidden sm:inline">Updating...</span>
-              </div>
-            )}
+
           </div>
         </div>
 
