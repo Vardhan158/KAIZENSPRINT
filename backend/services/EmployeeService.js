@@ -198,6 +198,26 @@ class EmployeeService {
   }
 
   static async updateEmployee(id, updates, actor) {
+    const targetUser = await User.findById(id);
+    if (!targetUser) throw new Error('Employee not found.');
+
+    const actorId = actor?.id || actor?._id;
+    const isSelf = actorId && String(targetUser._id) === String(actorId);
+    const isTargetAdmin = String(targetUser.role || '').toLowerCase() === 'admin';
+    const newRole = updates.role ? String(updates.role).toLowerCase() : String(targetUser.role).toLowerCase();
+    const newStatus = updates.accountStatus ? String(updates.accountStatus) : String(targetUser.accountStatus);
+
+    if (isSelf && (newRole !== 'admin' || newStatus !== 'Active')) {
+      throw new Error('Administrators cannot change their own role or deactivate/archive their own account.');
+    }
+
+    if (isTargetAdmin && (newRole !== 'admin' || newStatus !== 'Active')) {
+      const activeAdminsCount = await User.countDocuments({ role: /^admin$/i, accountStatus: 'Active', deletedAt: null, _id: { $ne: id } });
+      if (activeAdminsCount < 1) {
+        throw new Error('Cannot remove or demote the last active administrator.');
+      }
+    }
+
     if (updates.email) {
       updates.email = String(updates.email).trim().toLowerCase();
       const duplicate = await User.findOne({ email: updates.email, _id: { $ne: id } });
@@ -221,7 +241,7 @@ class EmployeeService {
     const updated = await User.findByIdAndUpdate(id, updates, { new: true }).select('-password -passwordHash').lean();
     if (!updated) throw new Error('Employee not found.');
     await EmployeeService.ensureEmployeeId(await User.findById(id));
-    await logAudit(actor.id, actor.name || 'Admin', 'EMPLOYEE_UPDATED', 'Employees', `Updated employee details: ${updated.name}`);
+    await logAudit(actor?.id, actor?.name || 'Admin', 'EMPLOYEE_UPDATED', 'Employees', `Updated employee details: ${updated.name}`);
     return updated;
   }
 
@@ -244,7 +264,23 @@ class EmployeeService {
     return updated;
   }
 
-  static async updateEmployeeStatus(id, isInactive, io) {
+  static async updateEmployeeStatus(id, isInactive, actor, io) {
+    const targetUser = await User.findById(id);
+    if (!targetUser) throw new Error('Employee not found.');
+    const actorId = actor?.id || actor?._id;
+    const isSelf = actorId && String(targetUser._id) === String(actorId);
+    const isTargetAdmin = String(targetUser.role || '').toLowerCase() === 'admin';
+
+    if (isSelf && isInactive) {
+      throw new Error('Administrators cannot deactivate their own account.');
+    }
+    if (isTargetAdmin && isInactive) {
+      const activeAdminsCount = await User.countDocuments({ role: /^admin$/i, accountStatus: 'Active', deletedAt: null, _id: { $ne: id } });
+      if (activeAdminsCount < 1) {
+        throw new Error('Cannot deactivate the last active administrator.');
+      }
+    }
+
     const status = isInactive ? 'Inactive' : 'Active';
     const updated = await User.findByIdAndUpdate(id, { accountStatus: status, status: isInactive ? 'INACTIVE' : 'ACTIVE' }, { new: true }).select('-password -passwordHash').lean();
     if (!updated) throw new Error('Employee not found.');
@@ -277,11 +313,26 @@ class EmployeeService {
   static async deleteEmployee(id, actor) {
     const user = await User.findById(id);
     if (!user) throw new Error('Employee not found.');
+    const actorId = actor?.id || actor?._id;
+    const isSelf = actorId && String(user._id) === String(actorId);
+    const isTargetAdmin = String(user.role || '').toLowerCase() === 'admin';
+
+    if (isSelf) {
+      throw new Error('Administrators cannot archive or delete their own account.');
+    }
+    if (isTargetAdmin) {
+      const activeAdminsCount = await User.countDocuments({ role: /^admin$/i, accountStatus: 'Active', deletedAt: null, _id: { $ne: id } });
+      if (activeAdminsCount < 1) {
+        throw new Error('Cannot archive or delete the last active administrator.');
+      }
+    }
+
     user.deletedAt = new Date();
     user.accountStatus = 'Archived';
     user.status = 'ARCHIVED';
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
-    await logAudit(actor.id, actor.name || 'Admin', 'EMPLOYEE_ARCHIVED', 'Employees', `Archived employee account: ${user.name}`);
+    await logAudit(actor?.id, actor?.name || 'Admin', 'EMPLOYEE_ARCHIVED', 'Employees', `Archived employee account: ${user.name}`);
     return { success: true };
   }
 }

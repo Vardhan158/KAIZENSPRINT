@@ -5,7 +5,7 @@ const User = require('../../../models/User');
 const Task = require('../../../models/Task');
 const { authenticateToken } = require('../../../middleware/auth');
 const { getPaginationAndFilters } = require('../../middleware/pagination');
-const { getEmployeeFormOptions, createUser, updateUser, updateEmployeeStatus } = require('../../../controllers/userController');
+const { getEmployeeFormOptions, createUser, updateUser, updateEmployeeStatus, deleteEmployee } = require('../../../controllers/userController');
 const EmployeeService = require('../../../services/EmployeeService');
 const upload = require('../../../middleware/upload');
 const { withAssigneeFilter, serializeTaskAssignees } = require('../../../utils/taskAssigneeQuery');
@@ -84,6 +84,9 @@ router.patch('/:id', authenticateToken, requireAdmin, authorizeEmployeeAccess, u
 
 // PATCH /employees/:id/status
 router.patch('/:id/status', authenticateToken, requireAdmin, authorizeEmployeeAccess, updateEmployeeStatus);
+
+// DELETE /employees/:id
+router.delete('/:id', authenticateToken, requireAdmin, authorizeEmployeeAccess, deleteEmployee);
 
 // GET /employees
 router.get('/', authenticateToken, async (req, res) => {

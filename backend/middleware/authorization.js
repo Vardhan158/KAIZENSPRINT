@@ -17,11 +17,17 @@ const requireRole = (role) => (req, res, next) => {
 const requireAdmin = requireRole('admin');
 
 const authorizeEmployeeAccess = async (req, res, next) => {
-  if (String(req.user.id) === req.params.id) return next();
-  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Access denied' });
+  if (String(req.user.id) === req.params.id) {
+    const isSelfAdminMutation = req.method === 'DELETE' || (req.method === 'PATCH' && (req.body.role || req.body.accountStatus || req.body.isInactive || req.body.role === 'employee'));
+    if (String(req.user.role || '').toLowerCase() === 'admin' && isSelfAdminMutation) {
+      return res.status(400).json({ error: 'Administrators cannot change their own role, deactivate, archive or delete their own account.' });
+    }
+    return next();
+  }
+  if (String(req.user.role || '').toLowerCase() !== 'admin') return res.status(403).json({ error: 'Access denied' });
   try {
     if (!mongoose.isObjectIdOrHexString(req.params.id)
-        || !await User.exists({ _id: req.params.id, organizationId: req.user.organizationId })) {
+        || !await User.exists({ _id: req.params.id })) {
       return res.status(404).json({ error: 'Employee not found' });
     }
     next();
