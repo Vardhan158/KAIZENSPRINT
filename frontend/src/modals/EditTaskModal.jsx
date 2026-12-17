@@ -61,16 +61,18 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
 
   const eligibleSprints = fetchedSprints.filter(sprint => ['planned', 'active'].includes(String(sprint.status || '').toLowerCase()));
   const selectedSprint = eligibleSprints.find(sprint => getRecordId(sprint) === String(sprintId));
-  const availableProjects = selectedSprint ? fetchedProjects.filter(project => (project.sprintIds || []).map(getRecordId).includes(String(sprintId))) : [];
-  const selectedProject = fetchedProjects.find(project => getRecordId(project) === String(projectId));
+  const availableProjects = fetchedProjects;
+  const selectedProject = availableProjects.find(project => getRecordId(project) === String(projectId));
+
   const projectMemberIds = new Set([
     ...(Array.isArray(selectedProject?.members) ? selectedProject.members : []),
     ...(selectedProject?.lead ? [selectedProject.lead] : [])
   ].map(getRecordId));
   const sprintMemberIds = new Set((Array.isArray(selectedSprint?.members) ? selectedSprint.members : []).map(getRecordId));
-  const eligibleAssignees = fetchedUsers.filter(user => isEligibleEmployee(user)
+
+  const eligibleAssignees = !projectId ? [] : fetchedUsers.filter(user => isEligibleEmployee(user)
     && projectMemberIds.has(getRecordId(user))
-    && sprintMemberIds.has(getRecordId(user)));
+    && (type === 'epic' || !selectedSprint || sprintMemberIds.has(getRecordId(user))));
 
   const handleProjectChange = nextProjectId => {
     if (String(nextProjectId) !== String(projectId)) {
@@ -82,10 +84,10 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
   const handleSprintChange = event => {
     const nextSprintId = event.target.value;
     const nextSprint = eligibleSprints.find(sprint => getRecordId(sprint) === String(nextSprintId));
-    const matchingProjects = fetchedProjects.filter(project => (project.sprintIds || []).map(getRecordId).includes(String(nextSprintId)));
-    setProjectId(matchingProjects.length === 1 ? getRecordId(matchingProjects[0]) : '');
+    if (nextSprint?.projectId && !projectId) {
+      setProjectId(getRecordId(nextSprint.projectId));
+    }
     setSprintId(nextSprintId);
-    setAssigneeIds([]);
   };
 
   const assigneeOptions = eligibleAssignees.map(u => ({
@@ -93,9 +95,11 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     title: u.name,
     subtitle: u.designation || ''
   }));
+
   const sprintStart = toDateInputValue(selectedSprint?.startDate);
   const sprintEnd = toDateInputValue(selectedSprint?.endDate);
   const dateValidationError = (() => {
+    if (type === 'epic') return '';
     if (startDate && dueDate && startDate > dueDate) return 'Due date must be on or after the start date.';
     if (!selectedSprint) return '';
     if (!sprintStart || !sprintEnd) return 'The selected sprint does not have a valid date range.';
@@ -103,29 +107,21 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     if (dueDate && (dueDate < sprintStart || dueDate > sprintEnd)) return 'Due date must fall within the selected sprint timeline.';
     return '';
   })();
-  const editFormValid = Boolean(title.trim() && projectId && availableProjects.some(project => getRecordId(project) === String(projectId)) && sprintId && selectedSprint && acceptanceCriteria.trim() && dueDate && assigneeIds.length > 0
-    && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours)) && Number(estimatedHours) >= 0
-    && !dateValidationError
-    && assigneeIds.every(id => eligibleAssignees.some(user => getRecordId(user) === String(id))));
+
+  const editFormValid = type === 'epic'
+    ? Boolean(title.trim() && projectId)
+    : Boolean(title.trim() && projectId && sprintId && selectedSprint && acceptanceCriteria.trim() && dueDate && assigneeIds.length > 0
+      && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours)) && Number(estimatedHours) >= 0
+      && !dateValidationError
+      && assigneeIds.every(id => eligibleAssignees.some(user => getRecordId(user) === String(id))));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
 
     if (!editFormValid) {
-      const msg = dateValidationError || 'Complete all required fields, including the sprint, project, and at least one eligible employee.';
-      setError(msg);
-      toast.warning(msg);
-      return;
-    }
-    if (!eligibleSprints.some(sprint => String(sprint._id) === String(sprintId))) {
-      const msg = 'Select a planned or active sprint.';
-      setError(msg);
-      toast.warning(msg);
-      return;
-    }
-    if (!assigneeIds.length || assigneeIds.some(id => !eligibleAssignees.some(user => getRecordId(user) === String(id)))) {
-      const msg = 'Select one or more active employees assigned to this project and sprint.';
+      const msg = dateValidationError || (type === 'epic' ? 'Enter an epic title and select a project.' : 'Complete all required fields, including the sprint, project, and at least one eligible employee.');
       setError(msg);
       toast.warning(msg);
       return;
@@ -140,31 +136,31 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
           title: title.trim(),
           type,
           projectId,
-          sprintId,
+          sprintId: sprintId || null,
           assigneeIds,
           description: description.trim(),
-          acceptanceCriteria: acceptanceCriteria.trim(),
+          acceptanceCriteria: type === 'epic' ? '' : acceptanceCriteria.trim(),
           priority,
-          storyPoints: Number(storyPoints),
-          estimatedHours: Number(estimatedHours) || 0,
-          startDate: startDate || '',
-          dueDate,
+          storyPoints: type === 'epic' ? 0 : Number(storyPoints),
+          estimatedHours: type === 'epic' ? 0 : (Number(estimatedHours) || 0),
+          startDate: type === 'epic' ? '' : (startDate || ''),
+          dueDate: type === 'epic' ? '' : dueDate,
           status
         })
       });
       const data = await res.json();
 
       if (res.ok) {
-        toast.success('Task updated successfully!', 'Changes persisted securely.');
+        toast.success(type === 'epic' ? 'Epic updated successfully!' : 'Task updated successfully!', 'Changes persisted securely.');
         if (onUpdated) onUpdated();
         onClose();
       } else {
-        const msg = data.error || 'Failed to update task.';
+        const msg = data.error || 'Failed to update item.';
         setError(msg);
         toast.error(msg);
       }
     } catch {
-      const msg = 'Network error while updating task. Please try again.';
+      const msg = 'Network error while updating item. Please try again.';
       setError(msg);
       toast.error(msg);
     } finally {
@@ -181,8 +177,10 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
             <CheckSquare className="h-5 w-5" />
           </span>
           <div>
-            <h3 className="text-xl font-bold text-[#0F172A]">Edit Task ({task?.taskId})</h3>
-            <p className="text-xs text-[#475569]">Update task attributes, assignment, status, and acceptance criteria.</p>
+            <h3 className="text-xl font-bold text-[#0F172A]">{type === 'epic' ? `Edit Epic (${task?.taskId})` : `Edit Task (${task?.taskId})`}</h3>
+            <p className="text-xs text-[#475569]">
+              {type === 'epic' ? 'Update epic attributes and metadata.' : 'Update task attributes, assignment, status, and acceptance criteria.'}
+            </p>
           </div>
         </div>
 
@@ -195,30 +193,7 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
           )}
 
           <form onSubmit={handleSubmit} id="edit-task-form" className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div>
-                <label className={labelClass}>Sprint *</label>
-                <select required value={sprintId} onChange={handleSprintChange} className={inputClass}>
-                  <option value="">Select planned or active sprint...</option>
-                  {eligibleSprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name} · {String(sprint.status || '').toLowerCase()}</option>)}
-                </select>
-              </div>
-
-              <div>
-                <label className={labelClass}>Project *</label>
-                <select required value={projectId} onChange={e => handleProjectChange(e.target.value)} className={inputClass} disabled={!sprintId}>
-                  <option value="">Select project...</option>
-                  {availableProjects.map(project => <option key={project._id} value={project._id}>{project.name} ({project.key})</option>)}
-                </select>
-              </div>
-
-            </div>
-
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className={labelClass}>Task Title *</label>
-                <input type="text" required value={title} onChange={e => setTitle(e.target.value)} className={inputClass} />
-              </div>
               <div>
                 <label className={labelClass}>Task Type</label>
                 <select value={type} onChange={e => setType(e.target.value)} className={inputClass}>
@@ -230,16 +205,43 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
                   <option value="improvement">Improvement</option>
                 </select>
               </div>
+
+              <div>
+                <label className={labelClass}>Project *</label>
+                <select required value={projectId} onChange={e => handleProjectChange(e.target.value)} className={inputClass}>
+                  <option value="">Select project...</option>
+                  {availableProjects.map(project => <option key={project._id} value={project._id}>{project.name} ({project.key})</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className={labelClass}>{type === 'epic' ? 'Sprint (Optional)' : 'Sprint *'}</label>
+                <select required={type !== 'epic'} value={sprintId} onChange={handleSprintChange} className={inputClass}>
+                  <option value="">{type === 'epic' ? 'No sprint (Optional Epic)' : 'Select planned or active sprint...'}</option>
+                  {eligibleSprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name} · {String(sprint.status || '').toLowerCase()}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label className={labelClass}>{type === 'epic' ? 'Epic Title *' : 'Task Title *'}</label>
+                <input type="text" required value={title} onChange={e => setTitle(e.target.value)} className={inputClass} />
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className={labelClass}>Employees *</label>
+                <label className={labelClass}>
+                  Employees {type === 'epic' ? '(Optional)' : '*'}
+                  {!projectId && <span className="text-amber-600 font-normal ml-1">(Select project first)</span>}
+                </label>
                 <SearchableMultiSelect
                   options={assigneeOptions}
                   values={assigneeIds}
                   onChange={setAssigneeIds}
-                  placeholder="Search eligible project employees..."
+                  placeholder="Search team members"
+                  disabled={!projectId}
                 />
               </div>
 
@@ -266,7 +268,7 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
                 <option value="in_progress">In Progress</option>
                 <option value="review">Review</option>
                 <option value="testing">Testing</option>
-                <option value="done" disabled={task?.status !== 'done' && !(assigneeIds.length > 0 && assigneeIds.every(id => (task?.assigneeCompletions || []).some(completion => String(completion.user?._id || completion.user) === String(id) && completion.completed)))}>Done (all employees complete)</option>
+                <option value="done" disabled={task?.status !== 'done' && type !== 'epic' && !(assigneeIds.length > 0 && assigneeIds.every(id => (task?.assigneeCompletions || []).some(completion => String(completion.user?._id || completion.user) === String(id) && completion.completed)))}>Done (all employees complete)</option>
               </select>
             </div>
 
@@ -280,56 +282,62 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
               />
             </div>
 
-            <div>
-              <label className={labelClass}>Acceptance Criteria *</label>
-              <textarea
-                rows={3}
-                required
-                value={acceptanceCriteria}
-                onChange={e => setAcceptanceCriteria(e.target.value)}
-                className={inputClass}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
+            {type !== 'epic' && (
               <div>
-                <label className={labelClass}>Story Points</label>
-                <select
-                  value={storyPoints}
-                  onChange={e => setStoryPoints(e.target.value)}
-                  className={inputClass}
-                >
-                  {[1, 2, 3, 5, 8, 13, 21].map(pts => (
-                    <option key={pts} value={pts}>{pts} Points</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className={labelClass}>Estimated Hours</label>
-                <input type="number" min="0" step="0.25" required value={estimatedHours} onChange={event => setEstimatedHours(event.target.value)} className={inputClass} />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className={labelClass}>Start Date</label>
-                <input type="date" value={startDate} min={sprintStart || undefined} max={sprintEnd || undefined} onChange={event => setStartDate(event.target.value)} className={inputClass} />
-              </div>
-
-              <div>
-                <label className={labelClass}>Due Date *</label>
-                <input
-                  type="date"
+                <label className={labelClass}>Acceptance Criteria *</label>
+                <textarea
+                  rows={3}
                   required
-                  value={dueDate}
-                  min={sprintStart || undefined}
-                  max={sprintEnd || undefined}
-                  onChange={e => setDueDate(e.target.value)}
+                  value={acceptanceCriteria}
+                  onChange={e => setAcceptanceCriteria(e.target.value)}
                   className={inputClass}
                 />
               </div>
-            </div>
+            )}
+
+            {type !== 'epic' && (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className={labelClass}>Story Points</label>
+                  <select
+                    value={storyPoints}
+                    onChange={e => setStoryPoints(e.target.value)}
+                    className={inputClass}
+                  >
+                    {[1, 2, 3, 5, 8, 13, 21].map(pts => (
+                      <option key={pts} value={pts}>{pts} Points</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className={labelClass}>Estimated Hours</label>
+                  <input type="number" min="0" step="0.25" required value={estimatedHours} onChange={event => setEstimatedHours(event.target.value)} className={inputClass} />
+                </div>
+              </div>
+            )}
+
+            {type !== 'epic' && (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className={labelClass}>Start Date</label>
+                  <input type="date" value={startDate} min={sprintStart || undefined} max={sprintEnd || undefined} onChange={event => setStartDate(event.target.value)} className={inputClass} />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Due Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={dueDate}
+                    min={sprintStart || undefined}
+                    max={sprintEnd || undefined}
+                    onChange={e => setDueDate(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            )}
             {dateValidationError && <p role="alert" className="text-xs font-medium text-rose-600">{dateValidationError}</p>}
           </form>
         </div>
@@ -356,4 +364,3 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     </div>
   );
 }
-
