@@ -252,7 +252,7 @@ export default function ProjectDetailView({ projects = [], tasks = [], sprints =
       )}
 
       {subTab === 'backlog' && (
-        <TaskBacklogView tasks={projectTasks} users={users} projects={projects} sprints={sprints} currentUser={currentUser} token={token} fetchAllData={fetchAllData} />
+        <TaskBacklogView tasks={projectTasks} users={users} projects={projects} sprints={sprints} currentUser={currentUser} token={token} fetchAllData={fetchAllData} fixedProjectId={project._id} />
       )}
 
       {subTab === 'sprints' && (

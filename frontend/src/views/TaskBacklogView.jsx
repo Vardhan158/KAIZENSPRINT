@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Activity, CheckCircle2, CircleDashed, Clock3, Layers, ListTodo, Lock, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import EditTaskModal from '../modals/EditTaskModal';
@@ -21,9 +21,9 @@ const priorityColors = {
 const getId = value => String(value?._id || value?.id || value || '');
 const formatLabel = value => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
 
-export default function TaskBacklogView({ tasks = [], users = [], projects = [], sprints = [], token, fetchAllData, currentUser, onCreateTask, loading = false }) {
+export default function TaskBacklogView({ tasks = [], users = [], projects = [], sprints = [], token, fetchAllData, currentUser, onCreateTask, fixedProjectId = '', loading = false }) {
   const [search, setSearch] = useState('');
-  const [selectedProject, setSelectedProject] = useState('all');
+  const [selectedProject, setSelectedProject] = useState(fixedProjectId || 'all');
   const [selectedSprint, setSelectedSprint] = useState('all');
   const [selectedPriority, setSelectedPriority] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
@@ -33,6 +33,12 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
   const [deletingTask, setDeletingTask] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [showTaskModal, setShowTaskModal] = useState(false);
+
+  useEffect(() => {
+    if (fixedProjectId) {
+      setSelectedProject(fixedProjectId);
+    }
+  }, [fixedProjectId]);
 
   const safeTasks = Array.isArray(tasks) ? tasks : [];
   const safeUsers = Array.isArray(users) ? users : [];
@@ -152,7 +158,7 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           <label className="relative sm:col-span-2 xl:col-span-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tasks, projects..." className={`${selectClass} w-full pl-9`} aria-label="Search tasks" /></label>
-          <select className={selectClass} value={selectedProject} onChange={handleProjectChange} aria-label="Filter by project"><option value="all">All Projects</option>{safeProjects.map(project => <option key={project._id} value={getId(project)}>{project.name}</option>)}</select>
+          <select className={`${selectClass} ${fixedProjectId ? 'opacity-70 bg-slate-100 cursor-not-allowed' : ''}`} value={selectedProject} disabled={Boolean(fixedProjectId)} onChange={handleProjectChange} aria-label="Filter by project"><option value="all">All Projects</option>{safeProjects.map(project => <option key={project._id} value={getId(project)}>{project.name}</option>)}</select>
           <select className={selectClass} value={selectedSprint} onChange={event => setSelectedSprint(event.target.value)} aria-label="Filter by sprint"><option value="all">All Sprints</option>{projectSprints.map(sprint => <option key={sprint._id} value={getId(sprint)}>{sprint.name}</option>)}</select>
           <select className={selectClass} value={selectedPriority} onChange={event => setSelectedPriority(event.target.value)} aria-label="Filter by priority"><option value="all">All Priorities</option>{[...new Set(safeTasks.map(task => String(task.priority || '').toLowerCase()).filter(Boolean))].sort().map(priority => <option key={priority} value={priority}>{formatLabel(priority)}</option>)}</select>
           <select className={selectClass} value={selectedStatus} onChange={event => setSelectedStatus(event.target.value)} aria-label="Filter by status"><option value="all">All Statuses</option>{taskStatuses.filter(status => safeTasks.some(task => String(task.status || 'todo').toLowerCase() === status)).map(status => <option key={status} value={status}>{statusLabels[status]}</option>)}</select>
@@ -214,6 +220,7 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
           sprints={safeSprints}
           users={safeUsers}
           token={token}
+          fixedProjectId={selectedProject !== 'all' ? selectedProject : (fixedProjectId || '')}
           onClose={() => setShowTaskModal(false)}
           onCreated={fetchAllData}
         />
