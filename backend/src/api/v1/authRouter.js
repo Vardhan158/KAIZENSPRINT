@@ -247,8 +247,9 @@ router.post('/refresh', async (req, res) => {
     }
 
     const user = await User.findById(storedToken.userId);
-    if (!user || isPendingInvitation(user) || String(user.accountStatus || '').toLowerCase().includes('inactive')) {
-      return res.status(401).json({ error: 'User inactive or no longer exists.' });
+    const accountStatus = String(user?.accountStatus || user?.status || '').toLowerCase();
+    if (!user || user.deletedAt || accountStatus === 'archived' || accountStatus.includes('inactive') || isPendingInvitation(user)) {
+      return res.status(401).json({ error: 'User account archived, inactive, or no longer exists.' });
     }
 
     const secret = getJwtSecret();
