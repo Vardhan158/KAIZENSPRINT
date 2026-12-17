@@ -4,6 +4,7 @@
  */
 
 const path = require('path');
+process.env.NODE_ENV = 'test';
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 const assert = require('assert');
 const mongoose = require('mongoose');
@@ -21,9 +22,12 @@ async function verifyEmployeeArchive() {
   const dbUri = getDbUri();
   console.log(`[Archive Verification] Connecting to MongoDB: ${dbUri}`);
   await mongoose.connect(dbUri, { useNewUrlParser: true, useUnifiedTopology: true });
+  assert.match(mongoose.connection.name, /test/i, 'Fail-fast protection: Must connect to an isolated test database');
 
-  const admin = await User.findOne({ role: /^admin$/i });
-  assert.ok(admin, 'Admin user required');
+  let admin = await User.findOne({ role: /^admin$/i });
+  if (!admin) {
+    admin = await User.create({ name: 'Test Admin', email: 'admin-test@test.invalid', role: 'admin', accountStatus: 'Active', status: 'ACTIVE' });
+  }
   const adminToken = jwt.sign({ id: admin._id, email: admin.email, role: 'admin', name: admin.name, version: admin.tokenVersion || 0 }, JWT_SECRET, { expiresIn: '1h' });
 
   const server = http.createServer(app);
@@ -40,7 +44,6 @@ async function verifyEmployeeArchive() {
   };
 
   try {
-    // 1. Create a test employee
     const testEmail = `archive-test-${Date.now()}@test.invalid`;
     const passwordHash = await bcrypt.hash('Password123!', 10);
     const targetEmployee = await User.create({
@@ -53,7 +56,6 @@ async function verifyEmployeeArchive() {
       status: 'ACTIVE'
     });
 
-    // 2. Login as test employee to get token & refresh token
     const loginRes = await fetch(`${baseURL}/api/v1/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -64,7 +66,6 @@ async function verifyEmployeeArchive() {
     const empToken = loginData.token;
     const refreshToken = loginData.refreshToken;
 
-    // Create another active employee to test unrelated session preservation
     const otherEmail = `other-emp-${Date.now()}@test.invalid`;
     const otherEmployee = await User.create({
       name: 'Other Active Employee',
@@ -83,10 +84,8 @@ async function verifyEmployeeArchive() {
     const otherLoginData = await otherLoginRes.json();
     const otherToken = otherLoginData.token;
 
-    // 3. Archive target employee via EmployeeService.deleteEmployee
     await EmployeeService.deleteEmployee(targetEmployee._id, { id: admin._id, name: admin.name });
 
-    // 4. Verify access token is rejected (HTTP 403/401)
     const accessCheck = await fetch(`${baseURL}/api/users/profile`, {
       headers: { Authorization: `Bearer ${empToken}` }
     });
@@ -95,7 +94,6 @@ async function verifyEmployeeArchive() {
       results.tokenRejectedAfterArchive.result = 'PASS';
     }
 
-    // 5. Verify refresh token cannot generate new access token
     const refreshCheck = await fetch(`${baseURL}/api/v1/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -106,7 +104,6 @@ async function verifyEmployeeArchive() {
       results.refreshRejectedAfterArchive.result = 'PASS';
     }
 
-    // 6. Verify archived employee cannot authenticate again (Login blocked with HTTP 403)
     const reloginRes = await fetch(`${baseURL}/api/v1/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -117,14 +114,12 @@ async function verifyEmployeeArchive() {
       results.loginBlockedAfterArchive.result = 'PASS';
     }
 
-    // 7. Verify historical data remains preserved in MongoDB (deletedAt set, accountStatus 'Archived')
     const dbRecord = await User.findById(targetEmployee._id).lean();
     if (dbRecord && dbRecord.deletedAt && dbRecord.accountStatus === 'Archived') {
       results.historicalDataPreserved.actual = 'Preserved (deletedAt set)';
       results.historicalDataPreserved.result = 'PASS';
     }
 
-    // 8. Verify other employees' sessions remain unaffected
     const otherAccessCheck = await fetch(`${baseURL}/api/users/profile`, {
       headers: { Authorization: `Bearer ${otherToken}` }
     });
