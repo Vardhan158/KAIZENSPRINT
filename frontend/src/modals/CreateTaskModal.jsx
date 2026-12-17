@@ -23,7 +23,7 @@ const extractList = payload => {
   return Array.isArray(records) ? records : [];
 };
 
-export default function CreateTaskModal({ projects = [], sprints = [], users = [], token, onClose, onCreated }) {
+export default function CreateTaskModal({ token, onClose, onCreated, fixedProjectId = '' }) {
   const [fetchedUsers, setFetchedUsers] = useState(Array.isArray(users) ? users : []);
   const [fetchedProjects, setFetchedProjects] = useState(Array.isArray(projects) ? projects : []);
   const [fetchedSprints, setFetchedSprints] = useState(Array.isArray(sprints) ? sprints : []);
@@ -48,7 +48,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   const [title, setTitle] = useState('');
   const [type, setType] = useState('task');
   const [sprintId, setSprintId] = useState('');
-  const [projectId, setProjectId] = useState('');
+  const [projectId, setProjectId] = useState(fixedProjectId || '');
   const [assigneeIds, setAssigneeIds] = useState([]);
   const [description, setDescription] = useState('');
   const [acceptanceCriteria, setAcceptanceCriteria] = useState('');
@@ -60,23 +60,33 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  // Auto-select project if fixedProjectId or single project
+  useEffect(() => {
+    if (!projectId && fixedProjectId) {
+      setProjectId(fixedProjectId);
+    } else if (!projectId && fetchedProjects.length === 1) {
+      setProjectId(getId(fetchedProjects[0]));
+    }
+  }, [fixedProjectId, fetchedProjects, projectId]);
+
   const selectedSprint = fetchedSprints.find(sprint => getId(sprint) === sprintId);
   const availableSprints = fetchedSprints.filter(sprint => {
     const sprintStatus = String(sprint.status || '').toLowerCase();
-    return ['planned', 'active'].includes(sprintStatus);
+    const matchesProject = !projectId || String(sprint.projectId?._id || sprint.projectId || '') === String(projectId);
+    return ['planned', 'active'].includes(sprintStatus) && (type === 'epic' || matchesProject);
   });
-  const availableProjects = selectedSprint
-    ? fetchedProjects.filter(project => (project.sprintIds || []).map(getId).includes(getId(selectedSprint)))
-    : [];
+  const availableProjects = fetchedProjects;
   const selectedProject = availableProjects.find(project => getId(project) === projectId);
+
   const projectMemberIds = new Set([
     ...(Array.isArray(selectedProject?.members) ? selectedProject.members : []),
     ...(selectedProject?.lead ? [selectedProject.lead] : [])
   ].map(getId));
   const sprintMemberIds = new Set((Array.isArray(selectedSprint?.members) ? selectedSprint.members : []).map(getId));
+
   const eligibleAssignees = fetchedUsers.filter(user => activeEmployee(user)
-    && projectMemberIds.has(getId(user))
-    && sprintMemberIds.has(getId(user)));
+    && (type === 'epic' || (projectMemberIds.has(getId(user)) && (!selectedSprint || sprintMemberIds.has(getId(user))))));
+
   const assigneeOptions = eligibleAssignees.map(u => ({
     id: u._id,
     title: u.name,
@@ -86,6 +96,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   const sprintStart = toInputDate(selectedSprint?.startDate);
   const sprintEnd = toInputDate(selectedSprint?.endDate);
   const dateValidationError = (() => {
+    if (type === 'epic') return '';
     if (startDate && dueDate && dueDate < startDate) return 'Due date must be on or after the start date.';
     if (!selectedSprint) return '';
     if (!sprintStart || !sprintEnd) return 'The selected sprint does not have a valid date range.';
@@ -93,23 +104,24 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
     if (dueDate && (dueDate < sprintStart || dueDate > sprintEnd)) return 'Due date must fall within the selected sprint timeline.';
     return '';
   })();
-  const formValid = Boolean(sprintId && selectedSprint && projectId && selectedProject && title.trim() && acceptanceCriteria.trim() && dueDate && assigneeIds.length > 0 && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours))
-    && Number(estimatedHours) >= 0 && !dateValidationError
-    && assigneeIds.every(id => eligibleAssignees.some(user => getId(user) === id)));
+
+  const formValid = type === 'epic'
+    ? Boolean(projectId && title.trim())
+    : Boolean(sprintId && selectedSprint && projectId && selectedProject && title.trim() && acceptanceCriteria.trim() && dueDate && assigneeIds.length > 0 && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours))
+      && Number(estimatedHours) >= 0 && !dateValidationError
+      && assigneeIds.every(id => eligibleAssignees.some(user => getId(user) === id)));
 
   const handleSprintChange = nextSprintId => {
     setSprintId(nextSprintId);
     const nextSprint = fetchedSprints.find(sprint => getId(sprint) === nextSprintId);
-    const matchingProjects = fetchedProjects.filter(project => (project.sprintIds || []).map(getId).includes(getId(nextSprint)));
-    const nextProjectId = matchingProjects.length === 1 ? getId(matchingProjects[0]) : '';
-    setProjectId(nextProjectId);
-    setAssigneeIds([]);
+    if (nextSprint?.projectId && !projectId) {
+      setProjectId(getId(nextSprint.projectId));
+    }
     setError('');
   };
 
   const handleProjectChange = nextProjectId => {
     setProjectId(nextProjectId);
-    setAssigneeIds([]);
     setError('');
   };
 
@@ -122,7 +134,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
     setError('');
 
     if (!formValid) {
-      const msg = dateValidationError || 'Enter a task title, project, acceptance criteria, due date and valid estimated hours.';
+      const msg = dateValidationError || (type === 'epic' ? 'Enter an epic title and select a project.' : 'Enter a task title, project, sprint, acceptance criteria, due date and valid estimated hours.');
       setError(msg);
       toast.warning(msg);
       return;
@@ -137,30 +149,30 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
           title: title.trim(),
           type,
           projectId,
-          sprintId,
+          ...(sprintId ? { sprintId } : {}),
           assigneeIds,
           description: description.trim(),
           acceptanceCriteria: acceptanceCriteria.trim(),
           priority,
-          storyPoints: Number(storyPoints),
-          estimatedHours: Number(estimatedHours),
+          storyPoints: Number(storyPoints) || 3,
+          estimatedHours: Number(estimatedHours) || 0,
           startDate: startDate || null,
-          dueDate,
+          dueDate: dueDate || null,
         })
       });
       const data = await res.json();
 
       if (res.ok) {
-        toast.success('Task created successfully!');
+        toast.success(type === 'epic' ? 'Epic created successfully!' : 'Task created successfully!');
         if (onCreated) await onCreated();
         onClose();
       } else {
-        const msg = data.error || 'Failed to create task.';
+        const msg = data.error || 'Failed to create item.';
         setError(msg);
         toast.error(msg);
       }
     } catch {
-      const msg = 'Network error while creating task. Please try again.';
+      const msg = 'Network error while creating item. Please try again.';
       setError(msg);
       toast.error(msg);
     } finally {
@@ -177,44 +189,23 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
             <CheckSquare className="h-5 w-5" />
           </span>
           <div>
-            <h3 className="text-xl font-bold text-[#0F172A]">Create Task</h3>
-            <p className="text-xs text-[#475569]">A task ID is generated from the selected project key.</p>
+            <h3 className="text-xl font-bold text-[#0F172A]">{type === 'epic' ? 'Create Epic' : 'Create Task'}</h3>
+            <p className="text-xs text-[#475569]">
+              {type === 'epic' ? 'Create a high-level epic initiative within the project.' : 'Create a new task, story or bug with assigned sprint and team members.'}
+            </p>
           </div>
         </div>
 
         {/* Scrollable Form Body */}
-        <div className="flex-1 overflow-y-auto p-6 md:p-8 space-y-4 text-xs">
-          {error && (
-            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-medium text-rose-700">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} id="create-task-form" className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className={labelClass}>Sprint *</label>
-                <select required value={sprintId} onChange={e => handleSprintChange(e.target.value)} className={inputClass}>
-                  <option value="">Select planned or active sprint...</option>
-                  {availableSprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name}</option>)}
-                </select>
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-6 md:p-8 space-y-5 overflow-y-auto flex-1">
+            {error && (
+              <div role="alert" className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-semibold">
+                {error}
               </div>
-
-              <div>
-                <label className={labelClass}>Project *</label>
-                <select required value={projectId} onChange={e => handleProjectChange(e.target.value)} className={inputClass} disabled={!sprintId}>
-                  <option value="">Select project...</option>
-                  {availableProjects.map(project => <option key={project._id} value={project._id}>{project.name} ({project.key})</option>)}
-                </select>
-              </div>
-
-            </div>
+            )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className={labelClass}>Task Title *</label>
-                <input type="text" required value={title} onChange={e => setTitle(e.target.value)} className={inputClass} placeholder="e.g. Implement OAuth login flow" />
-              </div>
               <div>
                 <label className={labelClass}>Task Type</label>
                 <select value={type} onChange={e => setType(e.target.value)} className={inputClass}>
@@ -226,16 +217,39 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
                   <option value="improvement">Improvement</option>
                 </select>
               </div>
+
+              <div>
+                <label className={labelClass}>Project *</label>
+                <select required value={projectId} onChange={e => handleProjectChange(e.target.value)} className={inputClass}>
+                  <option value="">Select project...</option>
+                  {availableProjects.map(project => <option key={project._id} value={project._id}>{project.name} ({project.key})</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className={labelClass}>{type === 'epic' ? 'Sprint (Optional)' : 'Sprint *'}</label>
+                <select required={type !== 'epic'} value={sprintId} onChange={e => handleSprintChange(e.target.value)} className={inputClass}>
+                  <option value="">{type === 'epic' ? 'No sprint (Optional Epic)' : 'Select sprint...'}</option>
+                  {availableSprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name} ({sprint.sprintId || sprint.sprintCode || sprint._id})</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label className={labelClass}>Task Title *</label>
+                <input type="text" required value={title} onChange={e => setTitle(e.target.value)} className={inputClass} placeholder={type === 'epic' ? 'e.g. Core Authentication Engine Epic' : 'e.g. Implement OAuth login flow'} />
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className={labelClass}>Employees *</label>
+                <label className={labelClass}>Employees {type === 'epic' ? '(Optional)' : '*'}</label>
                 <SearchableMultiSelect
                   options={assigneeOptions}
                   values={assigneeIds}
                   onChange={setAssigneeIds}
-                  placeholder="Search eligible project employees..."
+                  placeholder={type === 'epic' ? 'Search project employees (Optional)...' : 'Search eligible project employees...'}
                 />
               </div>
 
@@ -255,99 +269,82 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
               </div>
             </div>
 
+            {type !== 'epic' && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Story Points</label>
+                  <select value={storyPoints} onChange={e => setStoryPoints(Number(e.target.value))} className={inputClass}>
+                    {[1, 2, 3, 5, 8, 13, 21].map(pts => <option key={pts} value={pts}>{pts} Points</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Estimated Hours *</label>
+                  <input type="number" min="0" step="0.5" required value={estimatedHours} onChange={e => setEstimatedHours(e.target.value)} className={inputClass} placeholder="e.g. 16" />
+                </div>
+              </div>
+            )}
+
             <div>
               <label className={labelClass}>Description</label>
               <textarea
-                rows={3}
+                rows="3"
                 value={description}
                 onChange={e => setDescription(e.target.value)}
                 className={inputClass}
-                placeholder="Detailed task description..."
+                placeholder="Detailed description of work..."
               />
             </div>
 
-            <div>
-              <label className={labelClass}>Acceptance Criteria *</label>
-              <textarea rows={3} required value={acceptanceCriteria} onChange={e => setAcceptanceCriteria(e.target.value)} className={inputClass} />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {type !== 'epic' && (
               <div>
-                <label className={labelClass}>Story Points</label>
-                <select
-                  value={storyPoints}
-                  onChange={e => setStoryPoints(e.target.value)}
-                  className={inputClass}
-                >
-                  {[1, 2, 3, 5, 8, 13, 21].map(pts => (
-                    <option key={pts} value={pts}>{pts} Points</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className={labelClass}>Estimated Hours *</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.25"
+                <label className={labelClass}>Acceptance Criteria *</label>
+                <textarea
+                  rows="3"
                   required
-                  value={estimatedHours}
-                  onChange={e => setEstimatedHours(e.target.value)}
+                  value={acceptanceCriteria}
+                  onChange={e => setAcceptanceCriteria(e.target.value)}
                   className={inputClass}
-                  placeholder="Hours"
+                  placeholder="Define criteria for successful completion..."
                 />
               </div>
+            )}
 
-              <div>
-                <label className={labelClass}>Start Date</label>
-                <input
-                  type="date"
-                  value={startDate}
-                  min={sprintId ? sprintStart : undefined}
-                  max={sprintId ? sprintEnd : undefined}
-                  onChange={e => setStartDate(e.target.value)}
-                  className={inputClass}
-                />
+            {type !== 'epic' && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Start Date</label>
+                  <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className={inputClass} />
+                </div>
+                <div>
+                  <label className={labelClass}>Due Date *</label>
+                  <input type="date" required value={dueDate} onChange={e => setDueDate(e.target.value)} className={inputClass} />
+                </div>
               </div>
+            )}
 
-              <div>
-                <label className={labelClass}>Due Date *</label>
-                <input
-                  type="date"
-                  required
-                  value={dueDate}
-                  min={sprintId ? sprintStart : startDate || undefined}
-                  max={sprintId ? sprintEnd : undefined}
-                  onChange={e => setDueDate(e.target.value)}
-                  className={inputClass}
-                />
-              </div>
-            </div>
-            {dateValidationError && <p role="alert" className="text-xs font-medium text-rose-600">{dateValidationError}</p>}
-          </form>
-        </div>
+            {dateValidationError && <p className="text-xs font-semibold text-rose-700" role="alert">{dateValidationError}</p>}
+          </div>
 
-        {/* Fixed Footer */}
-        <div className="p-6 md:p-8 pt-4 border-t border-slate-200 shrink-0 flex items-center justify-end gap-3 bg-white">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold text-[#475569] hover:bg-slate-50 cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            form="create-task-form"
-            disabled={submitting || !formValid}
-            className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-6 py-2.5 text-xs font-semibold shadow-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {submitting ? 'Creating...' : 'Create Task'}
-          </button>
-        </div>
+          {/* Fixed Footer */}
+          <div className="p-6 md:p-8 pt-4 border-t border-slate-200 shrink-0 flex items-center justify-end gap-3 bg-white">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold text-[#475569] hover:bg-slate-50 transition cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!formValid || submitting}
+              className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-6 py-2.5 text-xs font-semibold shadow-sm flex items-center space-x-2 transition cursor-pointer disabled:opacity-50"
+            >
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin shrink-0" /> : <CheckSquare className="h-4 w-4 shrink-0" />}
+              <span>{submitting ? (type === 'epic' ? 'Creating Epic…' : 'Creating Task…') : (type === 'epic' ? 'Create Epic' : 'Create Task')}</span>
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
 }
-

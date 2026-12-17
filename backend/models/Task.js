@@ -58,7 +58,12 @@ const taskSchema = new mongoose.Schema({
   description: { type: String, default: '' },
   acceptanceCriteria: { type: String, default: '' },
   projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', required: true },
-  sprintId: { type: mongoose.Schema.Types.ObjectId, ref: 'Sprint', required: true },
+  sprintId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Sprint',
+    required: function() { return String(this.type || '').toLowerCase() !== 'epic'; },
+    default: null
+  },
   assigneeIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   assigneeId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   assigneeCompletions: { type: [assigneeCompletionSchema], default: [] },
@@ -71,7 +76,11 @@ const taskSchema = new mongoose.Schema({
   storyPoints: { type: Number, enum: [1, 2, 3, 5, 8, 13, 21], default: 3 },
   estimatedHours: { type: Number, default: 0 },
   startDate: String,
-  dueDate: { type: String, required: true },
+  dueDate: {
+    type: String,
+    required: function() { return String(this.type || '').toLowerCase() !== 'epic'; },
+    default: ''
+  },
   dependencies: { type: String, default: '' },
   labels: [String],
   attachments: [attachmentSchema],
@@ -110,14 +119,19 @@ taskSchema.pre('save', async function protectCompletedSprintTask() {
 
 taskSchema.pre('save', async function validateSprintProjectAssociation() {
   if (this.isModified('projectId') || this.isModified('sprintId')) {
+    if (String(this.type || '').toLowerCase() === 'epic' && !this.sprintId) {
+      return;
+    }
     const project = await Project.findById(this.projectId).select('sprintIds').lean();
     if (!project) {
       throw new Error('Task must be associated with a valid project.');
     }
-    const sprintIdStr = String(this.sprintId);
-    const validSprintIds = (project.sprintIds || []).map(id => String(id));
-    if (!validSprintIds.includes(sprintIdStr)) {
-      throw new Error('Task sprintId must be included in the associated project\'s sprintIds.');
+    if (this.sprintId) {
+      const sprintIdStr = String(this.sprintId);
+      const validSprintIds = (project.sprintIds || []).map(id => String(id));
+      if (!validSprintIds.includes(sprintIdStr)) {
+        throw new Error('Task sprintId must be included in the associated project\'s sprintIds.');
+      }
     }
   }
 });
