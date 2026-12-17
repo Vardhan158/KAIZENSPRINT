@@ -47,9 +47,19 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
   const typeConfig = issueTypeConfig[String(task.type || 'task').toLowerCase()] || issueTypeConfig.task;
   const TypeIcon = typeConfig.icon;
 
+  const parentEpic = task.parentTaskId && typeof task.parentTaskId === 'object'
+    ? task.parentTaskId
+    : tasks.find(t => String(t._id || t.id) === String(task.parentTaskId));
+
   const childIssues = tasks.filter(t => String(t.parentTaskId?._id || t.parentTaskId || '') === String(task._id));
   const completedChildren = childIssues.filter(t => String(t.status || '').toLowerCase() === 'done').length;
   const epicProgress = childIssues.length ? Math.round((completedChildren / childIssues.length) * 100) : 0;
+
+  const hasStoryPoints = task.storyPoints !== undefined && task.storyPoints !== null && Number(task.storyPoints) > 0;
+  const storyPointsDisplay = hasStoryPoints ? `${task.storyPoints} pts` : 'Not set';
+
+  const hasEstimate = task.estimatedHours !== undefined && task.estimatedHours !== null && task.estimatedHours !== '' && Number(task.estimatedHours) > 0;
+  const estimateDisplay = hasEstimate ? `${task.estimatedHours}h` : 'Not set';
 
   return (
     <div className="space-y-6 pb-12 font-sans">
@@ -168,14 +178,26 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
                 <span className="font-bold text-[#2563EB]">{task.sprintId?.name || 'Backlog'}</span>
               </div>
               {!isEpic && (
+                <div className="flex justify-between pb-2 border-b border-slate-100">
+                  <span className="text-[#475569]">Parent Epic:</span>
+                  {parentEpic ? (
+                    <Link to={`/admin/tasks/${parentEpic._id || parentEpic.id}`} className="font-bold text-[#2563EB] hover:underline truncate max-w-[180px]" title={parentEpic.title}>
+                      {parentEpic.taskId}: {parentEpic.title}
+                    </Link>
+                  ) : (
+                    <span className="font-medium text-slate-500">No Parent Epic</span>
+                  )}
+                </div>
+              )}
+              {!isEpic && (
                 <>
                   <div className="flex justify-between pb-2 border-b border-slate-100">
                     <span className="text-[#475569]">Story Points:</span>
-                    <span className="font-bold text-[#0F172A]">{task.storyPoints || 3} pts</span>
+                    <span className="font-bold text-[#0F172A]">{storyPointsDisplay}</span>
                   </div>
                   <div className="flex justify-between pb-2 border-b border-slate-100">
                     <span className="text-[#475569]">Est. Hours:</span>
-                    <span className="font-bold text-[#0F172A]">{task.estimatedHours || 16}h</span>
+                    <span className="font-bold text-[#0F172A]">{estimateDisplay}</span>
                   </div>
                 </>
               )}
