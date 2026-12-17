@@ -13,7 +13,9 @@ const readPayload = async response => {
   try { return text ? JSON.parse(text) : {}; } catch { return {}; }
 };
 
-export default function EditUserModal({ token, employee, onClose, onUpdated }) {
+export default function EditUserModal({ token, currentUser, employee, onClose, onUpdated }) {
+  const isSelf = String(employee?._id || employee?.id) === String(currentUser?.id || currentUser?._id);
+
   const [form, setForm] = useState({
     name: employee?.name || '',
     email: employee?.email || '',
@@ -111,6 +113,12 @@ export default function EditUserModal({ token, employee, onClose, onUpdated }) {
     const roleChanged = form.role !== originalRole;
     const statusChanged = form.accountStatus !== originalStatus;
 
+    if (isSelf && (roleChanged || statusChanged)) {
+      setError('Administrators cannot change their own role or deactivate their own account.');
+      toast.warning('Administrators cannot change their own role or deactivate their own account.');
+      return;
+    }
+
     if (statusChanged && form.accountStatus === 'Inactive') {
       setConfirmState({
         title: 'Confirm Account Deactivation',
@@ -149,222 +157,221 @@ export default function EditUserModal({ token, employee, onClose, onUpdated }) {
         if (key === 'password' && !value) return; // Do not send empty password
         body.append(key, value);
       });
-      if (photo) body.append('profilePhoto', photo);
+      if (photo) {
+        body.append('profilePhoto', photo);
+      }
 
-      const response = await fetch(`${API_BASE}/users/${employee._id}`, {
+      const response = await fetch(`${API_BASE}/v1/employees/${employee._id}`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` },
         body
       });
       const payload = await readPayload(response);
-      if (!response.ok) throw new Error(payload.error || 'Unable to update employee details.');
-      toast.success('Employee profile and photo updated successfully!');
+      if (!response.ok) throw new Error(payload.error || 'Unable to update employee profile.');
+
+      toast.success('Employee profile updated successfully!');
       await onUpdated();
       onClose();
     } catch (requestError) {
       setError(requestError.message);
       toast.error(requestError.message);
-      // Preserve old photo and state on failure
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm">
-        <div className="relative flex flex-col max-h-[90vh] w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden font-sans">
-          {/* Fixed Header */}
-          <div className="p-5 md:p-6 pb-3 border-b border-slate-200 shrink-0 flex items-center gap-3 bg-white relative">
-            <button
-              type="button"
-              onClick={onClose}
-              className="absolute right-5 top-5 p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2563EB] text-white">
-              <Pencil className="h-5 w-5" />
-            </span>
-            <div>
-              <h3 className="text-xl font-bold text-[#0F172A]">Edit Employee ({employee?.employeeId})</h3>
-              <p className="text-xs text-[#475569]">Update employee profile, credentials and access parameters in real-time.</p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-[2px]">
+      <div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-8 shadow-2xl">
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute right-5 top-5 p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+          title="Close modal"
+        >
+          <X className="w-4 h-4" />
+        </button>
+
+        <div className="mb-6 flex items-center gap-3 border-b border-slate-200 pb-4">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2563EB] text-white">
+            <Pencil className="h-5 w-5" />
+          </span>
+          <div>
+            <h3 className="text-xl font-bold text-[#0F172A]">Edit Employee ({employee?.employeeId || 'EMP'})</h3>
+            <p className="text-xs text-[#475569]">Update profile details, contact info, working hours, and security settings.</p>
+          </div>
+        </div>
+
+        {error && (
+          <div role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-medium text-rose-700">
+            {error}
+          </div>
+        )}
+
+        {isSelf && (
+          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800">
+            Administrators cannot change their own role or deactivate their own account.
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block">
+              <span className={labelClass}>Role *</span>
+              <select
+                value={form.role}
+                disabled={isSelf}
+                onChange={e => update('role', e.target.value)}
+                className={`${inputClass} ${isSelf ? 'opacity-60 cursor-not-allowed bg-slate-100' : ''}`}
+                title={isSelf ? 'Administrators cannot change their own role.' : undefined}
+              >
+                <option value="employee">Employee</option>
+                <option value="admin">Admin</option>
+              </select>
+            </label>
+
+            <label className="block">
+              <span className={labelClass}>Account Status *</span>
+              <select
+                value={form.accountStatus}
+                disabled={isSelf}
+                onChange={e => update('accountStatus', e.target.value)}
+                className={`${inputClass} ${isSelf ? 'opacity-60 cursor-not-allowed bg-slate-100' : ''}`}
+                title={isSelf ? 'Administrators cannot deactivate their own account.' : undefined}
+              >
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block">
+              <span className={labelClass}>Username (Full Name) *</span>
+              <input
+                required
+                value={form.name}
+                onChange={e => update('name', e.target.value)}
+                className={inputClass}
+              />
+            </label>
+
+            <label className="block">
+              <span className={labelClass}>Email Address *</span>
+              <input
+                required
+                type="email"
+                value={form.email}
+                onChange={e => update('email', e.target.value)}
+                className={inputClass}
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block">
+              <span className={labelClass}>Mobile Number</span>
+              <input
+                value={form.mobileNumber}
+                onChange={e => update('mobileNumber', e.target.value)}
+                className={inputClass}
+                placeholder="+1 (555) 019-2834"
+              />
+            </label>
+
+            <label className="block">
+              <span className={labelClass}>Designation</span>
+              <input
+                value={form.designation}
+                onChange={e => update('designation', e.target.value)}
+                className={inputClass}
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block">
+              <span className={labelClass}>Working Hours Per Day (1–24)</span>
+              <input
+                type="number"
+                min="1"
+                max="24"
+                value={form.workingHoursPerDay}
+                onChange={e => update('workingHoursPerDay', e.target.value)}
+                className={inputClass}
+              />
+            </label>
+
+            <label className="block relative">
+              <span className={labelClass}>New Password (Optional)</span>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={form.password}
+                  onChange={e => update('password', e.target.value)}
+                  className={inputClass}
+                  placeholder="Leave blank to keep current"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none p-1 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </label>
+          </div>
+
+          {form.password && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Password Complexity Requirements</span>
+              <div className="grid grid-cols-2 gap-1.5 text-[11px] font-medium">
+                <span className={`flex items-center gap-1.5 ${hasLength ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${hasLength ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                  At least 8 characters
+                </span>
+                <span className={`flex items-center gap-1.5 ${hasUpper ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${hasUpper ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                  One uppercase letter
+                </span>
+                <span className={`flex items-center gap-1.5 ${hasLower ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${hasLower ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                  One lowercase letter
+                </span>
+                <span className={`flex items-center gap-1.5 ${hasNumber ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${hasNumber ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                  One number
+                </span>
+                <span className={`flex items-center gap-1.5 ${hasSpecial ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${hasSpecial ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                  One special character
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Profile Photo Replacement */}
+          <div className="space-y-2 pt-2">
+            <span className={labelClass}>Profile Photo</span>
+            <div className="flex items-center gap-4">
+              <img
+                src={preview || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}
+                alt="Avatar preview"
+                className="w-14 h-14 rounded-xl object-cover ring-2 ring-blue-500/30 border border-slate-200 shrink-0"
+                onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'; }}
+              />
+              <label className="flex-1">
+                <div className="flex items-center gap-2 cursor-pointer rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#475569] hover:bg-slate-50 transition-colors">
+                  <ImagePlus className="w-4 h-4 text-[#2563EB]" />
+                  <span>Choose new profile photo...</span>
+                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoChange} className="sr-only" />
+                </div>
+              </label>
             </div>
           </div>
 
-          {/* Scrollable Body */}
-          <div className="flex-1 overflow-y-auto p-5 md:p-6 space-y-4 scroll-smooth">
-            {error && (
-              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-medium text-rose-700">
-                {error}
-              </div>
-            )}
-
-            <form id="edit-user-form" onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid gap-4 md:grid-cols-2">
-                <label>
-                  <span className={labelClass}>Username (Full Name) *</span>
-                  <input
-                    required
-                    value={form.name}
-                    onChange={e => update('name', e.target.value)}
-                    className={inputClass}
-                  />
-                </label>
-                <label>
-                  <span className={labelClass}>Email Address *</span>
-                  <input
-                    required
-                    type="email"
-                    value={form.email}
-                    onChange={e => update('email', e.target.value)}
-                    className={inputClass}
-                  />
-                </label>
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="relative">
-                  <span className={labelClass}>New Password (Optional Reset)</span>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={form.password}
-                      onChange={e => update('password', e.target.value)}
-                      className={`${inputClass} pr-12`}
-                      placeholder="Leave blank to keep current"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none p-1"
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
-
-                  {/* Live Password Requirement Indicators */}
-                  {form.password && (
-                    <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px] font-medium">
-                      <span className={`flex items-center gap-1.5 ${hasLength ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${hasLength ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                        At least 8 characters
-                      </span>
-                      <span className={`flex items-center gap-1.5 ${hasUpper ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${hasUpper ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                        One uppercase letter
-                      </span>
-                      <span className={`flex items-center gap-1.5 ${hasLower ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${hasLower ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                        One lowercase letter
-                      </span>
-                      <span className={`flex items-center gap-1.5 ${hasNumber ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${hasNumber ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                        One number
-                      </span>
-                      <span className={`flex items-center gap-1.5 ${hasSpecial ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${hasSpecial ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                        One special character
-                      </span>
-                    </div>
-                  )}
-                </label>
-                <label>
-                  <span className={labelClass}>Designation</span>
-                  <input
-                    value={form.designation}
-                    onChange={e => update('designation', e.target.value)}
-                    className={inputClass}
-                  />
-                </label>
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-3">
-                <label>
-                  <span className={labelClass}>Mobile Number</span>
-                  <input
-                    type="tel"
-                    value={form.mobileNumber}
-                    onChange={e => update('mobileNumber', e.target.value)}
-                    className={inputClass}
-                  />
-                </label>
-                <label>
-                  <span className={labelClass}>Working Hours / Day *</span>
-                  <input
-                    required
-                    type="number"
-                    min="1"
-                    max="24"
-                    step="0.5"
-                    value={form.workingHoursPerDay}
-                    onChange={e => update('workingHoursPerDay', e.target.value)}
-                    className={inputClass}
-                  />
-                </label>
-                <label>
-                  <span className={labelClass}>Role</span>
-                  <select
-                    value={form.role}
-                    onChange={e => update('role', e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="employee">Employee</option>
-                    <option value="admin">Admin</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-2">
-                <label>
-                  <span className={labelClass}>Account Status</span>
-                  <select
-                    value={form.accountStatus}
-                    onChange={e => update('accountStatus', e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Inactive">Inactive</option>
-                  </select>
-                </label>
-                <div>
-                  <span className={labelClass}>Current Profile Photo</span>
-                  <div className="flex items-center gap-3 p-2 bg-slate-50 border border-slate-200 rounded-xl">
-                    <img
-                      src={preview || employee?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}
-                      alt={employee?.name}
-                      className="h-9 w-9 rounded-full object-cover ring-2 ring-indigo-500/20"
-                    />
-                    <span className="text-xs text-slate-500 truncate">{preview ? 'New Photo Selected' : (employee?.avatar ? 'Uploaded Avatar' : 'Default Avatar')}</span>
-                  </div>
-                </div>
-              </div>
-
-              <label className="block">
-                <span className={labelClass}>Replace Profile Photo (Optional)</span>
-                <span className={`flex cursor-pointer items-center gap-3 rounded-xl border border-dashed p-4 text-sm ${photo ? 'border-emerald-400 bg-emerald-50/50 text-emerald-800' : 'border-indigo-300 bg-indigo-50/50 text-[#475569] hover:bg-indigo-50'}`}>
-                  {preview && photo ? (
-                    <img src={preview} alt="Selected preview" className="h-10 w-10 rounded-full object-cover shrink-0 ring-2 ring-emerald-500/20" />
-                  ) : (
-                    <ImagePlus className={`h-5 w-5 ${photo ? 'text-emerald-600' : 'text-indigo-600'}`} />
-                  )}
-                  <div className="flex flex-col">
-                    <span>{photo ? photo.name : 'Choose a JPEG, PNG or WebP profile photo to replace'}</span>
-                    <span className="text-[11px] text-slate-400 mt-0.5">Maximum file size: 5 MB (JPEG, PNG, WebP)</span>
-                  </div>
-                  <input
-                    className="sr-only"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handlePhotoChange}
-                  />
-                </span>
-              </label>
-            </form>
-          </div>
-
-          {/* Fixed Footer */}
-          <div className="p-5 md:p-6 pt-3 border-t border-slate-200 shrink-0 bg-white flex items-center justify-end gap-3">
+          <div className="flex justify-end gap-3 border-t border-slate-200 pt-6 mt-6">
             <button
               type="button"
               onClick={onClose}
@@ -373,32 +380,32 @@ export default function EditUserModal({ token, employee, onClose, onUpdated }) {
               Cancel
             </button>
             <button
-              form="edit-user-form"
               type="submit"
               disabled={!hasChanges || submitting}
-              className="flex items-center gap-2 rounded-xl bg-[#2563EB] px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer transition-all"
+              className="flex items-center gap-2 rounded-xl bg-[#2563EB] px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-all"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin shrink-0" /> : <ShieldCheck className="h-4 w-4 shrink-0" />}
-              <span>{submitting ? (photo ? 'Uploading photo to Cloudinary & saving…' : 'Saving Changes…') : 'Save Employee Changes'}</span>
+              <span>{submitting ? 'Saving Changes…' : 'Save Changes'}</span>
             </button>
           </div>
-        </div>
+        </form>
       </div>
 
       {confirmState && (
         <ConfirmModal
-          isOpen={true}
+          isOpen={Boolean(confirmState)}
           title={confirmState.title}
           itemName={confirmState.itemName}
           message={confirmState.message}
           warning={confirmState.warning}
-          confirmVariant={confirmState.variant}
-          confirmLabel={confirmState.confirmLabel}
+          confirmLabel={confirmState.confirmLabel || 'Confirm'}
+          cancelLabel="Cancel"
+          confirmVariant={confirmState.variant || 'primary'}
           loading={submitting}
           onConfirm={executeSubmit}
           onClose={() => setConfirmState(null)}
         />
       )}
-    </>
+    </div>
   );
 }

@@ -689,7 +689,7 @@ export default function App() {
                             : (
                               <Routes>
                                 <Route path="/dashboard" element={<DashboardView data={dashboardData} projects={projects} sprints={sprints} onPlanSprint={() => setShowSprintModal(true)} onCreateTask={() => setShowTaskModal(true)} onCreateProject={() => setShowCreateProjectModal(true)} onAddEmployee={() => setShowUserModal(true)} />} />
-                                <Route path="/employees" element={<EmployeeDirectoryView token={token} onAddEmployee={() => setShowUserModal(true)} refreshKey={employeeDirectoryVersion} />} />
+                                <Route path="/employees" element={<EmployeeDirectoryView token={token} currentUser={currentUser} onAddEmployee={() => setShowUserModal(true)} refreshKey={employeeDirectoryVersion} />} />
                                 <Route path="/employees/:id" element={<EmployeeDetailView users={users} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/sprints" element={<SprintManagementView token={token} currentUser={currentUser} fetchAllData={fetchAllData} users={users} projects={projects} tasks={tasks} sprints={sprints} />} />
                                 <Route path="/sprints/:sprintId" element={<SprintDetailView token={token} currentUser={currentUser} fetchAllData={fetchAllData} onSprintUpdated={applySprintUpdate} users={users} tasks={tasks} taskDataLoaded={!initialDataLoading} />} />
