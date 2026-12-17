@@ -263,13 +263,21 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
 
             <div className="max-w-xs">
               <label className={labelClass}>Status</label>
-              <select value={status} onChange={e => setStatus(e.target.value)} className={inputClass}>
-                <option value="todo">To Do</option>
-                <option value="in_progress">In Progress</option>
-                <option value="review">Review</option>
-                <option value="testing">Testing</option>
-                <option value="done" disabled={task?.status !== 'done' && type !== 'epic' && !(assigneeIds.length > 0 && assigneeIds.every(id => (task?.assigneeCompletions || []).some(completion => String(completion.user?._id || completion.user) === String(id) && completion.completed)))}>Done (all employees complete)</option>
-              </select>
+              {type === 'epic' ? (
+                <select value={status} onChange={e => setStatus(e.target.value)} className={inputClass}>
+                  <option value="todo">To Do</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="done">Done</option>
+                </select>
+              ) : (
+                <select value={status} onChange={e => setStatus(e.target.value)} className={inputClass}>
+                  <option value="todo">To Do</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="review">Review</option>
+                  <option value="testing">Testing</option>
+                  <option value="done" disabled={task?.status !== 'done' && !(assigneeIds.length > 0 && assigneeIds.every(id => (task?.assigneeCompletions || []).some(completion => String(completion.user?._id || completion.user) === String(id) && completion.completed)))}>Done (all employees complete)</option>
+                </select>
+              )}
             </div>
 
             <div>
