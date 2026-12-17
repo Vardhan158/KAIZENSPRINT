@@ -36,19 +36,12 @@ const createProject = async (req, res) => {
       return res.status(400).json({ error: 'Complete all required fields (Name, Key, Project Lead).' });
     }
 
-    const rawSprints = Array.isArray(sprintIds) ? sprintIds : [];
-    if (!rawSprints.length || rawSprints.some(id => !mongoose.Types.ObjectId.isValid(String(id)))) {
-      return res.status(400).json({ error: 'Projects require at least one valid associated sprint.' });
-    }
-    const sprintsArray = rawSprints.map(String);
-    if (new Set(sprintsArray).size !== sprintsArray.length) {
-      return res.status(400).json({ error: 'Sprint associations must not contain duplicates.' });
-    }
-
+    const rawSprints = Array.isArray(sprintIds) ? sprintIds : (req.body.sprintId ? [req.body.sprintId] : []);
+    const sprintsArray = rawSprints.filter(id => id && mongoose.Types.ObjectId.isValid(String(id)));
     for (const sprintId of sprintsArray) {
       const sprintExists = await Sprint.exists({ _id: sprintId });
       if (!sprintExists) {
-        return res.status(400).json({ error: `Invalid sprint association: ${sprintId}` });
+        return res.status(404).json({ error: `Associated sprint not found: ${sprintId}` });
       }
     }
 
@@ -141,9 +134,6 @@ const updateProject = async (req, res) => {
     if (sprintIds !== undefined) {
       const rawSprints = Array.isArray(sprintIds) ? sprintIds : [sprintIds];
       const sprintsArray = rawSprints.filter(sid => sid && mongoose.Types.ObjectId.isValid(String(sid)));
-      if (!sprintsArray.length) {
-        return res.status(400).json({ error: 'Projects cannot exist without at least one associated sprint.' });
-      }
       for (const sprintId of sprintsArray) {
         const sprintExists = await Sprint.exists({ _id: sprintId });
         if (!sprintExists) {
