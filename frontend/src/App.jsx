@@ -329,14 +329,12 @@ export default function App() {
       setUsers(nextData.users.filter(user => !deletedUserIdsRef.current.has(String(user._id))));
       setProjects(nextData.projects);
       setSprints(nextData.sprints);
-      if (taskFetchVersion === taskFetchVersionRef.current) setTasks(nextData.tasks);
+      setTasks(nextData.tasks);
       setBugs(nextData.bugs);
       setProgressLogs(nextData.progressLogs);
       setWorkloadData(nextData.workloadData);
-      if (dashboard && taskFetchVersion === taskFetchVersionRef.current) setDashboardData(dashboard);
-      if (taskFetchVersion === taskFetchVersionRef.current) {
-        try { sessionStorage.setItem(bootstrapCacheKey, JSON.stringify(nextData)); } catch { /* Cache is optional. */ }
-      }
+      if (dashboard) setDashboardData(dashboard);
+      try { sessionStorage.setItem(bootstrapCacheKey, JSON.stringify(nextData)); } catch { /* Cache is optional. */ }
       if (String(currentUser?.role || '').toLowerCase() === 'admin') {
         authenticatedRequest(`${API_BASE}/analytics/workload`, { headers })
           .then(response => response.ok ? response.json() : [])
@@ -690,7 +688,7 @@ export default function App() {
                               <Routes>
                                 <Route path="/dashboard" element={<DashboardView data={dashboardData} projects={projects} sprints={sprints} onPlanSprint={() => setShowSprintModal(true)} onCreateTask={() => setShowTaskModal(true)} onCreateProject={() => setShowCreateProjectModal(true)} onAddEmployee={() => setShowUserModal(true)} />} />
                                 <Route path="/employees" element={<EmployeeDirectoryView token={token} currentUser={currentUser} onAddEmployee={() => setShowUserModal(true)} refreshKey={employeeDirectoryVersion} />} />
-                                <Route path="/employees/:id" element={<EmployeeDetailView users={users} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />
+                                <Route path="/employees/:id" element={<EmployeeDetailView currentUser={currentUser} users={users} tasks={tasks} token={token} fetchAllData={fetchAllData} />} />
                                 <Route path="/sprints" element={<SprintManagementView token={token} currentUser={currentUser} fetchAllData={fetchAllData} users={users} projects={projects} tasks={tasks} sprints={sprints} />} />
                                 <Route path="/sprints/:sprintId" element={<SprintDetailView token={token} currentUser={currentUser} fetchAllData={fetchAllData} onSprintUpdated={applySprintUpdate} users={users} tasks={tasks} taskDataLoaded={!initialDataLoading} />} />
                                 <Route path="/projects" element={<ProjectsView projects={projects} users={users} tasks={tasks} sprints={sprints} currentUser={currentUser} token={token} fetchAllData={fetchAllData} />} />
