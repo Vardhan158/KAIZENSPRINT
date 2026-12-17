@@ -133,6 +133,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
 
     if (!formValid) {

@@ -198,8 +198,21 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
                 const sprintCompleted = String(sprint?.status || '').toLowerCase() === 'completed';
                 const status = String(task.status || 'todo').toLowerCase();
                 const priority = String(task.priority || '').toLowerCase();
+                const isEpic = String(task.type || '').toLowerCase() === 'epic';
                 return <tr key={task._id} className="transition-colors hover:bg-blue-50/40">
-                  <td className="max-w-[280px] px-5 py-4"><Link to={`/admin/tasks/${task._id}`} className="group block"><span className="mb-0.5 block font-mono text-[10px] font-bold text-[#2563EB] group-hover:underline">{task.taskId}</span><span className="block truncate font-semibold text-[#0F172A] group-hover:text-[#2563EB]">{task.title}</span></Link></td>
+                  <td className="max-w-[280px] px-5 py-4">
+                    <Link to={`/admin/tasks/${task._id}`} className="group block">
+                      <div className="flex items-center gap-2">
+                        <span className="mb-0.5 block font-mono text-[10px] font-bold text-[#2563EB] group-hover:underline">{task.taskId}</span>
+                        {isEpic && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-purple-700">
+                            <Layers className="w-3 h-3" /> Epic
+                          </span>
+                        )}
+                      </div>
+                      <span className="block truncate font-semibold text-[#0F172A] group-hover:text-[#2563EB]">{task.title}</span>
+                    </Link>
+                  </td>
                   <td className="max-w-[160px] truncate px-4 py-4 text-xs font-medium text-slate-600" title={project?.name}>{project?.name || '—'}</td>
                   <td className="max-w-[145px] truncate px-4 py-4 text-xs text-slate-600" title={sprint?.name}>{sprint?.name || '—'}</td>
                   <td className="px-4 py-4">{assignees.length ? <div className="flex min-w-0 flex-col gap-1.5">{assignees.map(assignee => <div key={getId(assignee)} className="flex min-w-0 items-center gap-2">{assignee.avatar && <img src={assignee.avatar} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover ring-1 ring-slate-200" />}<span className="truncate text-xs font-medium text-slate-700">{assignee.name}</span></div>)}</div> : <span className="text-xs text-slate-400">Unassigned</span>}</td>
