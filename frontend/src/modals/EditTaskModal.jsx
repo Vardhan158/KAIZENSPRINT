@@ -9,7 +9,7 @@ const labelClass = 'block text-xs font-semibold text-[#475569] uppercase trackin
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 const toDateInputValue = value => {
   const raw = String(value || '').trim();
-  const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (iso) return iso[1];
   const dmy = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   return dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : '';
@@ -24,6 +24,7 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
   const [fetchedUsers, setFetchedUsers] = useState(Array.isArray(users) ? users : []);
   const [fetchedProjects, setFetchedProjects] = useState(Array.isArray(projects) ? projects : []);
   const [fetchedSprints, setFetchedSprints] = useState(Array.isArray(sprints) ? sprints : []);
+  const [fetchedTasks, setFetchedTasks] = useState([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -32,13 +33,15 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     Promise.all([
       fetch(`${API_BASE}/users`, { headers }).then(r => r.json()).catch(() => []),
       fetch(`${API_BASE}/projects`, { headers }).then(r => r.json()).catch(() => []),
-      fetch(`${API_BASE}/sprints`, { headers }).then(r => r.json()).catch(() => [])
-    ]).then(([uData, pData, sData]) => {
+      fetch(`${API_BASE}/sprints`, { headers }).then(r => r.json()).catch(() => []),
+      fetch(`${API_BASE}/tasks`, { headers }).then(r => r.json()).catch(() => [])
+    ]).then(([uData, pData, sData, tData]) => {
       if (cancelled) return;
       const userList = Array.isArray(uData) ? uData : (uData?.users || []);
       if (Array.isArray(userList)) setFetchedUsers(userList);
       if (Array.isArray(pData)) setFetchedProjects(pData);
       if (Array.isArray(sData)) setFetchedSprints(sData);
+      if (Array.isArray(tData)) setFetchedTasks(tData);
     });
     return () => { cancelled = true; };
   }, [token]);
@@ -47,6 +50,7 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
   const [type, setType] = useState(task?.type || 'task');
   const [projectId, setProjectId] = useState(task?.projectId?._id || task?.projectId || '');
   const [sprintId, setSprintId] = useState(task?.sprintId?._id || task?.sprintId || '');
+  const [parentTaskId, setParentTaskId] = useState(task?.parentTaskId?._id || task?.parentTaskId || '');
   const [assigneeIds, setAssigneeIds] = useState(() => getTaskAssigneeIds(task));
   const [description, setDescription] = useState(task?.description || '');
   const [acceptanceCriteria, setAcceptanceCriteria] = useState(task?.acceptanceCriteria || '');
@@ -64,18 +68,20 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
   const availableProjects = fetchedProjects;
   const selectedProject = availableProjects.find(project => getRecordId(project) === String(projectId));
 
+  const availableEpics = fetchedTasks.filter(t => String(t.type || '').toLowerCase() === 'epic' && String(t.projectId?._id || t.projectId || '') === String(projectId) && String(t._id) !== String(task?._id));
+
   const projectMemberIds = new Set([
     ...(Array.isArray(selectedProject?.members) ? selectedProject.members : []),
     ...(selectedProject?.lead ? [selectedProject.lead] : [])
   ].map(getRecordId));
   const sprintMemberIds = new Set((Array.isArray(selectedSprint?.members) ? selectedSprint.members : []).map(getRecordId));
-
   const eligibleAssignees = !projectId ? [] : fetchedUsers.filter(user => isEligibleEmployee(user)
     && projectMemberIds.has(getRecordId(user))
     && (type === 'epic' || !selectedSprint || sprintMemberIds.has(getRecordId(user))));
 
   const handleProjectChange = nextProjectId => {
     if (String(nextProjectId) !== String(projectId)) {
+      setParentTaskId('');
       setAssigneeIds([]);
     }
     setProjectId(nextProjectId);
@@ -86,6 +92,7 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     const nextSprint = eligibleSprints.find(sprint => getRecordId(sprint) === String(nextSprintId));
     if (nextSprint?.projectId && !projectId) {
       setProjectId(getRecordId(nextSprint.projectId));
+      setParentTaskId('');
     }
     setSprintId(nextSprintId);
   };
@@ -95,7 +102,6 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     title: u.name,
     subtitle: u.designation || ''
   }));
-
   const sprintStart = toDateInputValue(selectedSprint?.startDate);
   const sprintEnd = toDateInputValue(selectedSprint?.endDate);
   const dateValidationError = (() => {
@@ -107,10 +113,9 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     if (dueDate && (dueDate < sprintStart || dueDate > sprintEnd)) return 'Due date must fall within the selected sprint timeline.';
     return '';
   })();
-
   const editFormValid = type === 'epic'
     ? Boolean(title.trim() && projectId)
-    : Boolean(title.trim() && projectId && sprintId && selectedSprint && acceptanceCriteria.trim() && dueDate && assigneeIds.length > 0
+    : Boolean(title.trim() && projectId && availableProjects.some(project => getRecordId(project) === String(projectId)) && sprintId && selectedSprint && acceptanceCriteria.trim() && dueDate && assigneeIds.length > 0
       && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours)) && Number(estimatedHours) >= 0
       && !dateValidationError
       && assigneeIds.every(id => eligibleAssignees.some(user => getRecordId(user) === String(id))));
@@ -137,6 +142,7 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
           type,
           projectId,
           sprintId: sprintId || null,
+          parentTaskId: parentTaskId || null,
           assigneeIds,
           description: description.trim(),
           acceptanceCriteria: type === 'epic' ? '' : acceptanceCriteria.trim(),
@@ -152,7 +158,7 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
 
       if (res.ok) {
         toast.success(type === 'epic' ? 'Epic updated successfully!' : 'Task updated successfully!', 'Changes persisted securely.');
-        if (onUpdated) onUpdated();
+        if (onUpdated) await onUpdated(data);
         onClose();
       } else {
         const msg = data.error || 'Failed to update item.';
@@ -214,6 +220,26 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
                 </select>
               </div>
             </div>
+
+            {type !== 'epic' && (
+              <div>
+                <label className={labelClass}>Parent Epic (Optional)</label>
+                <select
+                  value={parentTaskId}
+                  onChange={e => setParentTaskId(e.target.value)}
+                  className={inputClass}
+                  disabled={!projectId}
+                >
+                  <option value="">No Parent Epic</option>
+                  {availableEpics.map(epic => (
+                    <option key={epic._id} value={epic._id}>
+                      {epic.taskId}: {epic.title}
+                    </option>
+                  ))}
+                </select>
+                {!projectId && <p className="mt-1 text-[10px] text-amber-700">Select a project first to load eligible parent epics.</p>}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>

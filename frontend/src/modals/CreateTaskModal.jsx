@@ -19,7 +19,7 @@ const activeEmployee = user => String(user?.role || '').toLowerCase() === 'emplo
   && user?.isActive !== false
   && ![user?.accountStatus, user?.status].filter(Boolean).some(value => ['inactive', 'archived'].includes(String(value).toLowerCase()));
 const extractList = payload => {
-  const records = Array.isArray(payload) ? payload : (payload?.users || payload?.projects || payload?.sprints || payload?.data?.users || payload?.data?.projects || payload?.data?.sprints || payload?.data);
+  const records = Array.isArray(payload) ? payload : (payload?.users || payload?.projects || payload?.sprints || payload?.tasks || payload?.data?.users || payload?.data?.projects || payload?.data?.sprints || payload?.data?.tasks || payload?.data);
   return Array.isArray(records) ? records : [];
 };
 
@@ -27,6 +27,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   const [fetchedUsers, setFetchedUsers] = useState(Array.isArray(users) ? users : []);
   const [fetchedProjects, setFetchedProjects] = useState(Array.isArray(projects) ? projects : []);
   const [fetchedSprints, setFetchedSprints] = useState(Array.isArray(sprints) ? sprints : []);
+  const [fetchedTasks, setFetchedTasks] = useState([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -35,12 +36,14 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
     Promise.all([
       fetch(`${API_BASE}/users`, { headers }).then(r => r.ok ? r.json() : Promise.reject()).catch(() => null),
       fetch(`${API_BASE}/projects`, { headers }).then(r => r.ok ? r.json() : Promise.reject()).catch(() => null),
-      fetch(`${API_BASE}/sprints`, { headers }).then(r => r.ok ? r.json() : Promise.reject()).catch(() => null)
-    ]).then(([uData, pData, sData]) => {
+      fetch(`${API_BASE}/sprints`, { headers }).then(r => r.ok ? r.json() : Promise.reject()).catch(() => null),
+      fetch(`${API_BASE}/tasks`, { headers }).then(r => r.ok ? r.json() : Promise.reject()).catch(() => null)
+    ]).then(([uData, pData, sData, tData]) => {
       if (cancelled) return;
       if (uData) setFetchedUsers(extractList(uData));
       if (pData) setFetchedProjects(extractList(pData));
       if (sData) setFetchedSprints(extractList(sData));
+      if (tData) setFetchedTasks(extractList(tData));
     });
     return () => { cancelled = true; };
   }, [token]);
@@ -49,6 +52,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   const [type, setType] = useState('task');
   const [sprintId, setSprintId] = useState('');
   const [projectId, setProjectId] = useState(fixedProjectId || '');
+  const [parentTaskId, setParentTaskId] = useState('');
   const [assigneeIds, setAssigneeIds] = useState([]);
   const [description, setDescription] = useState('');
   const [acceptanceCriteria, setAcceptanceCriteria] = useState('');
@@ -77,6 +81,8 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   });
   const availableProjects = fetchedProjects;
   const selectedProject = availableProjects.find(project => getId(project) === projectId);
+
+  const availableEpics = fetchedTasks.filter(t => String(t.type || '').toLowerCase() === 'epic' && String(t.projectId?._id || t.projectId || '') === String(projectId));
 
   const projectMemberIds = new Set([
     ...(Array.isArray(selectedProject?.members) ? selectedProject.members : []),
@@ -117,12 +123,14 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
     const nextSprint = fetchedSprints.find(sprint => getId(sprint) === nextSprintId);
     if (nextSprint?.projectId && !projectId) {
       setProjectId(getId(nextSprint.projectId));
+      setParentTaskId('');
     }
     setError('');
   };
 
   const handleProjectChange = nextProjectId => {
     setProjectId(nextProjectId);
+    setParentTaskId('');
     setAssigneeIds([]);
     setError('');
   };
@@ -153,6 +161,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
           type,
           projectId,
           ...(sprintId ? { sprintId } : {}),
+          parentTaskId: parentTaskId || null,
           assigneeIds,
           description: description.trim(),
           acceptanceCriteria: acceptanceCriteria.trim(),
@@ -236,6 +245,26 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
                 </select>
               </div>
             </div>
+
+            {type !== 'epic' && (
+              <div>
+                <label className={labelClass}>Parent Epic (Optional)</label>
+                <select
+                  value={parentTaskId}
+                  onChange={e => setParentTaskId(e.target.value)}
+                  className={inputClass}
+                  disabled={!projectId}
+                >
+                  <option value="">No Parent Epic</option>
+                  {availableEpics.map(epic => (
+                    <option key={epic._id} value={epic._id}>
+                      {epic.taskId}: {epic.title}
+                    </option>
+                  ))}
+                </select>
+                {!projectId && <p className="mt-1 text-[10px] text-amber-700">Select a project first to load eligible parent epics.</p>}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
