@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Activity, CheckCircle2, CircleDashed, Clock3, Layers, ListTodo, Lock, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import EditTaskModal from '../modals/EditTaskModal';
+import CreateTaskModal from '../modals/CreateTaskModal';
 import ConfirmModal from '../modals/ConfirmModal';
 import toast from '../utils/toast';
 import { API_BASE } from '../config/api';
@@ -31,6 +32,7 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
   const [editingTask, setEditingTask] = useState(null);
   const [deletingTask, setDeletingTask] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [showTaskModal, setShowTaskModal] = useState(false);
 
   const safeTasks = Array.isArray(tasks) ? tasks : [];
   const safeUsers = Array.isArray(users) ? users : [];
@@ -123,7 +125,18 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
           <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Task Management</h1>
           <p className="mt-1 text-sm text-[#64748B]">Track work across projects, sprints and teams.</p>
         </div>
-        {isAdmin && <button type="button" onClick={onCreateTask} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#4F46E5] px-5 py-3 text-sm font-semibold text-white shadow-md shadow-blue-200 transition hover:-translate-y-0.5 hover:shadow-lg"><Plus className="h-4 w-4" /> Create Task</button>}
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => {
+              if (onCreateTask) onCreateTask();
+              setShowTaskModal(true);
+            }}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#4F46E5] px-5 py-3 text-sm font-semibold text-white shadow-md shadow-blue-200 transition hover:-translate-y-0.5 hover:shadow-lg cursor-pointer"
+          >
+            <Plus className="h-4 w-4" /> Create Task
+          </button>
+        )}
       </section>
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
@@ -157,7 +170,18 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
             <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-[#2563EB]"><CircleDashed className="h-7 w-7" /></span>
             <h3 className="mt-4 text-base font-semibold text-[#0F172A]">{empty ? 'No tasks yet' : 'No tasks match these filters'}</h3>
             <p className="mt-1 max-w-sm text-sm text-[#64748B]">{empty ? 'Create a task to start organizing work across your projects.' : 'Try changing your search or filters to see more tasks.'}</p>
-            {empty && isAdmin && <button type="button" onClick={onCreateTask} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"><Plus className="h-4 w-4" /> Create Task</button>}
+            {empty && isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onCreateTask) onCreateTask();
+                  setShowTaskModal(true);
+                }}
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 cursor-pointer"
+              >
+                <Plus className="h-4 w-4" /> Create Task
+              </button>
+            )}
           </div> : <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-[#64748B]"><tr><th className="px-5 py-3.5">Task</th><th className="px-4 py-3.5">Project</th><th className="px-4 py-3.5">Sprint</th><th className="px-4 py-3.5">Assignee</th><th className="px-4 py-3.5">Priority</th><th className="px-4 py-3.5">Status</th><th className="px-5 py-3.5 text-right">Actions</th></tr></thead>
@@ -170,10 +194,10 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
                 const priority = String(task.priority || '').toLowerCase();
                 return <tr key={task._id} className="transition-colors hover:bg-blue-50/40">
                   <td className="max-w-[280px] px-5 py-4"><Link to={`/admin/tasks/${task._id}`} className="group block"><span className="mb-0.5 block font-mono text-[10px] font-bold text-[#2563EB] group-hover:underline">{task.taskId}</span><span className="block truncate font-semibold text-[#0F172A] group-hover:text-[#2563EB]">{task.title}</span></Link></td>
-                  <td className="max-w-[160px] truncate px-4 py-4 text-xs font-medium text-slate-600" title={project?.name}>{project?.name || 'â€”'}</td>
-                  <td className="max-w-[145px] truncate px-4 py-4 text-xs text-slate-600" title={sprint?.name}>{sprint?.name || 'â€”'}</td>
+                  <td className="max-w-[160px] truncate px-4 py-4 text-xs font-medium text-slate-600" title={project?.name}>{project?.name || '—'}</td>
+                  <td className="max-w-[145px] truncate px-4 py-4 text-xs text-slate-600" title={sprint?.name}>{sprint?.name || '—'}</td>
                   <td className="px-4 py-4">{assignees.length ? <div className="flex min-w-0 flex-col gap-1.5">{assignees.map(assignee => <div key={getId(assignee)} className="flex min-w-0 items-center gap-2">{assignee.avatar && <img src={assignee.avatar} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover ring-1 ring-slate-200" />}<span className="truncate text-xs font-medium text-slate-700">{assignee.name}</span></div>)}</div> : <span className="text-xs text-slate-400">Unassigned</span>}</td>
-                  <td className="px-4 py-4">{priority ? <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${priorityColors[priority] || 'border-slate-200 bg-slate-50 text-slate-600'}`}>{priority}</span> : 'â€”'}</td>
+                  <td className="px-4 py-4">{priority ? <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${priorityColors[priority] || 'border-slate-200 bg-slate-50 text-slate-600'}`}>{priority}</span> : '—'}</td>
                   <td className="px-4 py-4"><span className="inline-flex whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">{statusLabels[status] || formatLabel(status)}</span></td>
                   <td className="px-5 py-4">{isAdmin && (sprintCompleted
                     ? <span className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-500" title="Task locked because the sprint is completed." aria-label="Task locked because the sprint is completed."><Lock className="h-4 w-4" /></span>
@@ -184,9 +208,19 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
           </div>}
       </section>
 
+      {showTaskModal && (
+        <CreateTaskModal
+          projects={safeProjects}
+          sprints={safeSprints}
+          users={safeUsers}
+          token={token}
+          onClose={() => setShowTaskModal(false)}
+          onCreated={fetchAllData}
+        />
+      )}
+
       {editingTask && !isTaskLocked(editingTask) && <EditTaskModal task={editingTask} projects={safeProjects} sprints={safeSprints} users={safeUsers} token={token} onClose={() => setEditingTask(null)} onUpdated={fetchAllData} />}
       {deletingTask && !isTaskLocked(deletingTask) && <ConfirmModal isOpen title="Delete Task" itemName={`${deletingTask.taskId}: ${deletingTask.title}`} message={`Are you sure you want to delete task ${deletingTask.taskId}? This action cannot be undone.`} confirmLabel="Delete" cancelLabel="Cancel" confirmVariant="danger" loading={deleting} onConfirm={handleDeleteTask} onClose={() => setDeletingTask(null)} />}
     </div>
   );
 }
-
