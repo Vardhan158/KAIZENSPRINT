@@ -60,9 +60,9 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  // Auto-select project if fixedProjectId or single project
+  // Automatically preselect and lock project if fixedProjectId or single project
   useEffect(() => {
-    if (!projectId && fixedProjectId) {
+    if (fixedProjectId && projectId !== fixedProjectId) {
       setProjectId(fixedProjectId);
     } else if (!projectId && fetchedProjects.length === 1) {
       setProjectId(getId(fetchedProjects[0]));
@@ -84,8 +84,9 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   ].map(getId));
   const sprintMemberIds = new Set((Array.isArray(selectedSprint?.members) ? selectedSprint.members : []).map(getId));
 
-  const eligibleAssignees = fetchedUsers.filter(user => activeEmployee(user)
-    && (type === 'epic' || (projectMemberIds.has(getId(user)) && (!selectedSprint || sprintMemberIds.has(getId(user))))));
+  const eligibleAssignees = !projectId ? [] : fetchedUsers.filter(user => activeEmployee(user)
+    && projectMemberIds.has(getId(user))
+    && (type === 'epic' || !selectedSprint || sprintMemberIds.has(getId(user))));
 
   const assigneeOptions = eligibleAssignees.map(u => ({
     id: u._id,
@@ -122,6 +123,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
 
   const handleProjectChange = nextProjectId => {
     setProjectId(nextProjectId);
+    setAssigneeIds([]);
     setError('');
   };
 
@@ -220,7 +222,14 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
 
               <div>
                 <label className={labelClass}>Project *</label>
-                <select required value={projectId} onChange={e => handleProjectChange(e.target.value)} className={inputClass}>
+                <select
+                  required
+                  value={projectId}
+                  disabled={Boolean(fixedProjectId)}
+                  onChange={e => handleProjectChange(e.target.value)}
+                  className={`${inputClass} ${fixedProjectId ? 'opacity-60 cursor-not-allowed bg-slate-100' : ''}`}
+                  title={fixedProjectId ? 'Project is preselected and locked for this view.' : undefined}
+                >
                   <option value="">Select project...</option>
                   {availableProjects.map(project => <option key={project._id} value={project._id}>{project.name} ({project.key})</option>)}
                 </select>
@@ -237,19 +246,23 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
               </div>
 
               <div>
-                <label className={labelClass}>Task Title *</label>
+                <label className={labelClass}>{type === 'epic' ? 'Epic Title *' : 'Task Title *'}</label>
                 <input type="text" required value={title} onChange={e => setTitle(e.target.value)} className={inputClass} placeholder={type === 'epic' ? 'e.g. Core Authentication Engine Epic' : 'e.g. Implement OAuth login flow'} />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className={labelClass}>Employees {type === 'epic' ? '(Optional)' : '*'}</label>
+                <label className={labelClass}>
+                  Employees {type === 'epic' ? '(Optional)' : '*'}
+                  {!projectId && <span className="text-amber-600 font-normal ml-1">(Select project first)</span>}
+                </label>
                 <SearchableMultiSelect
                   options={assigneeOptions}
                   values={assigneeIds}
                   onChange={setAssigneeIds}
-                  placeholder={type === 'epic' ? 'Search project employees (Optional)...' : 'Search eligible project employees...'}
+                  placeholder="Search team members"
+                  disabled={!projectId}
                 />
               </div>
 
