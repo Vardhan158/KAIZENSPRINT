@@ -47,7 +47,7 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
   const typeConfig = issueTypeConfig[String(task.type || 'task').toLowerCase()] || issueTypeConfig.task;
   const TypeIcon = typeConfig.icon;
 
-  const childIssues = tasks.filter(t => String(t.projectId?._id || t.projectId) === String(task.projectId?._id || task.projectId) && t._id !== task._id);
+  const childIssues = tasks.filter(t => String(t.parentTaskId?._id || t.parentTaskId || '') === String(task._id));
   const completedChildren = childIssues.filter(t => String(t.status || '').toLowerCase() === 'done').length;
   const epicProgress = childIssues.length ? Math.round((completedChildren / childIssues.length) * 100) : 0;
 
@@ -127,7 +127,7 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
                 </div>
               ) : (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-8 text-center text-xs text-slate-500">
-                  No child issues or tasks are linked to this epic yet.
+                  No child issues linked yet.
                 </div>
               )}
             </div>

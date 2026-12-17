@@ -79,6 +79,13 @@ const createTask = async (req, res) => {
     const project = await Project.findById(projectId).select('_id key lead members sprintIds startDate endDate');
     if (!project) return res.status(404).json({ error: 'Selected project was not found.' });
 
+    if (parentTaskId && mongoose.Types.ObjectId.isValid(parentTaskId)) {
+      const parentTask = await Task.findById(parentTaskId).select('type').lean();
+      if (parentTask && String(parentTask.type || '').toLowerCase() === 'epic' && isEpic) {
+        return res.status(400).json({ error: 'Epics cannot be parented to other Epics.' });
+      }
+    }
+
     let sprint = null;
     if (sprintId && mongoose.Types.ObjectId.isValid(sprintId)) {
       const validSprintIds = (project.sprintIds || []).map(id => String(id));
