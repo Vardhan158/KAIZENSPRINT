@@ -28,6 +28,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
   const [state, setState] = useState('loading');
   const [error, setError] = useState('');
   const [editingEmployee, setEditingEmployee] = useState(null);
+  const [isFetching, setIsFetching] = useState(false);
 
   // Sorting & Pagination state
   const [sortField, setSortField] = useState('name');
@@ -48,11 +49,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
     }
   };
 
-  const filteredEmployees = employees.filter(emp => {
-    if (roleFilter === 'All') return true;
-    const empRole = String(emp.role || 'employee').toLowerCase();
-    return empRole === roleFilter.toLowerCase();
-  });
+  const filteredEmployees = employees; // Server already filters by role, status, and search
 
   const sortedEmployees = [...filteredEmployees].sort((a, b) => {
     let aVal = '';
@@ -83,7 +80,6 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
   // Deactivation confirmation modal state
   const [deactivatingEmployee, setDeactivatingEmployee] = useState(null);
   const [deactivating, setDeactivating] = useState(false);
-  const [isFetching, setIsFetching] = useState(false);
   const cacheRef = useRef(new Map());
   const requestVersionRef = useRef(0);
   const deletedIdsRef = useRef(new Set());
@@ -128,9 +124,11 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
     const cached = cacheRef.current.get(cacheKey);
 
     if (cached) {
+      if (requestVersion !== requestVersionRef.current) return;
       setEmployees((cached.employees || []).filter(emp => !deletedIdsRef.current.has(String(emp._id))));
       setSummary(cached.summary || emptySummary);
       setState('ready');
+      setIsFetching(false);
       return;
     }
 
@@ -164,11 +162,14 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
       setState('ready');
     } catch (requestError) {
       if (requestError.name !== 'AbortError') {
+        if (requestVersion !== requestVersionRef.current) return;
         setError(requestError.message);
         if (employees.length === 0) setState('error');
       }
     } finally {
-      setIsFetching(false);
+      if (requestVersion === requestVersionRef.current) {
+        setIsFetching(false);
+      }
     }
   }, [search, status, roleFilter, token, employees.length]);
 
@@ -228,7 +229,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
     const newStatus = isCurrentlyInactive ? 'Active' : 'Inactive';
 
     try {
-      const response = await fetch(`${API_BASE}/users/${deactivatingEmployee._id}/status`, {
+      const response = await fetch(`${API_BASE}/v1/employees/${deactivatingEmployee._id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ accountStatus: newStatus, isInactive: newStatus === 'Inactive' })
@@ -291,7 +292,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-5 md:flex-row md:items-center">
+        <div className="flex flex-col gap-3 border-b border-slate-200 p-5 md:flex-row md:items-center justify-between">
           <label className="relative flex-1">
             <span className="sr-only">Search employees</span>
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -328,7 +329,6 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
                 <option value="All">All Statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Pending Invitation">Pending Invitation</option>
               </select>
             </label>
-
           </div>
         </div>
 
@@ -444,106 +444,110 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
                         </span>
                       </td>
                       <td className="px-6 py-4">
-                        <div className="flex items-center gap-3.5">
+                        <div className="flex items-center gap-3">
                           {employee.avatar ? (
-                            <img
-                              src={employee.avatar}
-                              alt={employee.name}
-                              onError={(e) => {
-                                e.target.onerror = null;
-                                e.target.src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
-                              }}
-                              className="h-10 w-10 rounded-full object-cover ring-2 ring-indigo-500/20 group-hover:ring-indigo-500/40 transition-all shadow-xs"
-                            />
+                            <img src={employee.avatar} alt={employee.name} onError={(e) => { e.target.onerror = null; e.target.src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'; }} className="w-10 h-10 rounded-full object-cover ring-2 ring-indigo-500/20 shrink-0" />
                           ) : (
-                            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 text-xs font-extrabold text-indigo-700 ring-2 ring-indigo-500/20 group-hover:ring-indigo-500/40 transition-all shadow-xs">{initials(employee.name)}</span>
+                            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50 font-bold text-indigo-700 ring-2 ring-indigo-500/20 shrink-0 text-xs">
+                              {initials(employee.name)}
+                            </span>
                           )}
-                          <div>
-                            <div className="text-sm font-bold text-[#0F172A] group-hover:text-[#2563EB] transition-colors">{employee.name || 'Unnamed employee'}</div>
-                            {employee.designation && <div className="text-[11px] text-slate-400 font-medium">{employee.designation}</div>}
+                          <div className="min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/admin/employees/${employee._id}`)}
+                              className="font-bold text-sm text-[#0F172A] hover:text-[#2563EB] transition-colors truncate block text-left cursor-pointer"
+                              title={`View profile for ${employee.name}`}
+                            >
+                              {employee.name}
+                            </button>
+                            {employee.designation && <span className="text-xs text-[#475569] truncate block">{employee.designation}</span>}
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-xs font-medium text-slate-600">{employee.email}</td>
+                      <td className="px-6 py-4 text-slate-600 font-medium truncate max-w-[200px]">{employee.email}</td>
                       <td className="px-6 py-4">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
-                          {roleLabel}
+                        <span className="font-semibold text-slate-700">{roleLabel}</span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-bold uppercase ${statusStyle[employeeStatus] || statusStyle.Active}`}>
+                          {employeeStatus}
                         </span>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold shadow-2xs ${statusStyle[employeeStatus]}`}>{employeeStatus}</span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex justify-end gap-1.5 opacity-90 group-hover:opacity-100 transition-opacity">
-                          <button type="button" title="View employee profile & details" aria-label="View employee profile & details" onClick={() => navigate(`/admin/employees/${employee._id}`)} className="rounded-xl p-2 text-[#2563EB] hover:bg-blue-100/80 transition-all active:scale-95 cursor-pointer"><Eye className="h-4 w-4" /></button>
-                          <button type="button" title="Edit employee account settings" aria-label="Edit employee account settings" onClick={() => setEditingEmployee(employee)} className="rounded-xl p-2 text-indigo-600 hover:bg-indigo-100/80 transition-all active:scale-95 cursor-pointer"><Pencil className="h-4 w-4" /></button>
+                      <td className="px-6 py-4 text-right">
+                        <div className="flex items-center justify-end gap-2">
                           <button
                             type="button"
-                            disabled={employeeStatus === 'Pending Invitation'}
-                            title={employeeStatus === 'Inactive' ? 'Reactivate employee account' : 'Deactivate employee account'}
-                            aria-label={employeeStatus === 'Inactive' ? 'Reactivate employee account' : 'Deactivate employee account'}
-                            onClick={() => setDeactivatingEmployee(employee)}
-                            className={`rounded-xl p-2 transition-all active:scale-95 cursor-pointer ${
-                              employeeStatus === 'Inactive'
-                                ? 'text-emerald-600 hover:bg-emerald-100/80 bg-emerald-50/50'
-                                : 'text-rose-600 hover:bg-rose-100/80'
-                            }`}
+                            onClick={() => navigate(`/admin/employees/${employee._id}`)}
+                            title="View employee profile"
+                            aria-label="View employee profile"
+                            className="p-2 rounded-xl text-slate-500 hover:text-[#2563EB] hover:bg-blue-50 transition-colors cursor-pointer"
                           >
-                            {employeeStatus === 'Inactive' ? <UserCheck className="h-4 w-4" /> : <UserMinus className="h-4 w-4" />}
+                            <Eye className="w-4 h-4" />
                           </button>
                           <button
                             type="button"
+                            onClick={() => setEditingEmployee(employee)}
+                            title="Edit employee details"
+                            aria-label="Edit employee details"
+                            className="p-2 rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeactivatingEmployee(employee)}
+                            title={employeeStatus === 'Inactive' ? 'Reactivate account' : 'Deactivate account'}
+                            aria-label={employeeStatus === 'Inactive' ? 'Reactivate account' : 'Deactivate account'}
+                            className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                              employeeStatus === 'Inactive'
+                                ? 'text-emerald-600 hover:bg-emerald-50'
+                                : 'text-amber-600 hover:bg-amber-50'
+                            }`}
+                          >
+                            {employeeStatus === 'Inactive' ? <UserCheck className="w-4 h-4" /> : <UserX className="w-4 h-4" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeletingEmployee(employee)}
                             title="Delete / Archive employee account"
                             aria-label="Delete / Archive employee account"
-                            onClick={() => setDeletingEmployee(employee)}
-                            className="rounded-xl p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-100/80 transition-all active:scale-95 cursor-pointer"
+                            className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </td>
-                    </tr>;
+                    </tr>
                   })}
                 </tbody>
               </table>
             </div>
 
-            {/* Pagination Controls */}
-            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#475569]">
-              <div className="flex items-center gap-3 flex-wrap">
-                <span>
-                  Showing <span className="font-bold text-[#0F172A]">{(currentPage - 1) * pageSize + 1}</span> to <span className="font-bold text-[#0F172A]">{Math.min(currentPage * pageSize, sortedEmployees.length)}</span> of <span className="font-bold text-[#0F172A]">{sortedEmployees.length}</span> employees
-                </span>
-                <div className="flex items-center gap-1.5 pl-3 border-l border-slate-200">
-                  <label htmlFor="rows-per-page" className="font-medium">Rows per page:</label>
-                  <select
-                    id="rows-per-page"
-                    value={pageSize}
-                    onChange={(e) => setPageSize(Number(e.target.value))}
-                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
-                  >
-                    <option value={5}>5</option>
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                  </select>
-                </div>
+            {/* Pagination */}
+            <div className="flex flex-col gap-4 border-t border-slate-200 px-6 py-4 sm:flex-row sm:items-center sm:justify-between bg-slate-50/50">
+              <div className="flex items-center gap-3 text-xs text-[#475569]">
+                <span>Showing <strong className="text-[#0F172A]">{(currentPage - 1) * pageSize + 1}</strong> to <strong className="text-[#0F172A]">{Math.min(currentPage * pageSize, sortedEmployees.length)}</strong> of <strong className="text-[#0F172A]">{sortedEmployees.length}</strong> entries</span>
+                <select value={pageSize} onChange={e => setPageSize(Number(e.target.value))} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-[#0F172A] focus:border-[#2563EB] focus:outline-none">
+                  <option value={10}>10 per page</option>
+                  <option value={25}>25 per page</option>
+                </select>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={currentPage === 1}
-                  onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                 >
                   Previous
                 </button>
-                <span className="font-medium px-2">Page {currentPage} of {totalPages}</span>
+                <span className="text-xs font-semibold text-[#475569] px-2">Page {currentPage} of {totalPages}</span>
                 <button
                   type="button"
                   disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                 >
                   Next
                 </button>
@@ -551,6 +555,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
             </div>
           </>
         )}
+
       </div>
 
       {editingEmployee && (
@@ -565,13 +570,13 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
       {deactivatingEmployee && (
         <ConfirmModal
           isOpen={Boolean(deactivatingEmployee)}
-          title={deactivatingEmployee.accountStatus === 'Inactive' ? 'Reactivate Employee Account' : 'Deactivate Employee Account'}
+          title={deactivatingEmployee.accountStatus === 'Inactive' ? 'Reactivate Account' : 'Deactivate Account'}
           itemName={deactivatingEmployee.name}
-          message={`Are you sure you want to ${deactivatingEmployee.accountStatus === 'Inactive' ? 'reactivate' : 'deactivate'} ${deactivatingEmployee.name}'s account?`}
-          warning={deactivatingEmployee.accountStatus === 'Inactive' ? 'They will regain sign-in access to their account.' : 'They will no longer be able to sign in to their account.'}
-          confirmLabel={deactivatingEmployee.accountStatus === 'Inactive' ? 'Reactivate' : 'Deactivate'}
+          message={`Are you sure you want to ${deactivatingEmployee.accountStatus === 'Inactive' ? 'reactivate' : 'deactivate'} ${deactivatingEmployee.name}?`}
+          warning={deactivatingEmployee.accountStatus === 'Inactive' ? 'This user will regain access to KaizenSprint workspace features.' : 'This user will be unable to sign in until reactivated.'}
+          confirmLabel={deactivatingEmployee.accountStatus === 'Inactive' ? 'Reactivate Account' : 'Deactivate Account'}
           cancelLabel="Cancel"
-          confirmVariant={deactivatingEmployee.accountStatus === 'Inactive' ? 'primary' : 'danger'}
+          confirmVariant={deactivatingEmployee.accountStatus === 'Inactive' ? 'success' : 'warning'}
           loading={deactivating}
           onConfirm={handleConfirmDeactivate}
           onClose={() => setDeactivatingEmployee(null)}
@@ -581,11 +586,11 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
       {deletingEmployee && (
         <ConfirmModal
           isOpen={Boolean(deletingEmployee)}
-          title="Delete / Archive Employee Account"
-          itemName={deletingEmployee.name}
-          message={`Are you sure you want to delete ${deletingEmployee.name}? The system will check for active assigned tasks, leading projects, and unresolved bugs before proceeding.`}
-          warning="Active dependencies (unresolved tasks or leading projects) will prevent deletion and display a clear explanation."
-          confirmLabel="Delete"
+          title="Archive Employee Account"
+          itemName={deletingEmployee?.name}
+          message={`Are you sure you want to archive ${deletingEmployee?.name}?`}
+          warning="This action marks the account as archived and removes active access."
+          confirmLabel="Archive Account"
           cancelLabel="Cancel"
           confirmVariant="danger"
           loading={deleting}
@@ -597,50 +602,25 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
   );
 }
 
-function useSmoothCount(targetValue) {
-  const [displayValue, setDisplayValue] = useState(targetValue);
-  useEffect(() => {
-    let start = displayValue;
-    if (start === targetValue) return;
-    const duration = 300;
-    const startTime = performance.now();
-    const updateCount = (currentTime) => {
-      const elapsed = currentTime - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      const current = Math.round(start + (targetValue - start) * progress);
-      setDisplayValue(current);
-      if (progress < 1) {
-        requestAnimationFrame(updateCount);
-      }
-    };
-    requestAnimationFrame(updateCount);
-  }, [targetValue]);
-  return displayValue;
-}
-
-function MetricCardItem({ label, value, icon: Icon, iconClass, filterValue, status, setStatus, state }) {
-  const smoothValue = useSmoothCount(value);
-  const isActive = status === filterValue;
+function MetricCardItem({ label, value, icon: Icon, iconClass, status, setStatus, filterValue }) {
+  const active = status === filterValue;
   return (
-    <article
+    <button
+      type="button"
       onClick={() => setStatus(filterValue)}
-      role="button"
-      tabIndex={0}
-      className={`rounded-2xl border bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-blue-300 cursor-pointer group relative overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 ${
-        isActive ? 'border-[#2563EB] bg-blue-50/40 shadow-xs' : 'border-slate-200 hover:border-blue-300'
+      className={`rounded-2xl border p-5 text-left transition-all duration-300 cursor-pointer w-full flex items-center justify-between ${
+        active
+          ? 'border-[#2563EB] bg-blue-50/50 shadow-md ring-2 ring-blue-500/20'
+          : 'border-slate-200 bg-white hover:-translate-y-1 hover:border-blue-300 hover:shadow-md'
       }`}
     >
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-[#475569] group-hover:text-[#0F172A] transition-colors">{label}</p>
-          <p className="mt-2 text-3xl font-extrabold text-[#0F172A] transition-all duration-300">
-            {state === 'loading' ? '—' : smoothValue}
-          </p>
-        </div>
-        <span className={`rounded-xl p-3 transition-transform duration-300 group-hover:scale-110 shadow-xs ${iconClass}`}>
-          <Icon className="h-5 w-5" />
-        </span>
+      <div>
+        <p className="text-xs font-semibold text-[#475569] uppercase tracking-wider">{label}</p>
+        <p className="mt-2 text-3xl font-extrabold text-[#0F172A]">{value}</p>
       </div>
-    </article>
+      <div className={`p-3 rounded-xl border border-blue-100 shadow-xs ${iconClass}`}>
+        <Icon className="w-5 h-5" />
+      </div>
+    </button>
   );
 }
