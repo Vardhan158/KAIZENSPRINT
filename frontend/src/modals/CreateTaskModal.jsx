@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { CheckSquare } from 'lucide-react';
+import { CheckSquare, Loader2 } from 'lucide-react';
 import SearchableMultiSelect from '../components/SearchableMultiSelect';
 import toast from '../utils/toast';
 import { API_BASE } from '../config/api';
