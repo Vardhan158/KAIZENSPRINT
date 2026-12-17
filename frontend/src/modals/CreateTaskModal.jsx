@@ -103,7 +103,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
   const sprintStart = toInputDate(selectedSprint?.startDate);
   const sprintEnd = toInputDate(selectedSprint?.endDate);
   const dateValidationError = (() => {
-    if (type === 'epic') return '';
+    if (type === 'epic' || !sprintId) return '';
     if (startDate && dueDate && dueDate < startDate) return 'Due date must be on or after the start date.';
     if (!selectedSprint) return '';
     if (!sprintStart || !sprintEnd) return 'The selected sprint does not have a valid date range.';
@@ -114,9 +114,9 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
 
   const formValid = type === 'epic'
     ? Boolean(projectId && title.trim())
-    : Boolean(sprintId && selectedSprint && projectId && selectedProject && title.trim() && acceptanceCriteria.trim() && dueDate && assigneeIds.length > 0 && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours))
-      && Number(estimatedHours) >= 0 && !dateValidationError
-      && assigneeIds.every(id => eligibleAssignees.some(user => getId(user) === id)));
+    : sprintId
+      ? Boolean(sprintId && selectedSprint && projectId && selectedProject && title.trim() && acceptanceCriteria.trim() && dueDate && assigneeIds.length > 0 && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours)) && Number(estimatedHours) >= 0 && !dateValidationError && assigneeIds.every(id => eligibleAssignees.some(user => getId(user) === id)))
+      : Boolean(projectId && title.trim());
 
   const handleSprintChange = nextSprintId => {
     setSprintId(nextSprintId);
@@ -145,7 +145,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
     setError('');
 
     if (!formValid) {
-      const msg = dateValidationError || (type === 'epic' ? 'Enter an epic title and select a project.' : 'Enter a task title, project, sprint, acceptance criteria, due date and valid estimated hours.');
+      const msg = dateValidationError || (type === 'epic' ? 'Enter an epic title and select a project.' : 'Enter a task title, project, acceptance criteria, due date and valid estimated hours.');
       setError(msg);
       toast.warning(msg);
       return;
@@ -268,9 +268,9 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>{type === 'epic' ? 'Sprint (Optional)' : 'Sprint *'}</label>
-                <select required={type !== 'epic'} value={sprintId} onChange={e => handleSprintChange(e.target.value)} className={inputClass}>
-                  <option value="">{type === 'epic' ? 'No sprint (Optional Epic)' : 'Select sprint...'}</option>
+                <label className={labelClass}>Sprint (Optional)</label>
+                <select value={sprintId} onChange={e => handleSprintChange(e.target.value)} className={inputClass}>
+                  <option value="">No Sprint — Product Backlog</option>
                   {availableSprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name} ({sprint.sprintId || sprint.sprintCode || sprint._id})</option>)}
                 </select>
               </div>
@@ -284,7 +284,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className={labelClass}>
-                  Employees {type === 'epic' ? '(Optional)' : '*'}
+                  Employees {sprintId ? '*' : '(Optional)'}
                   {!projectId && <span className="text-amber-600 font-normal ml-1">(Select project first)</span>}
                 </label>
                 <SearchableMultiSelect
@@ -321,8 +321,8 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
                   </select>
                 </div>
                 <div>
-                  <label className={labelClass}>Estimated Hours *</label>
-                  <input type="number" min="0" step="0.5" required value={estimatedHours} onChange={e => setEstimatedHours(e.target.value)} className={inputClass} placeholder="e.g. 16" />
+                  <label className={labelClass}>Estimated Hours {sprintId ? '*' : '(Optional)'}</label>
+                  <input type="number" min="0" step="0.5" required={Boolean(sprintId)} value={estimatedHours} onChange={e => setEstimatedHours(e.target.value)} className={inputClass} placeholder="e.g. 16" />
                 </div>
               </div>
             )}
@@ -343,7 +343,7 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
                 <label className={labelClass}>Acceptance Criteria *</label>
                 <textarea
                   rows="3"
-                  required
+                  required={Boolean(sprintId)}
                   value={acceptanceCriteria}
                   onChange={e => setAcceptanceCriteria(e.target.value)}
                   className={inputClass}
@@ -359,8 +359,8 @@ export default function CreateTaskModal({ projects = [], sprints = [], users = [
                   <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className={inputClass} />
                 </div>
                 <div>
-                  <label className={labelClass}>Due Date *</label>
-                  <input type="date" required value={dueDate} onChange={e => setDueDate(e.target.value)} className={inputClass} />
+                  <label className={labelClass}>Due Date {sprintId ? '*' : '(Optional)'}</label>
+                  <input type="date" required={Boolean(sprintId)} value={dueDate} onChange={e => setDueDate(e.target.value)} className={inputClass} />
                 </div>
               </div>
             )}

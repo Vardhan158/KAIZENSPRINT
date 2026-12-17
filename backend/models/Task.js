@@ -61,7 +61,6 @@ const taskSchema = new mongoose.Schema({
   sprintId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Sprint',
-    required: function() { return String(this.type || '').toLowerCase() !== 'epic'; },
     default: null
   },
   assigneeIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
@@ -82,7 +81,7 @@ const taskSchema = new mongoose.Schema({
   startDate: String,
   dueDate: {
     type: String,
-    required: function() { return String(this.type || '').toLowerCase() !== 'epic'; },
+    required: function() { return Boolean(this.sprintId) && String(this.type || '').toLowerCase() !== 'epic'; },
     default: ''
   },
   dependencies: { type: String, default: '' },

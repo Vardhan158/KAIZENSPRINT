@@ -69,8 +69,9 @@ const createTask = async (req, res) => {
     const normalizedStartDate = startDate ? normalizeTaskDate(startDate) : null;
     const hours = Number(estimatedHours) || 0;
 
-    if (!cleanTitle || !mongoose.Types.ObjectId.isValid(projectId) || (!isEpic && (!sprintId || !mongoose.Types.ObjectId.isValid(sprintId) || !normalizedDueDate || estimatedHours === undefined || estimatedHours === null || String(estimatedHours).trim() === '' || !Number.isFinite(hours) || hours < 0))) {
-      return res.status(400).json({ error: 'Task title, valid project, valid sprint association, due date and estimated-hours are required.' });
+    const hasSprint = Boolean(sprintId && mongoose.Types.ObjectId.isValid(sprintId));
+    if (!cleanTitle || !mongoose.Types.ObjectId.isValid(projectId) || (!isEpic && hasSprint && (!normalizedDueDate || estimatedHours === undefined || estimatedHours === null || String(estimatedHours).trim() === '' || !Number.isFinite(hours) || hours < 0))) {
+      return res.status(400).json({ error: 'Task title, valid project, due date and estimated-hours are required when assigned to a sprint.' });
     }
     if (normalizedStartDate && normalizedDueDate && normalizedDueDate < normalizedStartDate) {
       return res.status(400).json({ error: 'Due date must be on or after the start date.' });
@@ -80,9 +81,13 @@ const createTask = async (req, res) => {
     if (!project) return res.status(404).json({ error: 'Selected project was not found.' });
 
     if (parentTaskId && mongoose.Types.ObjectId.isValid(parentTaskId)) {
-      const parentTask = await Task.findById(parentTaskId).select('type').lean();
+      const parentTask = await Task.findById(parentTaskId).select('type projectId').lean();
+      if (!parentTask) return res.status(404).json({ error: 'Parent task not found.' });
       if (parentTask && String(parentTask.type || '').toLowerCase() === 'epic' && isEpic) {
         return res.status(400).json({ error: 'Epics cannot be parented to other Epics.' });
+      }
+      if (String(parentTask.projectId) !== String(project._id)) {
+        return res.status(400).json({ error: 'Child issue and parent Epic must belong to the same project.' });
       }
     }
 
@@ -108,7 +113,7 @@ const createTask = async (req, res) => {
     }
 
     const resolvedAssigneeIds = Array.isArray(assigneeIds) ? assigneeIds : (assigneeId ? [assigneeId] : []);
-    if (!isEpic && !resolvedAssigneeIds.length) return res.status(400).json({ error: 'Assign at least one eligible employee to the task.' });
+    if (!isEpic && hasSprint && !resolvedAssigneeIds.length) return res.status(400).json({ error: 'Assign at least one eligible employee to the task.' });
     const projectMemberIds = new Set([...(project.members || []).map(String), String(project.lead)]);
     const sprintMemberIds = sprint ? new Set((sprint.members || []).map(String)) : projectMemberIds;
 

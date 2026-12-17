@@ -7,7 +7,6 @@ const User = require('../models/User');
 const { getTaskAssigneeIds } = require('../utils/taskAssigneeQuery');
 
 const isActiveEmployee = user => user
-  && String(user.role || '').toLowerCase() === 'employee'
   && !isPendingInvitation(user)
   && !user.deletedAt
   && user.isActive !== false
@@ -33,13 +32,6 @@ const validateTaskAssignment = async (req, res, next) => {
     const hasProjectField = Object.hasOwn(body, 'projectId');
     const hasAssigneeField = Object.hasOwn(body, 'assigneeIds') || Object.hasOwn(body, 'assigneeId');
 
-    if (!isEpic) {
-      if (!req.params.id && !hasAssigneeField) {
-        return res.status(400).json({ error: 'Assign at least one eligible employee to the task.' });
-      }
-    }
-    if (!hasSprintField && !hasProjectField && !hasAssigneeField) return next();
-
     const role = String(req.user?.role || '').toLowerCase();
     if ((hasSprintField || hasProjectField) && role !== 'admin') {
       return res.status(403).json({ error: 'Only Admins can change a task project or sprint.' });
@@ -52,6 +44,7 @@ const validateTaskAssignment = async (req, res, next) => {
 
     const projectId = hasProjectField ? body.projectId : existingTask?.projectId;
     const sprintId = hasSprintField ? body.sprintId : existingTask?.sprintId;
+    const hasSprint = Boolean(sprintId && mongoose.Types.ObjectId.isValid(sprintId));
     const assigneeIds = hasAssigneeField
       ? (Array.isArray(body.assigneeIds) ? body.assigneeIds : (body.assigneeId ? [body.assigneeId] : []))
       : getTaskAssigneeIds(existingTask);
@@ -64,26 +57,20 @@ const validateTaskAssignment = async (req, res, next) => {
 
     let sprint = null;
     if (!effectiveIsEpic) {
-      if (!sprintId || !mongoose.Types.ObjectId.isValid(sprintId)) {
-        return res.status(400).json({ error: 'Tasks cannot exist without a valid sprint-project association. Sprint ID is required.' });
-      }
+      if (hasSprint) {
+        const validSprintIds = (project.sprintIds || []).map(id => String(id));
+        if (!validSprintIds.includes(String(sprintId))) {
+          return res.status(400).json({ error: 'Selected sprint does not belong to the selected project.' });
+        }
 
-      const validSprintIds = (project.sprintIds || []).map(id => String(id));
-      if (!validSprintIds.includes(String(sprintId))) {
-        return res.status(400).json({ error: 'Selected sprint does not belong to the selected project.' });
-      }
-
-      sprint = await Sprint.findById(sprintId).select('_id status members startDate endDate');
-      if (!sprint) return res.status(404).json({ error: 'Selected sprint was not found.' });
-      if (!['planned', 'active'].includes(String(sprint.status || '').toLowerCase())) {
-        return res.status(400).json({ error: 'Tasks can only be assigned to planned or active sprints.' });
-      }
-
-      if (!Array.isArray(assigneeIds) || assigneeIds.length === 0) {
-        return res.status(400).json({ error: 'Assign at least one eligible employee to the task.' });
+        sprint = await Sprint.findById(sprintId).select('_id status members startDate endDate');
+        if (!sprint) return res.status(404).json({ error: 'Selected sprint was not found.' });
+        if (!['planned', 'active'].includes(String(sprint.status || '').toLowerCase())) {
+          return res.status(400).json({ error: 'Tasks can only be assigned to planned or active sprints.' });
+        }
       }
     } else {
-      if (sprintId && mongoose.Types.ObjectId.isValid(sprintId)) {
+      if (hasSprint) {
         const validSprintIds = (project.sprintIds || []).map(id => String(id));
         if (validSprintIds.includes(String(sprintId))) {
           sprint = await Sprint.findById(sprintId).select('_id status members startDate endDate');
@@ -114,14 +101,22 @@ const validateTaskAssignment = async (req, res, next) => {
       }
     }
 
+    const parentTaskId = body.parentTaskId || existingTask?.parentTaskId;
+    if (parentTaskId && mongoose.Types.ObjectId.isValid(parentTaskId)) {
+      const parentTask = await Task.findById(parentTaskId).select('projectId').lean();
+      if (parentTask && String(parentTask.projectId) !== String(projectId)) {
+        return res.status(400).json({ error: 'Child issue and parent Epic must belong to the same project.' });
+      }
+    }
+
     const dueDate = body.dueDate || existingTask?.dueDate;
     const startDate = body.startDate || existingTask?.startDate;
     const normalizedDueDate = dueDate ? normalizeTaskDate(dueDate) : '';
     const normalizedStartDate = startDate ? normalizeTaskDate(startDate) : null;
 
-    if (!effectiveIsEpic) {
+    if (!effectiveIsEpic && hasSprint) {
       if (!normalizedDueDate) {
-        return res.status(400).json({ error: 'A valid due date is required for tasks.' });
+        return res.status(400).json({ error: 'A valid due date is required for tasks in a sprint.' });
       }
       if (normalizedStartDate && normalizedDueDate < normalizedStartDate) {
         return res.status(400).json({ error: 'Due date must be on or after the start date.' });

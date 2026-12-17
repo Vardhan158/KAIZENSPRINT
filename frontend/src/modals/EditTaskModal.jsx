@@ -9,7 +9,7 @@ const labelClass = 'block text-xs font-semibold text-[#475569] uppercase trackin
 const inputClass = 'w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all';
 const toDateInputValue = value => {
   const raw = String(value || '').trim();
-  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
   if (iso) return iso[1];
   const dmy = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   return dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : '';
@@ -105,7 +105,7 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
   const sprintStart = toDateInputValue(selectedSprint?.startDate);
   const sprintEnd = toDateInputValue(selectedSprint?.endDate);
   const dateValidationError = (() => {
-    if (type === 'epic') return '';
+    if (type === 'epic' || !sprintId) return '';
     if (startDate && dueDate && startDate > dueDate) return 'Due date must be on or after the start date.';
     if (!selectedSprint) return '';
     if (!sprintStart || !sprintEnd) return 'The selected sprint does not have a valid date range.';
@@ -113,12 +113,12 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
     if (dueDate && (dueDate < sprintStart || dueDate > sprintEnd)) return 'Due date must fall within the selected sprint timeline.';
     return '';
   })();
+
   const editFormValid = type === 'epic'
     ? Boolean(title.trim() && projectId)
-    : Boolean(title.trim() && projectId && availableProjects.some(project => getRecordId(project) === String(projectId)) && sprintId && selectedSprint && acceptanceCriteria.trim() && dueDate && assigneeIds.length > 0
-      && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours)) && Number(estimatedHours) >= 0
-      && !dateValidationError
-      && assigneeIds.every(id => eligibleAssignees.some(user => getRecordId(user) === String(id))));
+    : sprintId
+      ? Boolean(title.trim() && projectId && availableProjects.some(project => getRecordId(project) === String(projectId)) && sprintId && selectedSprint && acceptanceCriteria.trim() && dueDate && assigneeIds.length > 0 && String(estimatedHours).trim() !== '' && Number.isFinite(Number(estimatedHours)) && Number(estimatedHours) >= 0 && !dateValidationError && assigneeIds.every(id => eligibleAssignees.some(user => getRecordId(user) === String(id))))
+      : Boolean(title.trim() && projectId);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -243,9 +243,9 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>{type === 'epic' ? 'Sprint (Optional)' : 'Sprint *'}</label>
-                <select required={type !== 'epic'} value={sprintId} onChange={handleSprintChange} className={inputClass}>
-                  <option value="">{type === 'epic' ? 'No sprint (Optional Epic)' : 'Select planned or active sprint...'}</option>
+                <label className={labelClass}>Sprint (Optional)</label>
+                <select value={sprintId} onChange={handleSprintChange} className={inputClass}>
+                  <option value="">No Sprint — Product Backlog</option>
                   {eligibleSprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name} · {String(sprint.status || '').toLowerCase()}</option>)}
                 </select>
               </div>
@@ -259,7 +259,7 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className={labelClass}>
-                  Employees {type === 'epic' ? '(Optional)' : '*'}
+                  Employees {sprintId ? '*' : '(Optional)'}
                   {!projectId && <span className="text-amber-600 font-normal ml-1">(Select project first)</span>}
                 </label>
                 <SearchableMultiSelect
@@ -321,7 +321,7 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
                 <label className={labelClass}>Acceptance Criteria *</label>
                 <textarea
                   rows={3}
-                  required
+                  required={Boolean(sprintId)}
                   value={acceptanceCriteria}
                   onChange={e => setAcceptanceCriteria(e.target.value)}
                   className={inputClass}
@@ -345,8 +345,8 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
                 </div>
 
                 <div>
-                  <label className={labelClass}>Estimated Hours</label>
-                  <input type="number" min="0" step="0.25" required value={estimatedHours} onChange={event => setEstimatedHours(event.target.value)} className={inputClass} />
+                  <label className={labelClass}>Estimated Hours {sprintId ? '*' : '(Optional)'}</label>
+                  <input type="number" min="0" step="0.25" required={Boolean(sprintId)} value={estimatedHours} onChange={event => setEstimatedHours(event.target.value)} className={inputClass} />
                 </div>
               </div>
             )}
@@ -359,10 +359,10 @@ export default function EditTaskModal({ task, projects = [], sprints = [], users
                 </div>
 
                 <div>
-                  <label className={labelClass}>Due Date *</label>
+                  <label className={labelClass}>Due Date {sprintId ? '*' : '(Optional)'}</label>
                   <input
                     type="date"
-                    required
+                    required={Boolean(sprintId)}
                     value={dueDate}
                     min={sprintStart || undefined}
                     max={sprintEnd || undefined}
