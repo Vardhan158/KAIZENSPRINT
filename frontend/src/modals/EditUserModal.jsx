@@ -114,8 +114,8 @@ export default function EditUserModal({ token, currentUser, employee, onClose, o
     const statusChanged = form.accountStatus !== originalStatus;
 
     if (isSelf && (roleChanged || statusChanged)) {
-      setError('Administrators cannot change their own role or deactivate their own account.');
-      toast.warning('Administrators cannot change their own role or deactivate their own account.');
+      setError('You cannot change your own role or deactivate your own account.');
+      toast.warning('You cannot change your own role or deactivate your own account.');
       return;
     }
 
@@ -210,7 +210,7 @@ export default function EditUserModal({ token, currentUser, employee, onClose, o
 
         {isSelf && (
           <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800">
-            Administrators cannot change their own role or deactivate their own account.
+            You cannot change your own role or deactivate your own account.
           </div>
         )}
 
@@ -223,7 +223,7 @@ export default function EditUserModal({ token, currentUser, employee, onClose, o
                 disabled={isSelf}
                 onChange={e => update('role', e.target.value)}
                 className={`${inputClass} ${isSelf ? 'opacity-60 cursor-not-allowed bg-slate-100' : ''}`}
-                title={isSelf ? 'Administrators cannot change their own role.' : undefined}
+                title={isSelf ? 'You cannot change your own role.' : undefined}
               >
                 <option value="employee">Employee</option>
                 <option value="admin">Admin</option>
@@ -237,7 +237,7 @@ export default function EditUserModal({ token, currentUser, employee, onClose, o
                 disabled={isSelf}
                 onChange={e => update('accountStatus', e.target.value)}
                 className={`${inputClass} ${isSelf ? 'opacity-60 cursor-not-allowed bg-slate-100' : ''}`}
-                title={isSelf ? 'Administrators cannot deactivate their own account.' : undefined}
+                title={isSelf ? 'You cannot deactivate your own account.' : undefined}
               >
                 <option value="Active">Active</option>
                 <option value="Inactive">Inactive</option>
@@ -343,7 +343,7 @@ export default function EditUserModal({ token, currentUser, employee, onClose, o
                   <span className={`w-1.5 h-1.5 rounded-full ${hasNumber ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                   One number
                 </span>
-                <span className={`flex items-center gap-1.5 ${hasSpecial ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
+                <span className={`flex items-center gap-1.5 ${hasSpecial ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`} >
                   <span className={`w-1.5 h-1.5 rounded-full ${hasSpecial ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                   One special character
                 </span>
