@@ -85,7 +85,7 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
       });
       const payload = await readPayload(response);
       if (!response.ok) throw new Error(payload.error || 'Unable to create employee.');
-      toast.success('Employee account created successfully!');
+      toast.success(`Employee "${form.name.trim()}" created successfully.`, 'Account created and persisted.');
       await onCreated();
       onClose();
     } catch (requestError) {
