@@ -210,7 +210,7 @@ const updateTask = async (req, res) => {
       return res.status(403).json({ error: 'You are only authorized to update tasks assigned to you.' });
     }
 
-    const { title, description, priority, storyPoints, type, dueDate, startDate, estimatedHours, status, dependencies, labels, acceptanceCriteria, assigneeIds, assigneeId } = req.body;
+    const { title, description, priority, storyPoints, type, dueDate, startDate, estimatedHours, status, dependencies, labels, acceptanceCriteria, assigneeIds, assigneeId, parentTaskId } = req.body;
     const updates = {};
     if (title !== undefined) updates.title = String(title).trim();
     if (description !== undefined) updates.description = String(description).trim();
@@ -223,6 +223,23 @@ const updateTask = async (req, res) => {
     if (dependencies !== undefined) updates.dependencies = String(dependencies).trim();
     if (labels !== undefined) updates.labels = Array.isArray(labels) ? labels.map(l => String(l).trim()).filter(Boolean) : [];
     if (acceptanceCriteria !== undefined) updates.acceptanceCriteria = acceptanceCriteria;
+
+    if (parentTaskId !== undefined) {
+      if (parentTaskId && mongoose.Types.ObjectId.isValid(parentTaskId)) {
+        const parentTask = await Task.findById(parentTaskId).select('type projectId').lean();
+        if (!parentTask) return res.status(404).json({ error: 'Parent task not found.' });
+        const effectiveType = type !== undefined ? String(type).toLowerCase() : String(task.type || '').toLowerCase();
+        if (effectiveType === 'epic' && String(parentTask.type || '').toLowerCase() === 'epic') {
+          return res.status(400).json({ error: 'Epics cannot be parented to other Epics.' });
+        }
+        if (String(parentTask.projectId) !== String(task.projectId)) {
+          return res.status(400).json({ error: 'Child issue and parent Epic must belong to the same project.' });
+        }
+        updates.parentTaskId = parentTaskId;
+      } else {
+        updates.parentTaskId = null;
+      }
+    }
 
     if (!isEmp && (assigneeIds !== undefined || assigneeId !== undefined)) {
       const newAssignees = Array.isArray(assigneeIds) ? assigneeIds : (assigneeId ? [assigneeId] : []);
