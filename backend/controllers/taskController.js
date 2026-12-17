@@ -253,8 +253,25 @@ const updateTask = async (req, res) => {
 
     if (status !== undefined) {
       const nextStatus = String(status).toLowerCase();
-      if (['backlog', 'todo', 'in_progress', 'review', 'testing', 'done'].includes(nextStatus)) {
-        updates.status = nextStatus;
+      const effectiveType = type !== undefined ? String(type).toLowerCase() : String(task.type || '').toLowerCase();
+      if (effectiveType === 'epic') {
+        if (['todo', 'in_progress', 'done'].includes(nextStatus)) {
+          if (nextStatus === 'done') {
+            const childTasks = await Task.find({ parentTaskId: task._id }).select('status').lean();
+            const hasChildren = childTasks.length > 0;
+            const allChildrenDone = hasChildren && childTasks.every(c => String(c.status || '').toLowerCase() === 'done');
+            if (!hasChildren || !allChildrenDone) {
+              return res.status(400).json({ error: 'Epic cannot be marked as Done until at least one child issue exists and all linked child issues are completed.' });
+            }
+          }
+          updates.status = nextStatus;
+        } else {
+          return res.status(400).json({ error: 'Invalid status for Epic.' });
+        }
+      } else {
+        if (['backlog', 'todo', 'in_progress', 'review', 'testing', 'done'].includes(nextStatus)) {
+          updates.status = nextStatus;
+        }
       }
     }
 
