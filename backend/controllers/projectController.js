@@ -212,13 +212,15 @@ const deleteProject = async (req, res) => {
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ error: 'Project not found' });
 
-    const [hasTasks, hasBugs] = await Promise.all([
+    const [hasTasks, hasBugs, hasSprints] = await Promise.all([
       Task.exists({ projectId: project._id }),
-      Bug.exists({ projectId: project._id })
+      Bug.exists({ projectId: project._id }),
+      Sprint.exists({ $or: [{ projectId: project._id }, { _id: { $in: project.sprintIds || [] } }] })
     ]);
     const dependencies = [
       hasTasks && 'tasks',
-      hasBugs && 'bugs'
+      hasBugs && 'bugs',
+      hasSprints && 'sprints'
     ].filter(Boolean);
 
     if (dependencies.length) {
