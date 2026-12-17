@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Activity, CheckCircle2, CircleDashed, Clock3, Layers, ListTodo, Lock, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Activity, CheckCircle2, CircleDashed, Clock3, Layers, ListTodo, Lock, Pencil, Plus, Search, Trash2, Crown, BookOpen, CheckSquare, Bug, GitCommit, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import EditTaskModal from '../modals/EditTaskModal';
 import CreateTaskModal from '../modals/CreateTaskModal';
@@ -16,6 +16,15 @@ const priorityColors = {
   high: 'bg-amber-50 text-amber-700 border-amber-200',
   urgent: 'bg-orange-50 text-orange-700 border-orange-200',
   critical: 'bg-rose-50 text-rose-700 border-rose-200'
+};
+
+const issueTypeConfig = {
+  epic: { label: 'Epic', icon: Crown, style: 'border-purple-200 bg-purple-50 text-purple-700' },
+  story: { label: 'Story', icon: BookOpen, style: 'border-blue-200 bg-blue-50 text-blue-700' },
+  task: { label: 'Task', icon: CheckSquare, style: 'border-slate-200 bg-slate-50 text-slate-700' },
+  bug: { label: 'Bug', icon: Bug, style: 'border-rose-200 bg-rose-50 text-rose-700' },
+  subtask: { label: 'Subtask', icon: GitCommit, style: 'border-indigo-200 bg-indigo-50 text-indigo-700' },
+  improvement: { label: 'Improvement', icon: Sparkles, style: 'border-emerald-200 bg-emerald-50 text-emerald-700' }
 };
 
 const getId = value => String(value?._id || value?.id || value || '');
@@ -198,17 +207,17 @@ export default function TaskBacklogView({ tasks = [], users = [], projects = [],
                 const sprintCompleted = String(sprint?.status || '').toLowerCase() === 'completed';
                 const status = String(task.status || 'todo').toLowerCase();
                 const priority = String(task.priority || '').toLowerCase();
-                const isEpic = String(task.type || '').toLowerCase() === 'epic';
+                const typeKey = String(task.type || 'task').toLowerCase();
+                const typeConfig = issueTypeConfig[typeKey] || issueTypeConfig.task;
+                const TypeIcon = typeConfig.icon;
                 return <tr key={task._id} className="transition-colors hover:bg-blue-50/40">
                   <td className="max-w-[280px] px-5 py-4">
                     <Link to={`/admin/tasks/${task._id}`} className="group block">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="mb-0.5 block font-mono text-[10px] font-bold text-[#2563EB] group-hover:underline">{task.taskId}</span>
-                        {isEpic && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-purple-700">
-                            <Layers className="w-3 h-3" /> Epic
-                          </span>
-                        )}
+                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide ${typeConfig.style}`}>
+                          <TypeIcon className="w-3 h-3" /> {typeConfig.label}
+                        </span>
                       </div>
                       <span className="block truncate font-semibold text-[#0F172A] group-hover:text-[#2563EB]">{task.title}</span>
                     </Link>
