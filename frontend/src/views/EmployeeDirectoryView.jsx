@@ -106,7 +106,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
       cacheRef.current.clear();
       setEmployees(prev => prev.filter(emp => String(emp._id) !== String(deletingEmployee._id)));
       setSummary(prev => ({ ...prev, total: Math.max(0, prev.total - 1), active: Math.max(0, prev.active - (deletingEmployee.accountStatus === 'Active' ? 1 : 0)), pendingInvitation: Math.max(0, prev.pendingInvitation - (deletingEmployee.accountStatus === 'Pending Invitation' ? 1 : 0)), inactive: Math.max(0, prev.inactive - (deletingEmployee.accountStatus === 'Inactive' ? 1 : 0)) }));
-      toast.success(`${deletingEmployee.name} archived/deleted successfully.`);
+      toast.success(`Employee account archived successfully.`);
       setDeletingEmployee(null);
       await loadDirectory();
     } catch (requestError) {
