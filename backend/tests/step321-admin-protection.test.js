@@ -2,6 +2,7 @@
  * Step 3.21 — Admin Account Protection Test Suite
  * Verifies that administrators cannot deactivate, archive, delete, or demote
  * their own accounts, and that the last active administrator cannot be removed.
+ * Runs against an isolated test database to protect production/development records.
  */
 
 const path = require('path');
@@ -17,9 +18,12 @@ const { JWT_SECRET } = require('../middleware/auth');
 const EmployeeService = require('../services/EmployeeService');
 
 async function testAdminProtection() {
-  const dbUri = getDbUri();
-  console.log(`[Step 3.21 Test] Connecting to MongoDB: ${dbUri}`);
+  const dbUri = getDbUri().replace(/\/[^/?]+(\?|$)/, '/kaizensprint_admin_test$1');
+  console.log(`[Step 3.21 Test] Connecting to isolated test database: ${dbUri}`);
   await mongoose.connect(dbUri, { useNewUrlParser: true, useUnifiedTopology: true });
+
+  // Clean isolated test database
+  await User.deleteMany({});
 
   const server = http.createServer(app);
   await new Promise(resolve => server.listen(0, resolve));
@@ -45,9 +49,6 @@ async function testAdminProtection() {
       status: 'ACTIVE'
     });
     const adminToken = jwt.sign({ id: adminUser._id, email: adminUser.email, role: 'admin', name: adminUser.name, version: adminUser.tokenVersion || 0 }, JWT_SECRET, { expiresIn: '1h' });
-
-    // Ensure no other active admins so this is the last active admin
-    await User.updateMany({ _id: { $ne: adminUser._id }, role: /^admin$/i }, { $set: { accountStatus: 'Inactive', status: 'INACTIVE' } });
 
     // 2. Test self-demotion via PATCH /api/v1/employees/:id
     const demoteRes = await fetch(`${baseURL}/api/v1/employees/${adminUser._id}`, {
