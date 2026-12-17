@@ -173,12 +173,8 @@ const isEligibleEmployee = user => {
   return statuses.includes('active');
 };
 
-export default function CreateProjectModal({ token, onClose, onCreated, fixedSprintId = '' }) {
+export default function CreateProjectModal({ token, onClose, onCreated }) {
   const [users, setUsers] = useState([]);
-  const [sprintInfo, setSprintInfo] = useState(null);
-  const [sprints, setSprints] = useState([]);
-  const [selectedSprintId, setSelectedSprintId] = useState(fixedSprintId);
-  const [sprintsState, setSprintsState] = useState('loading');
   const [employeesState, setEmployeesState] = useState('loading');
   const [employeesError, setEmployeesError] = useState('');
   const [name, setName] = useState('');
@@ -196,31 +192,6 @@ export default function CreateProjectModal({ token, onClose, onCreated, fixedSpr
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [keyManual, setKeyManual] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!token) return;
-    const headers = { Authorization: `Bearer ${token}` };
-    fetch(`${API_BASE}/sprints`, { headers })
-      .then(async response => {
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error || 'Unable to load sprints.');
-        return payload;
-      })
-      .then(sData => {
-        if (cancelled) return;
-        const records = Array.isArray(sData) ? sData : Array.isArray(sData?.sprints) ? sData.sprints : [];
-        setSprints(records);
-        const initial = records.find(sprint => String(sprint._id) === String(fixedSprintId)) || null;
-        setSelectedSprintId(initial ? String(initial._id) : '');
-        setSprintInfo(initial);
-        setSprintsState('ready');
-      })
-      .catch(() => {
-        if (!cancelled) setSprintsState('error');
-      });
-    return () => { cancelled = true; };
-  }, [token, fixedSprintId]);
 
   const loadEmployees = useCallback(async (signal) => {
     setEmployeesState('loading');
@@ -297,14 +268,11 @@ export default function CreateProjectModal({ token, onClose, onCreated, fixedSpr
     String(u.designation || '').toLowerCase().includes(memberSearch.toLowerCase())
   );
 
-  const selectedSprint = sprints.find(sprint => String(sprint._id) === String(selectedSprintId));
-
   const parsedStartDate = startDate ? parseDisplayDate(startDate) : '';
   const parsedEndDate = endDate ? parseDisplayDate(endDate) : '';
   const formIsValid = Boolean(
     employeesState === 'ready' && name.trim() && /^[A-Z0-9]{2,5}$/.test(key.trim().toUpperCase()) &&
     lead && users.some(user => String(user._id) === String(lead)) &&
-    selectedSprint?._id &&
     (!startDate || !endDate || !parsedStartDate || !parsedEndDate || parsedStartDate <= parsedEndDate)
   );
 
@@ -313,7 +281,7 @@ export default function CreateProjectModal({ token, onClose, onCreated, fixedSpr
     setError('');
 
     if (!formIsValid) {
-      const msg = 'Complete required fields (Project Name, Key, Lead) and ensure a parent sprint is associated.';
+      const msg = 'Complete required fields (Project Name, Key, Lead).';
       setError(msg);
       toast.warning(msg);
       return;
@@ -332,7 +300,7 @@ export default function CreateProjectModal({ token, onClose, onCreated, fixedSpr
           ...(description.trim() ? { description: description.trim() } : {}),
           lead,
           members: finalMembers,
-          sprintIds: [selectedSprint._id],
+          sprintIds: [],
           ...(parsedStartDate ? { startDate: parsedStartDate } : {}),
           ...(parsedEndDate ? { endDate: parsedEndDate } : {}),
           priority,
@@ -381,39 +349,6 @@ export default function CreateProjectModal({ token, onClose, onCreated, fixedSpr
               <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-medium text-rose-700">
                 {error}
               </div>
-            )}
-
-            {/* Read-Only Parent Sprint Badge */}
-            {fixedSprintId && (
-              <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3.5 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-bold text-blue-700 uppercase tracking-wide block">Parent Sprint (Enforced)</span>
-                  <span className="text-sm font-bold text-slate-800">{sprintInfo?.name || 'Loading Sprint...'} <span className="ml-2 font-mono text-xs text-blue-700">{sprintInfo?.sprintId || fixedSprintId}</span></span>
-                </div>
-                <span className="rounded-md bg-blue-100 px-2.5 py-1 font-mono text-[10px] font-bold text-blue-800">Read-Only</span>
-              </div>
-            )}
-
-            {!fixedSprintId && (
-              <label>
-                <span className={labelClass}>Parent Sprint *</span>
-                <select
-                  required
-                  value={selectedSprintId}
-                  onChange={event => {
-                    const nextId = event.target.value;
-                    setSelectedSprintId(nextId);
-                    setSprintInfo(sprints.find(sprint => String(sprint._id) === nextId) || null);
-                  }}
-                  disabled={sprintsState !== 'ready'}
-                  className={inputClass}
-                >
-                  <option value="" disabled>
-                    {sprintsState === 'loading' ? 'Loading sprints...' : sprintsState === 'error' ? 'Sprints unavailable' : sprints.length ? 'Select parent sprint' : 'No sprints available'}
-                  </option>
-                  {sprints.map(sprint => <option key={sprint._id} value={sprint._id}>{sprint.name} ({sprint.sprintId || sprint.sprintCode || sprint._id})</option>)}
-                </select>
-              </label>
             )}
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
