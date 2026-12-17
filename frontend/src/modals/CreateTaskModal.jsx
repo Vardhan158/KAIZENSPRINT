@@ -23,7 +23,7 @@ const extractList = payload => {
   return Array.isArray(records) ? records : [];
 };
 
-export default function CreateTaskModal({ token, onClose, onCreated, fixedProjectId = '' }) {
+export default function CreateTaskModal({ projects = [], sprints = [], users = [], token, onClose, onCreated, fixedProjectId = '' }) {
   const [fetchedUsers, setFetchedUsers] = useState(Array.isArray(users) ? users : []);
   const [fetchedProjects, setFetchedProjects] = useState(Array.isArray(projects) ? projects : []);
   const [fetchedSprints, setFetchedSprints] = useState(Array.isArray(sprints) ? sprints : []);
