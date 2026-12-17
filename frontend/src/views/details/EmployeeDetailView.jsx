@@ -90,64 +90,11 @@ export default function EmployeeDetailView({ token }) {
     return () => controller.abort();
   }, [loadEmployeeDetails]);
 
-  if (loading) {
-    return (
-      <div className="space-y-6 pb-12 font-sans animate-pulse">
-        {/* Header Banner Skeleton */}
-        <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm flex items-center justify-between">
-          <div className="flex items-center space-x-4">
-            <div className="w-10 h-10 rounded-xl bg-slate-200" />
-            <div className="w-16 h-16 rounded-2xl bg-slate-200" />
-            <div className="space-y-2">
-              <div className="w-24 h-4 bg-slate-200 rounded" />
-              <div className="w-48 h-6 bg-slate-200 rounded" />
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="w-28 h-10 bg-slate-200 rounded-xl" />
-          </div>
-        </div>
-
-        {/* KPI Stats Bar Skeleton */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-              <div className="w-24 h-3 bg-slate-200 rounded" />
-              <div className="w-16 h-7 bg-slate-200 rounded" />
-            </div>
-          ))}
-        </div>
-
-        {/* Main Grid: Personal Info & Assigned Projects Skeleton */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
-            <div className="w-36 h-5 bg-slate-200 rounded" />
-            <div className="space-y-3">
-              <div className="h-12 bg-slate-100 rounded-xl w-full" />
-              <div className="h-12 bg-slate-100 rounded-xl w-full" />
-              <div className="h-12 bg-slate-100 rounded-xl w-full" />
-              <div className="h-12 bg-slate-100 rounded-xl w-full" />
-            </div>
-          </div>
-          <div className="md:col-span-2 rounded-2xl border border-slate-200 bg-white p-6 space-y-6">
-            <div className="w-36 h-5 bg-slate-200 rounded" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="h-24 bg-slate-100 rounded-xl w-full" />
-              <div className="h-24 bg-slate-100 rounded-xl w-full" />
-            </div>
-            <div className="pt-4 border-t border-slate-200 space-y-3">
-              <div className="w-32 h-5 bg-slate-200 rounded" />
-              {[...Array(3)].map((_, i) => (
-                <div key={i} className="h-12 bg-slate-100 rounded-xl w-full" />
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+  if (loading || (!employee && !error)) {
+    return <EmployeeDetailSkeleton />;
   }
 
-  if (error || !employee) {
+  if (error && !employee) {
     return (
       <div className="p-16 text-center bg-white rounded-2xl border border-slate-200 shadow-sm space-y-4 font-sans">
         <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600"><AlertCircle className="h-6 w-6" /></span>
@@ -170,7 +117,6 @@ export default function EmployeeDetailView({ token }) {
   const inProgressTasks = assignedTasks.filter(t => t.status === 'in_progress');
   const reviewTasks = assignedTasks.filter(t => t.status === 'review');
 
-  // Combine projects from actual project membership and task references (deduplicated)
   const projectsMap = new Map();
   projects.forEach(p => projectsMap.set(p._id, p));
   assignedTasks.forEach(t => {
@@ -405,6 +351,63 @@ export default function EmployeeDetailView({ token }) {
           onUpdated={() => loadEmployeeDetails()}
         />
       )}
+    </div>
+  );
+}
+
+function EmployeeDetailSkeleton() {
+  return (
+    <div className="space-y-6 pb-12 font-sans animate-pulse">
+      {/* Header Banner Skeleton */}
+      <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm flex items-center justify-between">
+        <div className="flex items-center space-x-4">
+          <div className="w-10 h-10 rounded-xl bg-slate-200" />
+          <div className="w-16 h-16 rounded-2xl bg-slate-200" />
+          <div className="space-y-2">
+            <div className="w-24 h-4 bg-slate-200 rounded" />
+            <div className="w-48 h-6 bg-slate-200 rounded" />
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="w-28 h-10 bg-slate-200 rounded-xl" />
+        </div>
+      </div>
+
+      {/* KPI Stats Bar Skeleton */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[...Array(4)].map((_, i) => (
+          <div key={i} className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+            <div className="w-24 h-3 bg-slate-200 rounded" />
+            <div className="w-16 h-7 bg-slate-200 rounded" />
+          </div>
+        ))}
+      </div>
+
+      {/* Main Grid: Personal Info & Assigned Projects Skeleton */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
+          <div className="w-36 h-5 bg-slate-200 rounded" />
+          <div className="space-y-3">
+            <div className="h-12 bg-slate-100 rounded-xl w-full" />
+            <div className="h-12 bg-slate-100 rounded-xl w-full" />
+            <div className="h-12 bg-slate-100 rounded-xl w-full" />
+            <div className="h-12 bg-slate-100 rounded-xl w-full" />
+          </div>
+        </div>
+        <div className="md:col-span-2 rounded-2xl border border-slate-200 bg-white p-6 space-y-6">
+          <div className="w-36 h-5 bg-slate-200 rounded" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="h-24 bg-slate-100 rounded-xl w-full" />
+            <div className="h-24 bg-slate-100 rounded-xl w-full" />
+          </div>
+          <div className="pt-4 border-t border-slate-200 space-y-3">
+            <div className="w-32 h-5 bg-slate-200 rounded" />
+            {[...Array(3)].map((_, i) => (
+              <div key={i} className="h-12 bg-slate-100 rounded-xl w-full" />
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
