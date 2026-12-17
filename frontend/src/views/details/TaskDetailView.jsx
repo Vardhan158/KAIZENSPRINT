@@ -1,5 +1,5 @@
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Lock } from 'lucide-react';
+import { ArrowLeft, Lock, Crown, BookOpen, CheckSquare, Bug, GitCommit, Sparkles } from 'lucide-react';
 import { getTaskAssignees } from '../../utils/taskAssignees';
 
 const priorityColors = {
@@ -18,6 +18,15 @@ const statusColors = {
   done: 'bg-emerald-50 text-emerald-700 border-emerald-200'
 };
 
+const issueTypeConfig = {
+  epic: { label: 'Epic', icon: Crown, style: 'border-purple-200 bg-purple-50 text-purple-700' },
+  story: { label: 'Story', icon: BookOpen, style: 'border-blue-200 bg-blue-50 text-blue-700' },
+  task: { label: 'Task', icon: CheckSquare, style: 'border-slate-200 bg-slate-50 text-slate-700' },
+  bug: { label: 'Bug', icon: Bug, style: 'border-rose-200 bg-rose-50 text-rose-700' },
+  subtask: { label: 'Subtask', icon: GitCommit, style: 'border-indigo-200 bg-indigo-50 text-indigo-700' },
+  improvement: { label: 'Improvement', icon: Sparkles, style: 'border-emerald-200 bg-emerald-50 text-emerald-700' }
+};
+
 export default function TaskDetailView({ tasks = [], users = [], sprints = [], token, fetchAllData }) {
   const { id } = useParams();
   const task = tasks.find(t => t._id === id || t.taskId === id) || tasks[0];
@@ -34,6 +43,14 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
     );
   }
 
+  const isEpic = String(task.type || '').toLowerCase() === 'epic';
+  const typeConfig = issueTypeConfig[String(task.type || 'task').toLowerCase()] || issueTypeConfig.task;
+  const TypeIcon = typeConfig.icon;
+
+  const childIssues = tasks.filter(t => String(t.projectId?._id || t.projectId) === String(task.projectId?._id || task.projectId) && t._id !== task._id);
+  const completedChildren = childIssues.filter(t => String(t.status || '').toLowerCase() === 'done').length;
+  const epicProgress = childIssues.length ? Math.round((completedChildren / childIssues.length) * 100) : 0;
+
   return (
     <div className="space-y-6 pb-12 font-sans">
       {/* Header */}
@@ -43,13 +60,18 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div>
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-3 flex-wrap gap-y-2">
               <span className="font-mono text-xs font-bold text-[#2563EB] bg-blue-50 px-3 py-1 rounded-md border border-blue-200 uppercase">
                 {task.taskId || 'TASK'}
               </span>
-              <span className={`text-xs px-2.5 py-1 rounded-full font-semibold uppercase border ${statusColors[task.status] || statusColors.todo}`}>
-                {String(task.status || 'todo').replace('_', ' ')}
+              <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold uppercase tracking-wide ${typeConfig.style}`}>
+                <TypeIcon className="w-3.5 h-3.5" /> {typeConfig.label}
               </span>
+              {!isEpic && (
+                <span className={`text-xs px-2.5 py-1 rounded-full font-semibold uppercase border ${statusColors[task.status] || statusColors.todo}`}>
+                  {String(task.status || 'todo').replace('_', ' ')}
+                </span>
+              )}
               {String(taskSprint?.status || '').toLowerCase() === 'completed' && <span title="Task locked because the sprint is completed." aria-label="Task locked because the sprint is completed." className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-500"><Lock className="h-3.5 w-3.5" /></span>}
             </div>
             <h2 className="text-2xl font-extrabold text-[#0F172A] mt-1">{task.title}</h2>
@@ -69,16 +91,47 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
           <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm space-y-4">
             <h3 className="font-bold text-[#0F172A] text-sm uppercase tracking-wider">Description</h3>
             <p className="text-xs text-[#475569] leading-relaxed whitespace-pre-wrap">
-              {task.description || 'No description provided for this task.'}
+              {task.description || 'No description provided for this item.'}
             </p>
           </div>
 
-          <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm space-y-4">
-            <h3 className="font-bold text-[#0F172A] text-sm uppercase tracking-wider">Acceptance Criteria</h3>
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs text-[#0F172A] leading-relaxed whitespace-pre-wrap">
-              {task.acceptanceCriteria || 'No acceptance criteria specified.'}
+          {!isEpic && (
+            <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm space-y-4">
+              <h3 className="font-bold text-[#0F172A] text-sm uppercase tracking-wider">Acceptance Criteria</h3>
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs text-[#0F172A] leading-relaxed whitespace-pre-wrap">
+                {task.acceptanceCriteria || 'No acceptance criteria specified.'}
+              </div>
             </div>
-          </div>
+          )}
+
+          {isEpic && (
+            <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-[#0F172A] text-sm uppercase tracking-wider">Epic Progress & Child Issues</h3>
+                <span className="text-xs font-extrabold text-[#2563EB]">{epicProgress}% ({completedChildren}/{childIssues.length} complete)</span>
+              </div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-gradient-to-r from-purple-600 to-indigo-600 transition-all duration-300" style={{ width: `${epicProgress}%` }} />
+              </div>
+              {childIssues.length > 0 ? (
+                <div className="space-y-2 pt-2">
+                  {childIssues.map(child => (
+                    <Link key={child._id} to={`/admin/tasks/${child._id}`} className="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-blue-200 transition">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="font-mono text-[10px] font-bold text-[#2563EB]">{child.taskId}</span>
+                        <span className="text-xs font-semibold text-slate-800 truncate">{child.title}</span>
+                      </div>
+                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full border border-slate-200 bg-white text-slate-600">{child.status || 'todo'}</span>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-8 text-center text-xs text-slate-500">
+                  No child issues or tasks are linked to this epic yet.
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Comments & History */}
           <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm space-y-4">
@@ -104,7 +157,7 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
         {/* Right Column: Task Metadata & Properties */}
         <div className="space-y-6">
           <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm space-y-4">
-            <h3 className="font-bold text-[#0F172A] text-sm">Task Properties</h3>
+            <h3 className="font-bold text-[#0F172A] text-sm">{isEpic ? 'Epic Properties' : 'Task Properties'}</h3>
             <div className="space-y-3 text-xs">
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Project:</span>
@@ -114,17 +167,21 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
                 <span className="text-[#475569]">Sprint:</span>
                 <span className="font-bold text-[#2563EB]">{task.sprintId?.name || 'Backlog'}</span>
               </div>
-              <div className="flex justify-between pb-2 border-b border-slate-100">
-                <span className="text-[#475569]">Story Points:</span>
-                <span className="font-bold text-[#0F172A]">{task.storyPoints || 3} pts</span>
-              </div>
-              <div className="flex justify-between pb-2 border-b border-slate-100">
-                <span className="text-[#475569]">Est. Hours:</span>
-                <span className="font-bold text-[#0F172A]">{task.estimatedHours || 16}h</span>
-              </div>
+              {!isEpic && (
+                <>
+                  <div className="flex justify-between pb-2 border-b border-slate-100">
+                    <span className="text-[#475569]">Story Points:</span>
+                    <span className="font-bold text-[#0F172A]">{task.storyPoints || 3} pts</span>
+                  </div>
+                  <div className="flex justify-between pb-2 border-b border-slate-100">
+                    <span className="text-[#475569]">Est. Hours:</span>
+                    <span className="font-bold text-[#0F172A]">{task.estimatedHours || 16}h</span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Due Date:</span>
-                <span className="font-bold text-amber-700">{task.dueDate || 'â€”'}</span>
+                <span className="font-bold text-amber-700">{task.dueDate || 'Not set'}</span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Dependencies:</span>
@@ -134,7 +191,7 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
 
             <div className="pt-4 border-t border-slate-200 space-y-3">
               <div>
-                <span className="text-[11px] font-semibold text-[#475569] uppercase block mb-1">Assignee</span>
+                <span className="text-[11px] font-semibold text-[#475569] uppercase block mb-1">Assignees</span>
                 {assignees.length ? <div className="space-y-2">{assignees.map(assignee => {
                   const completed = completionByAssignee.get(String(assignee._id || assignee.id));
                   return <div key={String(assignee._id || assignee.id)} className="flex items-center space-x-2.5 p-2 rounded-xl bg-slate-50 border border-slate-200">
@@ -142,21 +199,23 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
                     <div className="min-w-0 flex-1"><p className="text-xs font-bold text-[#0F172A]">{assignee.name}</p><p className="text-[10px] text-[#475569]">{assignee.designation || 'Engineer'}</p></div>
                     <span className={`text-[10px] font-semibold ${completed ? 'text-emerald-600' : 'text-slate-500'}`}>{completed ? 'Complete' : 'Pending'}</span>
                   </div>;
-                })}</div> : <span className="text-xs text-[#475569]">Unassigned</span>}
+                })}</div> : <span className="text-xs text-[#475569]">{isEpic ? 'No assignees (Optional)' : 'Unassigned'}</span>}
               </div>
 
-              <div>
-                <span className="text-[11px] font-semibold text-[#475569] uppercase block mb-1">Reviewer</span>
-                {task.reviewerId ? (
-                  <div className="flex items-center space-x-2.5 p-2 rounded-xl bg-slate-50 border border-slate-200">
-                    <img src={task.reviewerId.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'} alt={task.reviewerId.name} className="w-7 h-7 rounded-full object-cover" />
-                    <div>
-                      <p className="text-xs font-bold text-[#0F172A]">{task.reviewerId.name}</p>
-                      <p className="text-[10px] text-[#475569]">{task.reviewerId.designation || 'Reviewer'}</p>
+              {!isEpic && (
+                <div>
+                  <span className="text-[11px] font-semibold text-[#475569] uppercase block mb-1">Reviewer</span>
+                  {task.reviewerId ? (
+                    <div className="flex items-center space-x-2.5 p-2 rounded-xl bg-slate-50 border border-slate-200">
+                      <img src={task.reviewerId.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'} alt={task.reviewerId.name} className="w-7 h-7 rounded-full object-cover" />
+                      <div>
+                        <p className="text-xs font-bold text-[#0F172A]">{task.reviewerId.name}</p>
+                        <p className="text-[10px] text-[#475569]">{task.reviewerId.designation || 'Reviewer'}</p>
+                      </div>
                     </div>
-                  </div>
-                ) : <span className="text-xs text-[#475569]">No Reviewer</span>}
-              </div>
+                  ) : <span className="text-xs text-[#475569]">No Reviewer</span>}
+                </div>
+              )}
 
               {task.labels && task.labels.length > 0 && (
                 <div>
@@ -177,4 +236,3 @@ export default function TaskDetailView({ tasks = [], users = [], sprints = [], t
     </div>
   );
 }
-

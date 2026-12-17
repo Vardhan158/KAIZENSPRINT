@@ -73,7 +73,11 @@ const taskSchema = new mongoose.Schema({
   epicName: { type: String, default: 'General Epic' },
   status: { type: String, enum: ['backlog', 'todo', 'in_progress', 'review', 'testing', 'done'], default: 'todo' },
   priority: { type: String, enum: ['low', 'medium', 'high', 'urgent', 'critical'], default: 'medium' },
-  storyPoints: { type: Number, enum: [1, 2, 3, 5, 8, 13, 21], default: 3 },
+  storyPoints: {
+    type: Number,
+    enum: [0, 1, 2, 3, 5, 8, 13, 21],
+    default: function() { return String(this.type || '').toLowerCase() === 'epic' ? 0 : 3; }
+  },
   estimatedHours: { type: Number, default: 0 },
   startDate: String,
   dueDate: {
