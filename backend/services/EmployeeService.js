@@ -225,6 +225,55 @@ class EmployeeService {
     return updated;
   }
 
+  static async updateUser(id, updates, actor, io, file) {
+    if (file) {
+      try {
+        const cloudinaryResult = await uploadToCloudinary(file.path, 'kaizensprint_avatars');
+        if (cloudinaryResult) {
+          updates.avatar = `${cloudinaryResult}?v=${Date.now()}`;
+        }
+      } catch (uploadErr) {
+        throw new Error(`Profile photo upload failed: ${uploadErr.message}`);
+      }
+    }
+    const updated = await EmployeeService.updateEmployee(id, updates, actor || { id: id, name: 'Admin' });
+    if (io) {
+      io.emit('user_updated', updated);
+      io.emit('employee_updated', updated);
+    }
+    return updated;
+  }
+
+  static async updateEmployeeStatus(id, isInactive, io) {
+    const status = isInactive ? 'Inactive' : 'Active';
+    const updated = await User.findByIdAndUpdate(id, { accountStatus: status, status: isInactive ? 'INACTIVE' : 'ACTIVE' }, { new: true }).select('-password -passwordHash').lean();
+    if (!updated) throw new Error('Employee not found.');
+    if (io) {
+      io.emit('user_updated', updated);
+      io.emit('employee_updated', updated);
+    }
+    return updated;
+  }
+
+  static async getEmployeeWorkload(id) {
+    const user = await User.findById(id).lean();
+    if (!user) throw new Error('Employee not found.');
+    const tasks = await Task.find(withAssigneeFilter(id)).lean();
+    const completedTasks = tasks.filter(t => t.status === 'done');
+    const workingHoursPerDay = user.workingHoursPerDay || 8;
+    const capacityHours = user.workloadCapacity || (workingHoursPerDay * 5);
+    const assignedHours = tasks.reduce((acc, t) => acc + (Number(t.estimatedHours) || (Number(t.storyPoints) || 3) * 2), 0);
+    const workloadPercentage = capacityHours > 0 ? Math.min(150, Math.round((assignedHours / capacityHours) * 100)) : 0;
+    return {
+      workingHoursPerDay,
+      capacityHours,
+      assignedHours,
+      workloadPercentage,
+      totalTasks: tasks.length,
+      completedTasks: completedTasks.length
+    };
+  }
+
   static async deleteEmployee(id, actor) {
     const user = await User.findById(id);
     if (!user) throw new Error('Employee not found.');
