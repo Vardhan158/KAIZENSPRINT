@@ -380,7 +380,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
             {!search && status === 'All' && roleFilter === 'All' && <button type="button" onClick={onAddEmployee} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"><UserPlus className="h-4 w-4" /> Add Employee</button>}
           </div>
         )}
-        {state === 'ready' && employees.length > 0 && sortedEmployees.length === 0 && (
+        {state === 'ready' && !isFetching && employees.length > 0 && sortedEmployees.length === 0 && (
           <div className="px-6 py-16 text-center space-y-3">
             <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600"><Users className="h-6 w-6" /></span>
             <h3 className="text-lg font-bold text-[#0F172A]">No matching employees found</h3>
