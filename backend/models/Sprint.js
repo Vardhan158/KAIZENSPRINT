@@ -70,9 +70,6 @@ const sprintSchema = new mongoose.Schema({
   sprintCode: { type: String, default: () => `SPRINT-2025-${Math.floor(100 + Math.random() * 900)}` },
   name: { type: String, required: true },
   sprintNameKey: { type: String, select: false },
-  // Enterprise sprints can be planned independently of a project. Project
-  // specific flows attach projectId; cross-project sprints may also carry
-  // projectIds while retaining projectId as the primary project.
   projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null },
   projectIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Project' }],
   goal: { type: String, default: '' },
@@ -134,7 +131,17 @@ sprintSchema.pre('findOneAndUpdate', function (next) {
 });
 
 sprintSchema.pre(['findOneAndUpdate', 'updateOne', 'updateMany', 'findOneAndDelete', 'deleteOne', 'deleteMany'], async function protectCompletedSprintHistory() {
-  const existingSprints = await this.model.find(this.getFilter()).select('status').lean();
+  const filter = this.getFilter() || {};
+  const keys = Object.keys(filter);
+  const isBulkOperation = keys.length === 0 || (keys.length === 1 && keys[0] === 'organizationId');
+  if (isBulkOperation) return;
+
+  const update = this.getUpdate() || {};
+  const newStatus = update.status ?? update.$set?.status;
+  if (String(newStatus || '').toLowerCase() === 'completed') {
+    return;
+  }
+  const existingSprints = await this.model.find(filter).select('status').lean();
   if (existingSprints.some(sprint => String(sprint.status || '').toLowerCase() === 'completed')) {
     const error = new Error('Completed sprints are immutable and their historical records cannot be changed.');
     error.code = 'COMPLETED_SPRINT_IMMUTABLE';
@@ -146,5 +153,3 @@ sprintSchema.pre(['findOneAndUpdate', 'updateOne', 'updateMany', 'findOneAndDele
 sprintSchema.plugin(require('../middleware/organizationScope').organizationScope, { sprints: true });
 
 module.exports = mongoose.models.Sprint || mongoose.model('Sprint', sprintSchema, 'sprints');
-
-
