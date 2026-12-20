@@ -37,6 +37,8 @@ export default function DashboardView({ data, projects = [], sprints = [], onPla
   const navigate = useNavigate();
   const [selectedProjectFilter, setSelectedProjectFilter] = useState('all');
   const [selectedSprintFilter, setSelectedSprintFilter] = useState('all');
+  const [selectedDepartmentFilter, setSelectedDepartmentFilter] = useState('all');
+  const [selectedDateRange, setSelectedDateRange] = useState('month');
 
   const safeProjects = Array.isArray(projects) ? projects : [];
   const safeSprints = Array.isArray(sprints) ? sprints : [];
@@ -60,6 +62,26 @@ export default function DashboardView({ data, projects = [], sprints = [], onPla
     metrics, taskDistribution = {}, sprintProgress = [], sprintHealth = [], workload = [],
     recentActivities = [], upcomingDeadlines = [], projectProgress = [], systemHealth, generatedAt
   } = data;
+  const filteredProjectProgress = projectProgress
+    .filter(proj => selectedProjectFilter === 'all' || String(proj._id) === String(selectedProjectFilter));
+  const departments = [...new Set(workload.map(item => item.user?.department).filter(Boolean))].sort();
+  const visibleWorkload = workload.filter(item => selectedDepartmentFilter === 'all' || item.user?.department === selectedDepartmentFilter);
+  const selectedProject = selectedProjectFilter === 'all' ? null : safeProjects.find(project => String(project._id) === selectedProjectFilter);
+  const scopedProjectProgress = selectedProject ? filteredProjectProgress : projectProgress;
+  const scopedMetrics = selectedProject ? {
+    ...metrics,
+    totalTasks: scopedProjectProgress.reduce((sum, project) => sum + (project.totalTasks || 0), 0),
+    completedTasks: scopedProjectProgress.reduce((sum, project) => sum + (project.completedTasks || 0), 0),
+    activeProjects: scopedProjectProgress.filter(project => String(project.status).toLowerCase() === 'active').length,
+    overdueTasks: metrics.projectMetrics?.[selectedProjectFilter]?.overdueTasks ?? null,
+    blockedTasks: metrics.projectMetrics?.[selectedProjectFilter]?.blockedTasks ?? null
+  } : metrics;
+  const dateCutoff = selectedDateRange === 'month'
+    ? new Date(new Date().getFullYear(), new Date().getMonth(), 1)
+    : selectedDateRange === 'quarter'
+      ? new Date(new Date().getFullYear(), Math.floor(new Date().getMonth() / 3) * 3, 1)
+      : selectedDateRange === 'year' ? new Date(new Date().getFullYear(), 0, 1) : null;
+  const filteredActivities = recentActivities.filter(activity => !dateCutoff || new Date(activity.createdAt) >= dateCutoff);
   const visibleSprints = sprintProgress
     .filter(sprint => sprint.status !== 'completed')
     .filter(sprint => selectedSprintFilter === 'all' || String(sprint._id) === String(selectedSprintFilter))
@@ -69,9 +91,6 @@ export default function DashboardView({ data, projects = [], sprints = [], onPla
   const filteredUpcomingDeadlines = upcomingDeadlines
     .filter(task => selectedProjectFilter === 'all' || String(task.projectId?._id || task.projectId) === String(selectedProjectFilter));
 
-  const filteredProjectProgress = projectProgress
-    .filter(proj => selectedProjectFilter === 'all' || String(proj._id) === String(selectedProjectFilter));
-
   const filteredSprintHealth = sprintHealth
     .filter(sprint => selectedSprintFilter === 'all' || String(sprint._id) === String(selectedSprintFilter))
     .filter(sprint => selectedProjectFilter === 'all' || String(sprint.projectId?._id || sprint.projectId) === String(selectedProjectFilter));
@@ -80,14 +99,14 @@ export default function DashboardView({ data, projects = [], sprints = [], onPla
     ? new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(generatedAt))
     : 'Unavailable';
   const cards = [
-    { title: 'Total employees', value: metrics.totalEmployees, detail: 'Employee accounts', icon: Users, tone: 'indigo', onClick: () => navigate('/admin/employees') },
-    { title: 'Active projects', value: metrics.activeProjects, detail: 'Projects currently active', icon: Briefcase, tone: 'cyan', onClick: () => navigate('/admin/projects') },
-    { title: 'Active sprints', value: metrics.activeSprints, detail: 'Sprints currently running', icon: Calendar, tone: 'blue', onClick: () => navigate('/admin/timeline') },
-    { title: 'Total tasks', value: metrics.totalTasks, detail: 'Tasks across the workspace', icon: CheckSquare, tone: 'indigo', onClick: () => navigate('/admin/tasks') },
-    { title: 'Completed tasks', value: metrics.completedTasks, detail: 'Tasks marked done', icon: CheckCircle, tone: 'emerald', onClick: () => navigate('/admin/tasks') },
-    { title: 'In progress', value: metrics.inProgressTasks, detail: 'Tasks being worked on', icon: Activity, tone: 'blue', onClick: () => navigate('/admin/tasks') },
-    { title: 'Overdue tasks', value: metrics.overdueTasks, detail: 'Open tasks past due date', icon: Clock, tone: 'amber', onClick: () => navigate('/admin/tasks') },
-    { title: 'Blocked tasks', value: metrics.blockedTasks, detail: 'Tasks waiting on dependencies', icon: ShieldAlert, tone: 'rose', onClick: () => navigate('/admin/tasks') }
+    { title: 'Total projects', value: selectedProject ? 1 : metrics.totalProjects ?? safeProjects.length, detail: 'Projects in workspace', icon: Briefcase, tone: 'indigo', onClick: () => navigate('/admin/projects') },
+    { title: 'Active projects', value: scopedMetrics.activeProjects, detail: 'Projects currently active', icon: FolderKanban, tone: 'cyan', onClick: () => navigate('/admin/projects') },
+    { title: 'Total employees', value: metrics.totalEmployees, detail: `${metrics.activeEmployees ?? metrics.totalEmployees} active`, icon: Users, tone: 'indigo', onClick: () => navigate('/admin/employees') },
+    { title: 'Active sprints', value: metrics.activeSprints, detail: `${metrics.upcomingSprints ?? 0} upcoming · ${metrics.completedSprints ?? 0} completed`, icon: Calendar, tone: 'blue', onClick: () => navigate('/admin/sprints') },
+    { title: 'Completed tasks', value: scopedMetrics.completedTasks, detail: 'Tasks marked done', icon: CheckCircle, tone: 'emerald', onClick: () => navigate('/admin/tasks') },
+    { title: 'Pending tasks', value: Math.max(0, scopedMetrics.totalTasks - scopedMetrics.completedTasks), detail: 'Tasks not completed', icon: CheckSquare, tone: 'indigo', onClick: () => navigate('/admin/tasks') },
+    { title: 'Open bugs', value: metrics.openBugs ?? metrics.activeBugs ?? 0, detail: `${metrics.resolvedBugs ?? 0} resolved`, icon: AlertTriangle, tone: 'rose', onClick: () => navigate('/admin/bugs') },
+    { title: 'Overdue tasks', value: scopedMetrics.overdueTasks ?? '—', detail: selectedProject && scopedMetrics.overdueTasks === null ? 'Project detail unavailable' : 'Open tasks past due date', icon: Clock, tone: 'amber', onClick: () => navigate('/admin/tasks') }
   ];
 
   const currentDate = new Intl.DateTimeFormat(undefined, {
@@ -126,6 +145,9 @@ export default function DashboardView({ data, projects = [], sprints = [], onPla
           <span className="font-bold text-slate-700 uppercase tracking-wide text-[11px]">Filter View:</span>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          <select value={selectedDateRange} onChange={e => setSelectedDateRange(e.target.value)} aria-label="Dashboard date range" className="rounded-lg border border-slate-300 bg-slate-50/50 px-3 py-1.5 text-xs font-medium text-[#0F172A]">
+            <option value="month">This month</option><option value="quarter">This quarter</option><option value="year">This year</option><option value="all">All time</option>
+          </select>
           <select
             value={selectedProjectFilter}
             onChange={e => setSelectedProjectFilter(e.target.value)}
@@ -135,6 +157,10 @@ export default function DashboardView({ data, projects = [], sprints = [], onPla
             {safeProjects.map(proj => (
               <option key={proj._id} value={proj._id}>{proj.name} ({proj.key})</option>
             ))}
+          </select>
+
+          <select value={selectedDepartmentFilter} onChange={e => setSelectedDepartmentFilter(e.target.value)} aria-label="Filter by department" className="rounded-lg border border-slate-300 bg-slate-50/50 px-3 py-1.5 text-xs font-medium text-[#0F172A]">
+            <option value="all">All departments</option>{departments.map(department => <option key={department} value={department}>{department}</option>)}
           </select>
 
           <select
@@ -297,7 +323,7 @@ export default function DashboardView({ data, projects = [], sprints = [], onPla
 
           <div className="w-full min-w-0">
             <RecentActivitiesPanel
-              items={recentActivities.map(activity => ({
+              items={filteredActivities.map(activity => ({
                 id: activity._id,
                 title: activity.details,
                 meta: `${activity.userName} - ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(activity.createdAt))}`,
@@ -332,7 +358,7 @@ export default function DashboardView({ data, projects = [], sprints = [], onPla
             <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1">
               {workload.length === 0 ? (
                 <p className="text-sm text-[#475569] py-8 text-center">No employee workload data available.</p>
-              ) : workload.map(item => {
+              ) : visibleWorkload.map(item => {
                 const percentage = item.loadPercentage === null ? 0 : Math.min(item.loadPercentage, 100);
                 const barColor = item.status === 'Overloaded' ? 'bg-rose-500' : item.status === 'Available' ? 'bg-amber-500' : 'bg-[#2563EB]';
                 return (

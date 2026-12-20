@@ -1,10 +1,3 @@
-/**
- * Project Deletion Dependency Protection Verification Test Suite
- * Verifies that projects without dependencies can be deleted (HTTP 200),
- * while projects with completed/active sprints, tasks, or bugs are protected (HTTP 409),
- * running exclusively against an isolated test database.
- */
-
 const path = require('path');
 process.env.NODE_ENV = 'test';
 require('dotenv').config({ path: path.join(__dirname, '../.env') });

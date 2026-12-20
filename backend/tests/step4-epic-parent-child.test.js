@@ -1,9 +1,3 @@
-/**
- * Epic Parent-Child Validation & Progress Verification Test Suite
- * Verifies Epic-to-Epic rejection, cross-project parent rejection,
- * and 0% -> 50% -> 100% progress tracking against an isolated test database.
- */
-
 const path = require('path');
 process.env.NODE_ENV = 'test';
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
@@ -73,7 +67,7 @@ async function verifyEpicParentChild() {
     const regularTaskRes = await fetch(`${baseURL}/api/tasks`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ title: 'Regular Task', type: 'task', projectId: projectA._id, sprintId: sprintA._id, dueDate: '2026-06-15', estimatedHours: 8, assigneeIds: [admin._id] })
+      body: JSON.stringify({ title: 'Regular Task', type: 'task', projectId: projectA._id, sprintId: sprintA._id, dueDate: '2026-12-31', estimatedHours: 8, assigneeIds: [admin._id] })
     });
     const regularTask = await regularTaskRes.json();
     assert.ok(regularTaskRes.ok, `Regular task creation failed: ${JSON.stringify(regularTask)}`);
@@ -91,7 +85,7 @@ async function verifyEpicParentChild() {
     const crossProjTaskRes = await fetch(`${baseURL}/api/tasks`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ title: 'Cross Project Task', type: 'task', projectId: projectB._id, sprintId: sprintA._id, dueDate: '2026-06-15', estimatedHours: 8, assigneeIds: [admin._id], parentTaskId: epic1._id })
+      body: JSON.stringify({ title: 'Cross Project Task', type: 'task', projectId: projectB._id, sprintId: sprintA._id, dueDate: '2026-12-31', estimatedHours: 8, assigneeIds: [admin._id], parentTaskId: epic1._id })
     });
     results.rejectCrossProjectParent.actual = `HTTP ${crossProjTaskRes.status}`;
     if (crossProjTaskRes.status === 400 || crossProjTaskRes.status === 404) results.rejectCrossProjectParent.result = 'PASS';
@@ -100,7 +94,7 @@ async function verifyEpicParentChild() {
     const child1Res = await fetch(`${baseURL}/api/tasks`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ title: 'Child 1', type: 'task', projectId: projectA._id, sprintId: sprintA._id, dueDate: '2026-06-15', estimatedHours: 8, assigneeIds: [admin._id], parentTaskId: epic1._id })
+      body: JSON.stringify({ title: 'Child 1', type: 'task', projectId: projectA._id, sprintId: sprintA._id, dueDate: '2026-12-31', estimatedHours: 8, assigneeIds: [admin._id], parentTaskId: epic1._id })
     });
     const child1 = await child1Res.json();
     assert.ok(child1Res.ok, `Child 1 creation failed: ${JSON.stringify(child1)}`);
@@ -108,7 +102,7 @@ async function verifyEpicParentChild() {
     const child2Res = await fetch(`${baseURL}/api/tasks`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ title: 'Child 2', type: 'task', projectId: projectA._id, sprintId: sprintA._id, dueDate: '2026-06-15', estimatedHours: 8, assigneeIds: [admin._id], parentTaskId: epic1._id })
+      body: JSON.stringify({ title: 'Child 2', type: 'task', projectId: projectA._id, sprintId: sprintA._id, dueDate: '2026-12-31', estimatedHours: 8, assigneeIds: [admin._id], parentTaskId: epic1._id })
     });
     const child2 = await child2Res.json();
     assert.ok(child2Res.ok, `Child 2 creation failed: ${JSON.stringify(child2)}`);

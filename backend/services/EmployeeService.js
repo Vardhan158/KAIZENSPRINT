@@ -174,6 +174,8 @@ class EmployeeService {
       role: assignedRole,
       designation: body.designation,
       department: body.department,
+      joiningDate: body.joiningDate || undefined,
+      skills: Array.isArray(body.skills) ? body.skills : String(body.skills || '').split(',').map(skill => skill.trim()).filter(Boolean),
       mobileNumber: body.mobileNumber,
       reportingManager: body.reportingManager || null,
       workingHoursPerDay: Number(body.workingHoursPerDay) || 8,
@@ -222,6 +224,13 @@ class EmployeeService {
       updates.email = String(updates.email).trim().toLowerCase();
       const duplicate = await User.findOne({ email: updates.email, _id: { $ne: id } });
       if (duplicate) throw new Error('An account with this email address already exists.');
+    }
+    if (updates.skills !== undefined && !Array.isArray(updates.skills)) {
+      updates.skills = String(updates.skills).split(',').map(skill => skill.trim()).filter(Boolean);
+    }
+    if (updates.reportingManager === '') updates.reportingManager = null;
+    if (updates.joiningDate && Number.isNaN(new Date(updates.joiningDate).getTime())) {
+      throw new Error('Enter a valid joining date.');
     }
     if (updates.accountStatus) {
       updates.status = updates.accountStatus === 'Active' ? 'ACTIVE' : updates.accountStatus === 'Inactive' ? 'INACTIVE' : 'PENDING_INVITATION';

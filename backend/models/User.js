@@ -15,6 +15,8 @@ const userSchema = new mongoose.Schema({
   mobileNumber: { type: String, default: '' },
   designation: { type: String, default: '' },
   department: { type: String, default: '' },
+  reportingManager: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  skills: { type: [{ type: String, trim: true }], default: [] },
   joiningDate: { type: String, default: () => new Date().toISOString().split('T')[0] },
   workingHoursPerDay: { type: Number, default: 8 },
   workloadCapacity: { type: Number, default: null },

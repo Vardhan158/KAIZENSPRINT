@@ -23,6 +23,8 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
     requireNumber: true,
     requireSpecialChar: true
   });
+  const [formOptions, setFormOptions] = useState({ departments: [], designations: [], reportingManagers: [] });
+  const [inviteByEmail, setInviteByEmail] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -43,6 +45,10 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
         }
       })
       .catch(() => {});
+    fetch(`${API_BASE}/v1/employees/form-options`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(res => res.ok ? res.json() : null)
+      .then(options => { if (options) setFormOptions(options); })
+      .catch(() => {});
   }, [token]);
 
   const update = (field, value) => setForm(current => ({ ...current, [field]: value }));
@@ -57,12 +63,13 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
   const hasLower = /[a-z]/.test(pwd);
   const hasNumber = !reqNum || /[0-9]/.test(pwd);
   const hasSpecial = !reqSpecial || /[^A-Za-z0-9]/.test(pwd);
-  const isFormValid = form.name.trim() && form.email.trim() && hasLength && hasUpper && hasLower && hasNumber && hasSpecial;
+  const isFormValid = form.name.trim() && form.email.trim() && (inviteByEmail || (hasLength && hasUpper && hasLower && hasNumber && hasSpecial));
 
   const validate = () => {
-    if (!form.name.trim() || !form.email.trim() || !form.password.trim()) {
-      return 'All fields (Username, Email, Password) are required.';
+    if (!form.name.trim() || !form.email.trim() || (!inviteByEmail && !form.password.trim())) {
+      return 'Name and email are required. Set a password or send an invitation.';
     }
+    if (inviteByEmail) return '';
     if (!hasLength) return `Password must be at least ${minLen} characters long.`;
     if (!hasUpper) return 'Password must contain at least one uppercase letter.';
     if (!hasLower) return 'Password must contain at least one lowercase letter.';
@@ -81,7 +88,7 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
       const response = await fetch(`${API_BASE}/v1/employees`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(form)
+        body: JSON.stringify({ ...form, ...(inviteByEmail ? { password: undefined } : {}) })
       });
       const payload = await readPayload(response);
       if (!response.ok) throw new Error(payload.error || 'Unable to create employee.');
@@ -162,7 +169,19 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
             />
           </label>
 
-          <label className="block relative">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block"><span className={labelClass}>Department</span><select value={form.department || ''} onChange={e => update('department', e.target.value)} className={inputClass}><option value="">Select department</option>{formOptions.departments.map((department, index) => <option key={department._id || department.name || index} value={department.name || department}>{department.name || department}</option>)}</select></label>
+            <label className="block"><span className={labelClass}>Designation</span><input list="employee-designations" value={form.designation || ''} onChange={e => update('designation', e.target.value)} className={inputClass} /><datalist id="employee-designations">{formOptions.designations.map((designation, index) => <option key={designation._id || designation.name || index} value={designation.name || designation} />)}</datalist></label>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block"><span className={labelClass}>Joining Date</span><input type="date" value={form.joiningDate || ''} onChange={e => update('joiningDate', e.target.value)} className={inputClass} /></label>
+            <label className="block"><span className={labelClass}>Reporting Manager</span><select value={form.reportingManager || ''} onChange={e => update('reportingManager', e.target.value)} className={inputClass}><option value="">No reporting manager</option>{formOptions.reportingManagers.map(manager => <option key={manager._id} value={manager._id}>{manager.name} · {manager.designation || manager.role}</option>)}</select></label>
+          </div>
+          <label className="block"><span className={labelClass}>Skills (comma separated)</span><input value={form.skills || ''} onChange={e => update('skills', e.target.value)} className={inputClass} placeholder="React, TypeScript, UX" /></label>
+          <label className="block"><span className={labelClass}>Working Hours Per Day</span><input type="number" min="1" max="24" value={form.workingHoursPerDay || 8} onChange={e => update('workingHoursPerDay', e.target.value)} className={inputClass} /></label>
+          <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={inviteByEmail} onChange={e => setInviteByEmail(e.target.checked)} /> Send invitation email to set up login</label>
+
+          {!inviteByEmail && <label className="block relative">
             <span className={labelClass}>Password *</span>
             <div className="relative">
               <input
@@ -210,7 +229,7 @@ export default function CreateUserModal({ token, onClose, onCreated }) {
                 </span>
               )}
             </div>
-          </label>
+          </label>}
 
           <div className="flex justify-end gap-3 border-t border-slate-200 pt-6 mt-6">
             <button

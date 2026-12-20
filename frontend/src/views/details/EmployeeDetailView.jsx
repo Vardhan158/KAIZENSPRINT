@@ -22,7 +22,7 @@ const statusStyle = {
   done: 'bg-emerald-50 text-emerald-700 border-emerald-200'
 };
 
-export default function EmployeeDetailView({ token }) {
+export default function EmployeeDetailView({ token, currentUser }) {
   const { id } = useParams();
 
   const [employee, setEmployee] = useState(null);
@@ -345,6 +345,7 @@ export default function EmployeeDetailView({ token }) {
 
       {editing && (
         <EditUserModal
+          currentUser={currentUser}
           token={token}
           employee={employee}
           onClose={() => setEditing(false)}

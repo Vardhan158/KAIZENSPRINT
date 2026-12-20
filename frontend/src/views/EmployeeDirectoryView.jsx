@@ -18,7 +18,34 @@ const statusStyle = {
   Inactive: 'bg-slate-100 text-slate-600 border-slate-200'
 };
 
-export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey = 0 }) {
+const selfMessage = 'You cannot deactivate or archive your own account.';
+
+function AccountAction({ locked, label, onClick, colors, children }) {
+  return (
+    <span className="group/action relative inline-flex" tabIndex={locked ? 0 : undefined}
+      aria-label={locked ? label : undefined} aria-description={locked ? selfMessage : undefined}>
+      <button
+        type="button"
+        disabled={locked}
+        onClick={locked ? undefined : onClick}
+        title={locked ? undefined : label}
+        aria-label={label}
+        className={`p-2 rounded-xl transition-colors ${locked ? 'cursor-not-allowed text-slate-400 bg-slate-100' : 'cursor-pointer ' + colors}`}
+      >
+        {children}
+      </button>
+      {locked && (
+        <span role="tooltip" className="pointer-events-none absolute right-full top-1/2 z-20 mr-2 hidden w-56 -translate-y-1/2 whitespace-normal rounded-lg bg-slate-900 px-3 py-1.5 text-left text-xs font-medium text-white shadow-md group-hover/action:block group-focus/action:block">
+          {selfMessage}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export default function EmployeeDirectoryView({ token, currentUser, onAddEmployee, refreshKey = 0 }) {
+  const currentId = currentUser?.id || currentUser?._id;
+  const isSelf = employee => String(employee._id || employee.id) === String(currentId);
   const navigate = useNavigate();
   const [employees, setEmployees] = useState([]);
   const [summary, setSummary] = useState(emptySummary);
@@ -89,7 +116,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
   const deletingRef = useRef(false);
 
   const handleConfirmDelete = async () => {
-    if (!deletingEmployee || deletingRef.current) return;
+    if (!deletingEmployee || isSelf(deletingEmployee) || deletingRef.current) return;
     deletingRef.current = true;
     setDeleting(true);
 
@@ -221,7 +248,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
   const deactivatingRef = useRef(false);
 
   const handleConfirmDeactivate = async () => {
-    if (!deactivatingEmployee || deactivatingRef.current) return;
+    if (!deactivatingEmployee || isSelf(deactivatingEmployee) || deactivatingRef.current) return;
     deactivatingRef.current = true;
     setDeactivating(true);
 
@@ -436,6 +463,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
                 <tbody className="divide-y divide-slate-100">
                   {paginatedEmployees.map(employee => {
                     const employeeStatus = employee.accountStatus || 'Active';
+                    const locked = isSelf(employee);
                     const roleLabel = String(employee.role || 'employee').toLowerCase() === 'admin' ? 'Admin' : 'Employee';
                     return <tr key={employee._id} tabIndex={0} className="group hover:bg-blue-50/60 focus-within:bg-blue-50/70 transition-all duration-200 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-inset">
                       <td className="px-6 py-4">
@@ -494,28 +522,22 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
-                          <button
-                            type="button"
+                          <AccountAction
+                            locked={locked}
                             onClick={() => setDeactivatingEmployee(employee)}
-                            title={employeeStatus === 'Inactive' ? 'Reactivate account' : 'Deactivate account'}
-                            aria-label={employeeStatus === 'Inactive' ? 'Reactivate account' : 'Deactivate account'}
-                            className={`p-2 rounded-xl transition-colors cursor-pointer ${
-                              employeeStatus === 'Inactive'
-                                ? 'text-emerald-600 hover:bg-emerald-50'
-                                : 'text-amber-600 hover:bg-amber-50'
-                            }`}
+                            label={employeeStatus === 'Inactive' ? 'Reactivate account' : 'Deactivate account'}
+                            colors={employeeStatus === 'Inactive' ? 'text-emerald-600 hover:bg-emerald-50' : 'text-amber-600 hover:bg-amber-50'}
                           >
                             {employeeStatus === 'Inactive' ? <UserCheck className="w-4 h-4" /> : <UserX className="w-4 h-4" />}
-                          </button>
-                          <button
-                            type="button"
+                          </AccountAction>
+                          <AccountAction
+                            locked={locked}
                             onClick={() => setDeletingEmployee(employee)}
-                            title="Delete / Archive employee account"
-                            aria-label="Delete / Archive employee account"
-                            className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
+                            label="Delete / Archive employee account"
+                            colors="text-rose-500 hover:bg-rose-50"
                           >
                             <Trash2 className="w-4 h-4" />
-                          </button>
+                          </AccountAction>
                         </div>
                       </td>
                     </tr>
@@ -560,6 +582,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
 
       {editingEmployee && (
         <EditUserModal
+          currentUser={currentUser}
           token={token}
           employee={editingEmployee}
           onClose={() => setEditingEmployee(null)}
@@ -567,7 +590,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
         />
       )}
 
-      {deactivatingEmployee && (
+      {deactivatingEmployee && !isSelf(deactivatingEmployee) && (
         <ConfirmModal
           isOpen={Boolean(deactivatingEmployee)}
           title={deactivatingEmployee.accountStatus === 'Inactive' ? 'Reactivate Account' : 'Deactivate Account'}
@@ -583,7 +606,7 @@ export default function EmployeeDirectoryView({ token, onAddEmployee, refreshKey
         />
       )}
 
-      {deletingEmployee && (
+      {deletingEmployee && !isSelf(deletingEmployee) && (
         <ConfirmModal
           isOpen={Boolean(deletingEmployee)}
           title="Archive Employee Account"
