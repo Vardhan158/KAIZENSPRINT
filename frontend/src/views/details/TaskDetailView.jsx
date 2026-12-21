@@ -358,26 +358,51 @@ export default function TaskDetailView({
           {!isEpic && childIssues.length > 0 && (
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <h3 className="text-sm font-bold text-slate-900">
-                Subtasks ({childIssues.length}) · Total estimated effort:{" "}
+                {String(task.type || "").toLowerCase() === "story"
+                  ? "Child Work Items"
+                  : "Subtasks"}{" "}
+                ({childIssues.length}) · Total estimated effort:{" "}
                 {childEstimatedHours}h
               </h3>
               <div className="mt-3 space-y-2">
-                {childIssues.map((child) => (
-                  <Link
-                    key={child._id}
-                    to={`/admin/tasks/${child._id}`}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs hover:bg-white"
-                  >
-                    <span className="truncate font-medium">
-                      {child.taskId} · {child.title}
-                    </span>
-                    <span className="shrink-0 font-semibold">
-                      {child.estimatedHours == null
-                        ? "Not set"
-                        : `${child.estimatedHours}h`}
-                    </span>
-                  </Link>
-                ))}
+                {childIssues.map((child) => {
+                  const childTypeCfg =
+                    issueTypeConfig[String(child.type || "").toLowerCase()] ||
+                    issueTypeConfig.subtask;
+                  const ChildTypeIcon = childTypeCfg.icon;
+                  return (
+                    <Link
+                      key={child._id}
+                      to={`/admin/tasks/${child._id}`}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs hover:bg-white transition"
+                    >
+                      <div className="flex items-center space-x-2.5 min-w-0">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide shrink-0 ${childTypeCfg.style}`}
+                        >
+                          <ChildTypeIcon className="w-3 h-3" />{" "}
+                          {childTypeCfg.label}
+                        </span>
+                        <span className="font-mono text-xs font-bold text-[#2563EB] shrink-0">
+                          {child.taskId}
+                        </span>
+                        <span className="truncate font-medium text-slate-800">
+                          {child.title}
+                        </span>
+                      </div>
+                      <div className="flex items-center space-x-3 shrink-0">
+                        <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full border border-slate-200 bg-white text-slate-600">
+                          {String(child.status || "todo").replace("_", " ")}
+                        </span>
+                        <span className="font-semibold text-slate-700">
+                          {child.estimatedHours == null
+                            ? "Not set"
+                            : `${child.estimatedHours}h`}
+                        </span>
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
             </div>
           )}
