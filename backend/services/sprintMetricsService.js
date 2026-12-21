@@ -75,7 +75,7 @@ async function getSprintMetrics(sprintId, options = {}) {
         ? options.tasks
         : await Task.find({ sprintId: sprint._id })
             .select(
-              "taskId title description type parentTaskId status priority storyPoints estimatedHours assigneeId dueDate",
+              "taskId title description type parentTaskId status priority estimatedHours assigneeId dueDate",
             )
             .session(options.session || null)
             .lean();
@@ -83,17 +83,10 @@ async function getSprintMetrics(sprintId, options = {}) {
         ["done", "completed"].includes(String(task.status || "").toLowerCase()),
       );
       const leafTasks = getLeafWorkItems(historicalTasks);
-      const plannedStoryPoints = leafTasks.reduce(
-        (sum, task) => sum + (Number(task.storyPoints) || 0),
-        0,
-      );
-      const completedIds = new Set(
-        completedTasks.map((task) => String(task._id)),
-      );
-      const completedPoints = leafTasks
-        .filter((task) => completedIds.has(String(task._id)))
-        .reduce((sum, task) => sum + (Number(task.storyPoints) || 0), 0);
       const allocatedHours = sumEstimatedHours(historicalTasks);
+      const completedHours = leafTasks
+        .filter((task) => ["done", "completed"].includes(String(task.status || "").toLowerCase()))
+        .reduce((sum, task) => sum + (Number(task.estimatedHours) || 0), 0);
       return {
         sprintId: String(sprint._id),
         memberCount: new Set(
@@ -104,13 +97,14 @@ async function getSprintMetrics(sprintId, options = {}) {
         historicalDataSource: historicalTasks.length ? "task_records" : null,
         capacityHours: null,
         allocatedHours,
-        plannedStoryPoints,
+        completedHours,
         taskCount: historicalTasks.length,
         completedTaskCount: completedTasks.length,
-        completedPoints,
-        completionPercentage: historicalTasks.length
-          ? Math.round((completedTasks.length / historicalTasks.length) * 100)
-          : 0,
+        completionPercentage: allocatedHours
+          ? Math.round((completedHours / allocatedHours) * 100)
+          : historicalTasks.length
+            ? Math.round((completedTasks.length / historicalTasks.length) * 100)
+            : 0,
         capacityUtilization: null,
         capacityConfigurationWarning: historicalTasks.length
           ? "Historical task values were recovered from MongoDB task records. Original sprint capacity and carryover details were not stored."
@@ -119,6 +113,7 @@ async function getSprintMetrics(sprintId, options = {}) {
     }
     const capacity = snapshot.sprintCapacityHours;
     const allocatedHours = Number(snapshot.originalAllocatedHours) || 0;
+    const completedHours = Number(snapshot.completedEstimatedHours || snapshot.completedHours) || 0;
     return {
       sprintId: String(sprint._id),
       memberCount: new Set(
@@ -128,6 +123,7 @@ async function getSprintMetrics(sprintId, options = {}) {
       capacityHours:
         capacity === null || capacity === undefined ? null : Number(capacity),
       allocatedHours,
+      completedHours,
       capacityPercentage:
         capacity > 0 ? Math.round((allocatedHours / capacity) * 100) : 0,
       capacityUtilization:
@@ -140,11 +136,9 @@ async function getSprintMetrics(sprintId, options = {}) {
         capacity !== null &&
         capacity !== undefined &&
         allocatedHours > Number(capacity),
-      plannedStoryPoints: Number(snapshot.plannedStoryPoints) || 0,
       taskCount: Number(snapshot.committedTaskCount) || 0,
       completedTaskCount: Number(snapshot.completedTaskCount) || 0,
       carriedOverTaskCount: Number(snapshot.carriedOverTaskCount) || 0,
-      completedPoints: Number(snapshot.completedStoryPoints) || 0,
       completionPercentage: Number(snapshot.completionPercentage) || 0,
       committedTasks: snapshot.committedTasks || [],
       completedTasks: snapshot.completedTasks || [],
@@ -165,7 +159,7 @@ async function getSprintMetrics(sprintId, options = {}) {
     ? Promise.resolve(options.tasks)
     : Task.find({ sprintId: sprint._id })
         .select(
-          "parentTaskId type storyPoints estimatedHours status assigneeIds assigneeId",
+          "parentTaskId type estimatedHours status assigneeIds assigneeId",
         )
         .session(session)
         .lean();
@@ -292,13 +286,10 @@ async function getSprintMetrics(sprintId, options = {}) {
     : memberCapacity.reduce((sum, member) => sum + member.capacityHours, 0);
   const leafTasks = getLeafWorkItems(tasks);
   const allocatedHours = sumEstimatedHours(tasks);
-  const plannedStoryPoints = leafTasks.reduce(
-    (total, task) => total + (Number(task.storyPoints) || 0),
-    0,
-  );
-  const completedPoints = leafTasks
+  const completedHours = leafTasks
     .filter((task) => String(task.status || "").toLowerCase() === "done")
-    .reduce((total, task) => total + (Number(task.storyPoints) || 0), 0);
+    .reduce((sum, task) => sum + (Number(task.estimatedHours) || 0), 0);
+
   const capacityPercentage =
     capacityHours > 0 ? Math.round((allocatedHours / capacityHours) * 100) : 0;
   const capacityUtilization =
@@ -310,9 +301,11 @@ async function getSprintMetrics(sprintId, options = {}) {
           ? null
           : 0;
   const completionPercentage =
-    plannedStoryPoints > 0
-      ? Math.round((completedPoints / plannedStoryPoints) * 100)
-      : 0;
+    allocatedHours > 0
+      ? Math.round((completedHours / allocatedHours) * 100)
+      : tasks.length
+        ? Math.round((tasks.filter(t => t.status === 'done').length / tasks.length) * 100)
+        : 0;
 
   return {
     sprintId: String(sprint._id),
@@ -330,12 +323,12 @@ async function getSprintMetrics(sprintId, options = {}) {
       0,
     ),
     allocatedHours,
+    completedHours,
     capacityPercentage,
     capacityUtilization,
     isExceeded: capacityHours !== null && allocatedHours > capacityHours,
-    plannedStoryPoints,
     taskCount: tasks.length,
-    completedPoints,
+    completedTaskCount: tasks.filter(t => t.status === 'done').length,
     completionPercentage,
   };
 }

@@ -408,7 +408,16 @@ class EmployeeService {
         .map((skill) => skill.trim())
         .filter(Boolean);
     }
-    if (updates.reportingManager === "") updates.reportingManager = null;
+    if (!updates.reportingManager || updates.reportingManager === "" || updates.reportingManager === "null" || updates.reportingManager === "undefined" || !mongoose.Types.ObjectId.isValid(updates.reportingManager)) {
+      updates.reportingManager = null;
+    }
+    if (updates.workingHoursPerDay === "" || updates.workingHoursPerDay === "null" || updates.workingHoursPerDay === undefined) {
+      delete updates.workingHoursPerDay;
+    } else {
+      const hrs = Number(updates.workingHoursPerDay);
+      if (!Number.isNaN(hrs)) updates.workingHoursPerDay = hrs;
+      else delete updates.workingHoursPerDay;
+    }
     if (
       updates.joiningDate &&
       Number.isNaN(new Date(updates.joiningDate).getTime())

@@ -211,11 +211,11 @@ export default function TaskDetailModal({
                     </span>
                   </div>
                   <div className="flex justify-between pb-2 border-b border-slate-100">
-                    <span>Story Points:</span>
+                    <span>Est. Hours:</span>
                     <span className="font-bold text-emerald-700">
-                      {task.storyPoints == null
+                      {task.estimatedHours == null
                         ? "Not set"
-                        : `${task.storyPoints} pts`}
+                        : `${task.estimatedHours} hrs`}
                     </span>
                   </div>
                   <div className="flex justify-between pb-2 border-b border-slate-100">

@@ -454,26 +454,6 @@ export default function TaskBacklogView({
           </select>
           <select
             className={selectClass}
-            value={selectedEpic}
-            onChange={(event) => setSelectedEpic(event.target.value)}
-            aria-label="Filter by parent epic"
-          >
-            <option value="all">All Epics</option>
-            {safeTasks
-              .filter(
-                (task) =>
-                  String(task.type || "").toLowerCase() === "epic" &&
-                  (selectedProject === "all" ||
-                    getId(task.projectId) === selectedProject),
-              )
-              .map((epic) => (
-                <option key={epic._id} value={getId(epic)}>
-                  {epic.epicCode || epic.taskId} · {epic.title}
-                </option>
-              ))}
-          </select>
-          <select
-            className={selectClass}
             value={selectedPriority}
             onChange={(event) => setSelectedPriority(event.target.value)}
             aria-label="Filter by priority"

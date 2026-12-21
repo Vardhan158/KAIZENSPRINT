@@ -585,13 +585,10 @@ export default function SprintDetailView({
                       </p>
                     </div>
                     <div className="flex items-center space-x-3 shrink-0">
-                      <span className="text-xs font-semibold text-[#2563EB]">
-                        {Number(t.storyPoints) || 0} pts
-                      </span>
                       <span className="whitespace-nowrap text-xs font-medium text-slate-600">
                         {t.estimatedHours == null
-                          ? "Not set"
-                          : `${formatHours(t.estimatedHours)} h`}
+                          ? "Est: Not set"
+                          : `${formatHours(t.estimatedHours)} hrs`}
                       </span>
                       <span className="text-xs bg-slate-100 text-slate-700 px-3 py-1 rounded-full border border-slate-200 capitalize font-medium">
                         {String(t.status || "todo").replace("_", " ")}

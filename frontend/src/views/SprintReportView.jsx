@@ -30,12 +30,12 @@ export default function SprintReportView({ tasks, bugs, sprints }) {
   const [noteType, setNoteType] = useState("went_well");
 
   const completedTasks = tasks.filter((t) => t.status === "done");
-  const totalStoryPoints = tasks.reduce(
-    (sum, t) => sum + (Number(t.storyPoints) || 0),
+  const totalEstimatedHours = tasks.reduce(
+    (sum, t) => sum + (Number(t.estimatedHours) || 0),
     0,
   );
-  const completedStoryPoints = completedTasks.reduce(
-    (sum, t) => sum + (Number(t.storyPoints) || 0),
+  const completedEstimatedHours = completedTasks.reduce(
+    (sum, t) => sum + (Number(t.estimatedHours) || 0),
     0,
   );
   const completionRate =
@@ -74,15 +74,15 @@ export default function SprintReportView({ tasks, bugs, sprints }) {
         <div className="glass-card p-6 rounded-2xl">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold text-slate-400 uppercase">
-              Sprint Velocity
+              Completed Hours
             </span>
             <TrendingUp className="w-5 h-5 text-indigo-400" />
           </div>
           <div className="text-2xl sm:text-3xl font-extrabold text-slate-100 tracking-tight">
-            {completedStoryPoints} pts
+            {completedEstimatedHours} hrs
           </div>
           <p className="text-xs text-indigo-300 mt-1">
-            Out of {totalStoryPoints} committed
+            Out of {totalEstimatedHours} hrs planned
           </p>
         </div>
 

@@ -228,11 +228,16 @@ export default function EditUserModal({
       const body = new FormData();
       Object.entries(form).forEach(([key, value]) => {
         if (key === "password" && !value) return; // Do not send empty password
-        if (key === "skills")
-          value = value
-            .split(",")
-            .map((skill) => skill.trim())
-            .filter(Boolean);
+        if (key === "reportingManager" && (!value || value === "null" || value === "undefined")) return;
+        if (key === "skills") {
+          const skillsList = typeof value === "string"
+            ? value.split(",").map((skill) => skill.trim()).filter(Boolean)
+            : Array.isArray(value)
+            ? value
+            : [];
+          body.append("skills", skillsList.join(","));
+          return;
+        }
         body.append(key, value);
       });
       if (photo) {

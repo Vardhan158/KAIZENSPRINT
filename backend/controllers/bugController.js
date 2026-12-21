@@ -110,54 +110,12 @@ const createBug = async (req, res) => {
           error: "You can only report bugs for projects assigned to you.",
         });
     }
-    const linkedIds = [
-      ...new Set([taskId, storyId, epicId].filter(Boolean).map(String)),
-    ];
-    const linkedItems = linkedIds.length
-      ? await Task.find({ _id: { $in: linkedIds }, projectId }).select(
-          "_id type parentTaskId",
-        )
-      : [];
-    if (linkedItems.length !== linkedIds.length)
-      return res
-        .status(400)
-        .json({
-          error: "Related work items must belong to the selected project.",
-        });
-    const story = storyId
-      ? linkedItems.find((item) => String(item._id) === String(storyId))
-      : null;
-    const epic = epicId
-      ? linkedItems.find((item) => String(item._id) === String(epicId))
-      : null;
-    if (story && String(story.type).toLowerCase() !== "story")
-      return res
-        .status(400)
-        .json({ error: "Related user story must be a Story work item." });
-    if (epic && String(epic.type).toLowerCase() !== "epic")
-      return res
-        .status(400)
-        .json({ error: "Parent epic must be an Epic work item." });
-    const primaryWorkItem = taskId
-      ? linkedItems.find((item) => String(item._id) === String(taskId))
-      : story;
-    const parentWorkItem =
-      !epic && primaryWorkItem?.parentTaskId
-        ? await Task.findById(primaryWorkItem.parentTaskId).select(
-            "type parentTaskId projectId",
-          )
-        : null;
-    const grandParentWorkItem = parentWorkItem?.parentTaskId
-      ? await Task.findById(parentWorkItem.parentTaskId).select(
-          "type projectId",
-        )
-      : null;
-    const inheritedEpic =
-      String(parentWorkItem?.type || "").toLowerCase() === "epic"
-        ? parentWorkItem._id
-        : String(grandParentWorkItem?.type || "").toLowerCase() === "epic"
-          ? grandParentWorkItem._id
-          : null;
+    if (taskId && mongoose.isValidObjectId(taskId)) {
+      const linkedTask = await Task.findOne({ _id: taskId, projectId }).select("_id type");
+      if (!linkedTask) {
+        return res.status(400).json({ error: "Related work item must belong to the selected project." });
+      }
+    }
     if (
       sprintId &&
       !(await Sprint.exists({
@@ -204,8 +162,6 @@ const createBug = async (req, res) => {
       title: String(title).trim(),
       projectId,
       taskId: taskId || null,
-      storyId: storyId || null,
-      epicId: epicId || inheritedEpic || null,
       sprintId: sprintId || null,
       description: String(description).trim(),
       stepsToReproduce: String(stepsToReproduce).trim(),
@@ -547,41 +503,17 @@ const updateAssignedBug = async (req, res) => {
           req.body[field] !== undefined &&
           String(bug[field] || "") !== String(req.body[field] || ""),
       );
-      const relatedIds = ["taskId", "storyId", "epicId"]
-        .map((field) => req.body[field])
-        .filter(Boolean);
-      if (relatedIds.length) {
-        const related = await Task.find({
-          _id: { $in: relatedIds },
+      if (req.body.taskId) {
+        const related = await Task.findOne({
+          _id: req.body.taskId,
           projectId: bug.projectId,
-        }).select("_id type");
-        if (related.length !== new Set(relatedIds.map(String)).size)
+        }).select("_id");
+        if (!related)
           return res
             .status(400)
             .json({
-              error: "Related work items must belong to the bug project.",
+              error: "Related work item must belong to the bug project.",
             });
-        if (
-          req.body.storyId &&
-          String(
-            related.find(
-              (item) => String(item._id) === String(req.body.storyId),
-            )?.type,
-          ).toLowerCase() !== "story"
-        )
-          return res
-            .status(400)
-            .json({ error: "Related item must be a User Story." });
-        if (
-          req.body.epicId &&
-          String(
-            related.find((item) => String(item._id) === String(req.body.epicId))
-              ?.type,
-          ).toLowerCase() !== "epic"
-        )
-          return res
-            .status(400)
-            .json({ error: "Parent item must be an Epic." });
       }
       if (
         req.body.sprintId &&

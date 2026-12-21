@@ -1,113 +1,111 @@
 import { useState, useEffect } from "react";
 import { CheckSquare, Loader2 } from "lucide-react";
 import SearchableMultiSelect from "../components/SearchableMultiSelect";
-import toast from "../utils/toast";
-import { API_BASE } from "../config/api";
+import { toast } from "../utils/toast";
 
-const labelClass =
-  "block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5";
+const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:5000/api")
+  .replace(/\/+$/, "")
+  .replace(/\/api\/v1$/, "/api");
+
 const inputClass =
-  "w-full rounded-xl border border-slate-300 hover:border-slate-400 bg-white p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition-all";
-const getId = (value) => String(value?._id || value?.id || value || "");
-const toInputDate = (value) => {
+  "w-full rounded-xl border border-slate-300 bg-white p-3 text-xs text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-1 focus:ring-[#2563EB] font-sans";
+const labelClass =
+  "block text-xs font-semibold text-[#0F172A] mb-1 font-sans";
+
+function getId(item) {
+  if (!item) return "";
+  if (typeof item === "string") return item;
+  return String(item._id || item.id || "");
+}
+
+function activeEmployee(user) {
+  const role = String(user?.role || "").toLowerCase();
+  const accountStatus = String(user?.accountStatus || "").toLowerCase();
+  const status = String(user?.status || "").toLowerCase();
+  return (
+    ["employee", "admin"].includes(role) &&
+    !user?.deletedAt &&
+    !["inactive", "archived"].includes(accountStatus) &&
+    !["inactive", "archived"].includes(status)
+  );
+}
+
+function toInputDate(value) {
   if (!value) return "";
-  const iso = String(value).match(/^(\d{4}-\d{2}-\d{2})/);
-  if (iso) return iso[1];
-  const dmy = String(value).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  return dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : "";
-};
-const activeEmployee = (user) =>
-  String(user?.role || "").toLowerCase() === "employee" &&
-  !user?.deletedAt &&
-  user?.isActive !== false &&
-  ![user?.accountStatus, user?.status]
-    .filter(Boolean)
-    .some((value) =>
-      ["inactive", "archived"].includes(String(value).toLowerCase()),
-    );
-const extractList = (payload) => {
-  const records = Array.isArray(payload)
-    ? payload
-    : payload?.users ||
-      payload?.projects ||
-      payload?.sprints ||
-      payload?.tasks ||
-      payload?.data?.users ||
-      payload?.data?.projects ||
-      payload?.data?.sprints ||
-      payload?.data?.tasks ||
-      payload?.data;
-  return Array.isArray(records) ? records : [];
-};
+  const raw = String(value).trim();
+  const isoMatch = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoMatch) return isoMatch[1];
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return parsed.toISOString().slice(0, 10);
+}
 
 export default function CreateTaskModal({
+  onClose,
+  onCreated,
   projects = [],
   sprints = [],
   users = [],
-  token,
-  onClose,
-  onCreated,
+  tasks = [],
   fixedProjectId = "",
+  initialSprintId = "",
 }) {
-  const [fetchedUsers, setFetchedUsers] = useState(
-    Array.isArray(users) ? users : [],
-  );
-  const [fetchedProjects, setFetchedProjects] = useState(
-    Array.isArray(projects) ? projects : [],
-  );
-  const [fetchedSprints, setFetchedSprints] = useState(
-    Array.isArray(sprints) ? sprints : [],
-  );
-  const [fetchedTasks, setFetchedTasks] = useState([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!token) return;
-    const headers = { Authorization: `Bearer ${token}` };
-    Promise.all([
-      fetch(`${API_BASE}/users`, { headers })
-        .then((r) => (r.ok ? r.json() : Promise.reject()))
-        .catch(() => null),
-      fetch(`${API_BASE}/projects`, { headers })
-        .then((r) => (r.ok ? r.json() : Promise.reject()))
-        .catch(() => null),
-      fetch(`${API_BASE}/sprints`, { headers })
-        .then((r) => (r.ok ? r.json() : Promise.reject()))
-        .catch(() => null),
-      fetch(`${API_BASE}/tasks`, { headers })
-        .then((r) => (r.ok ? r.json() : Promise.reject()))
-        .catch(() => null),
-    ]).then(([uData, pData, sData, tData]) => {
-      if (cancelled) return;
-      if (uData) setFetchedUsers(extractList(uData));
-      if (pData) setFetchedProjects(extractList(pData));
-      if (sData) setFetchedSprints(extractList(sData));
-      if (tData) setFetchedTasks(extractList(tData));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [token]);
-
-  const [title, setTitle] = useState("");
-  const [type, setType] = useState("task");
-  const [sprintId, setSprintId] = useState("");
+  const token = localStorage.getItem("token") || "";
   const [projectId, setProjectId] = useState(fixedProjectId || "");
+  const [sprintId, setSprintId] = useState(initialSprintId || "");
   const [parentTaskId, setParentTaskId] = useState("");
   const [dependencies, setDependencies] = useState("");
-  const [assigneeIds, setAssigneeIds] = useState([]);
+  const [type, setType] = useState("task");
+  const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [assigneeIds, setAssigneeIds] = useState([]);
   const [acceptanceCriteria, setAcceptanceCriteria] = useState("");
   const [priority, setPriority] = useState("high");
-  const [status, setStatus] = useState("todo");
-  const [storyPoints, setStoryPoints] = useState("");
   const [estimatedHours, setEstimatedHours] = useState("");
   const [startDate, setStartDate] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  // Automatically preselect and lock project if fixedProjectId or single project
+  const [fetchedProjects, setFetchedProjects] = useState(projects);
+  const [fetchedSprints, setFetchedSprints] = useState(sprints);
+  const [fetchedUsers, setFetchedUsers] = useState(users);
+  const [fetchedTasks, setFetchedTasks] = useState(tasks);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadDynamicContext() {
+      try {
+        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+
+        const requests = [];
+        if (!projects.length) requests.push(fetch(`${API_BASE}/projects`, { headers }).then(r => r.ok ? r.json() : []));
+        else requests.push(Promise.resolve(projects));
+
+        if (!sprints.length) requests.push(fetch(`${API_BASE}/sprints`, { headers }).then(r => r.ok ? r.json() : []));
+        else requests.push(Promise.resolve(sprints));
+
+        if (!users.length) requests.push(fetch(`${API_BASE}/users`, { headers }).then(r => r.ok ? r.json() : []));
+        else requests.push(Promise.resolve(users));
+
+        if (!tasks.length) requests.push(fetch(`${API_BASE}/tasks`, { headers }).then(r => r.ok ? r.json() : []));
+        else requests.push(Promise.resolve(tasks));
+
+        const [pRes, sRes, uRes, tRes] = await Promise.all(requests);
+        if (!cancelled) {
+          setFetchedProjects(Array.isArray(pRes) ? pRes : []);
+          setFetchedSprints(Array.isArray(sRes) ? sRes : []);
+          setFetchedUsers(Array.isArray(uRes) ? uRes : []);
+          setFetchedTasks(Array.isArray(tRes) ? tRes : []);
+        }
+      } catch (err) {
+        console.warn("Could not fetch modal dynamic datasets:", err);
+      }
+    }
+    loadDynamicContext();
+    return () => { cancelled = true; };
+  }, [projects, sprints, users, tasks, token]);
+
   useEffect(() => {
     if (fixedProjectId && projectId !== fixedProjectId) {
       setProjectId(fixedProjectId);
@@ -123,12 +121,8 @@ export default function CreateTaskModal({
     const sprintStatus = String(sprint.status || "").toLowerCase();
     const matchesProject =
       !projectId ||
-      String(sprint.projectId?._id || sprint.projectId || "") ===
-        String(projectId);
-    return (
-      ["planned", "active"].includes(sprintStatus) &&
-      (type === "epic" || matchesProject)
-    );
+      String(sprint.projectId?._id || sprint.projectId || "") === String(projectId);
+    return ["planned", "active"].includes(sprintStatus) && matchesProject;
   });
   const availableProjects = fetchedProjects;
   const selectedProject = availableProjects.find(
@@ -136,14 +130,10 @@ export default function CreateTaskModal({
   );
 
   const eligibleParents = fetchedTasks.filter((t) => {
-    const tType = String(t.type || "").toLowerCase();
+    const tType = String(t.type || "task").toLowerCase();
     const matchesProject =
       String(t.projectId?._id || t.projectId || "") === String(projectId);
-    if (!matchesProject) return false;
-    if (type === "subtask") {
-      return tType === "task";
-    }
-    return ["epic", "story", "task"].includes(tType);
+    return matchesProject && tType === "task";
   });
   const availableDependencies = fetchedTasks.filter(
     (t) =>
@@ -159,11 +149,15 @@ export default function CreateTaskModal({
       ...(selectedProject?.lead ? [selectedProject.lead] : []),
     ].map(getId),
   );
-  const sprintMemberIds = new Set(
-    (Array.isArray(selectedSprint?.members) ? selectedSprint.members : []).map(
-      getId,
-    ),
-  );
+
+  const rawSprintMembers =
+    Array.isArray(selectedSprint?.members) && selectedSprint.members.length > 0
+      ? selectedSprint.members
+      : null;
+
+  const sprintMemberIds = rawSprintMembers
+    ? new Set(rawSprintMembers.map(getId))
+    : projectMemberIds;
 
   const eligibleAssignees = !projectId
     ? []
@@ -171,9 +165,7 @@ export default function CreateTaskModal({
         (user) =>
           activeEmployee(user) &&
           projectMemberIds.has(getId(user)) &&
-          (type === "epic" ||
-            !selectedSprint ||
-            sprintMemberIds.has(getId(user))),
+          (!selectedSprint || sprintMemberIds.has(getId(user))),
       );
 
   const assigneeOptions = eligibleAssignees.map((u) => ({
@@ -185,10 +177,6 @@ export default function CreateTaskModal({
   const sprintStart = toInputDate(selectedSprint?.startDate);
   const sprintEnd = toInputDate(selectedSprint?.endDate);
   const dateValidationError = (() => {
-    if (type === "epic")
-      return startDate && dueDate && dueDate < startDate
-        ? "Target date must be on or after the planned start date."
-        : "";
     if (!sprintId) return "";
     if (startDate && dueDate && dueDate < startDate)
       return "Due date must be on or after the start date.";
@@ -203,23 +191,17 @@ export default function CreateTaskModal({
   })();
 
   const formValid =
-    type === "epic"
-      ? Boolean(projectId && title.trim() && assigneeIds.length === 1)
-      : type === "subtask"
-        ? Boolean(projectId && title.trim() && parentTaskId)
-        : Boolean(
-            projectId &&
-            title.trim() &&
-            (type !== "story" || acceptanceCriteria.trim()) &&
-            (!sprintId ||
-              (selectedSprint &&
-                dueDate &&
-                assigneeIds.length > 0 &&
-                assigneeIds.every((id) =>
-                  eligibleAssignees.some((user) => getId(user) === id),
-                ) &&
-                !dateValidationError)),
-          );
+    type === "subtask"
+      ? Boolean(projectId && title.trim() && parentTaskId)
+      : Boolean(
+          projectId &&
+          title.trim() &&
+          (!sprintId ||
+            (selectedSprint &&
+              dueDate &&
+              assigneeIds.length > 0 &&
+              !dateValidationError)),
+        );
 
   const handleSprintChange = (nextSprintId) => {
     setSprintId(nextSprintId);
@@ -256,9 +238,7 @@ export default function CreateTaskModal({
     if (!formValid) {
       const msg =
         dateValidationError ||
-        (type === "epic"
-          ? "Enter an epic title and select a project."
-          : "Enter a task title, project, acceptance criteria, due date and valid estimated hours.");
+        "Enter a task title, project, acceptance criteria, due date and valid estimated hours.";
       setError(msg);
       toast.warning(msg);
       return;
@@ -276,15 +256,14 @@ export default function CreateTaskModal({
           title: title.trim(),
           type,
           projectId,
-          ...(type !== "epic" && sprintId ? { sprintId } : {}),
-          parentTaskId: parentTaskId || null,
+          ...(sprintId ? { sprintId } : {}),
+          parentTaskId: type === "subtask" ? parentTaskId || null : null,
           dependencies,
           assigneeIds,
           description: description.trim(),
           acceptanceCriteria: acceptanceCriteria.trim(),
           priority,
-          status: type === "epic" ? status : "todo",
-          storyPoints: storyPoints === "" ? null : Number(storyPoints),
+          status: "todo",
           estimatedHours: estimatedHours === "" ? null : Number(estimatedHours),
           startDate: startDate || null,
           dueDate: dueDate || null,
@@ -293,20 +272,16 @@ export default function CreateTaskModal({
       const data = await res.json();
 
       if (res.ok) {
-        toast.success(
-          type === "epic"
-            ? "Epic created successfully!"
-            : "Task created successfully!",
-        );
+        toast.success("Task created successfully!");
         if (onCreated) await onCreated();
         onClose();
       } else {
-        const msg = data.error || "Failed to create item.";
+        const msg = data.error || "Failed to create task.";
         setError(msg);
         toast.error(msg);
       }
     } catch {
-      const msg = "Network error while creating item. Please try again.";
+      const msg = "Network error while creating task. Please try again.";
       setError(msg);
       toast.error(msg);
     } finally {
@@ -323,13 +298,9 @@ export default function CreateTaskModal({
             <CheckSquare className="h-5 w-5" />
           </span>
           <div>
-            <h3 className="text-xl font-bold text-[#0F172A]">
-              {type === "epic" ? "Create Epic" : "Create Task"}
-            </h3>
+            <h3 className="text-xl font-bold text-[#0F172A]">Create Task</h3>
             <p className="text-xs text-[#475569]">
-              {type === "epic"
-                ? "Create a high-level epic initiative within the project."
-                : "Create a new task, story or bug with assigned sprint and team members."}
+              Create a new task or subtask with assigned sprint and team members.
             </p>
           </div>
         </div>
@@ -355,11 +326,7 @@ export default function CreateTaskModal({
                   className={inputClass}
                 >
                   <option value="task">Task</option>
-                  <option value="story">User Story</option>
-                  <option value="bug">Bug</option>
-                  <option value="epic">Epic</option>
                   <option value="subtask">Subtask</option>
-                  <option value="improvement">Improvement</option>
                 </select>
               </div>
 
@@ -387,25 +354,17 @@ export default function CreateTaskModal({
               </div>
             </div>
 
-            {type !== "epic" && (
+            {type === "subtask" && (
               <div>
-                <label className={labelClass}>
-                  {type === "subtask"
-                    ? "Parent Task *"
-                    : "Parent Work Item (Optional)"}
-                </label>
+                <label className={labelClass}>Parent Task *</label>
                 <select
                   value={parentTaskId}
                   onChange={(e) => setParentTaskId(e.target.value)}
                   className={inputClass}
                   disabled={!projectId}
-                  required={type === "subtask"}
+                  required
                 >
-                  <option value="">
-                    {type === "subtask"
-                      ? "Select Parent Task"
-                      : "No Parent Epic"}
-                  </option>
+                  <option value="">Select Parent Task</option>
                   {eligibleParents.map((item) => (
                     <option key={item._id} value={item._id}>
                       {item.taskId}: {item.title}
@@ -421,40 +380,32 @@ export default function CreateTaskModal({
             )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {type !== "epic" && (
-                <div>
-                  <label className={labelClass}>Sprint (Optional)</label>
-                  <select
-                    value={sprintId}
-                    onChange={(e) => handleSprintChange(e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="">No Sprint — Product Backlog</option>
-                    {availableSprints.map((sprint) => (
-                      <option key={sprint._id} value={sprint._id}>
-                        {sprint.name} (
-                        {sprint.sprintId || sprint.sprintCode || sprint._id})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <div>
+                <label className={labelClass}>Sprint (Optional)</label>
+                <select
+                  value={sprintId}
+                  onChange={(e) => handleSprintChange(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">No Sprint — Product Backlog</option>
+                  {availableSprints.map((sprint) => (
+                    <option key={sprint._id} value={sprint._id}>
+                      {sprint.name} (
+                      {sprint.sprintId || sprint.sprintCode || sprint._id})
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               <div>
-                <label className={labelClass}>
-                  {type === "epic" ? "Epic Title *" : "Task Title *"}
-                </label>
+                <label className={labelClass}>Task Title *</label>
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   className={inputClass}
-                  placeholder={
-                    type === "epic"
-                      ? "e.g. Core Authentication Engine Epic"
-                      : "e.g. Implement OAuth login flow"
-                  }
+                  placeholder="e.g. Implement OAuth login flow"
                 />
               </div>
             </div>
@@ -462,9 +413,7 @@ export default function CreateTaskModal({
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className={labelClass}>
-                  {type === "epic"
-                    ? "Epic Owner *"
-                    : `Employees ${sprintId ? "*" : "(Optional)"}`}
+                  Employees {sprintId ? "*" : "(Optional)"}
                   {!projectId && (
                     <span className="text-amber-600 font-normal ml-1">
                       (Select project first)
@@ -494,57 +443,22 @@ export default function CreateTaskModal({
                   <option value="critical">Critical</option>
                 </select>
               </div>
-              {type === "epic" && (
-                <div>
-                  <label className={labelClass}>Epic Status</label>
-                  <select
-                    value={status}
-                    onChange={(event) => setStatus(event.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="todo">To Do</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="done">Done</option>
-                  </select>
-                </div>
-              )}
             </div>
 
-            {type !== "epic" && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className={labelClass}>
-                    Story Points (relative complexity)
-                  </label>
-                  <select
-                    value={storyPoints}
-                    onChange={(e) => setStoryPoints(e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="">Not set</option>
-                    {[1, 2, 3, 5, 8, 13, 21].map((pts) => (
-                      <option key={pts} value={pts}>
-                        {pts} Points
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className={labelClass}>
-                    Estimated Hours (working time)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.5"
-                    value={estimatedHours}
-                    onChange={(e) => setEstimatedHours(e.target.value)}
-                    className={inputClass}
-                    placeholder="Optional"
-                  />
-                </div>
-              </div>
-            )}
+            <div>
+              <label className={labelClass}>
+                Estimated Hours (working time)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="0.5"
+                value={estimatedHours}
+                onChange={(e) => setEstimatedHours(e.target.value)}
+                className={inputClass}
+                placeholder="Optional (e.g. 8)"
+              />
+            </div>
 
             <div>
               <label className={labelClass}>Description</label>
@@ -557,49 +471,42 @@ export default function CreateTaskModal({
               />
             </div>
 
-            {type !== "epic" && (
-              <div>
-                <label className={labelClass}>
-                  Acceptance Criteria{" "}
-                  {type === "story" || sprintId ? "*" : "(recommended)"}
-                </label>
-                <textarea
-                  rows="3"
-                  required={type === "story" || Boolean(sprintId)}
-                  value={acceptanceCriteria}
-                  onChange={(e) => setAcceptanceCriteria(e.target.value)}
-                  className={inputClass}
-                  placeholder="Define criteria for successful completion..."
-                />
-              </div>
-            )}
+            <div>
+              <label className={labelClass}>
+                Acceptance Criteria {sprintId ? "*" : "(recommended)"}
+              </label>
+              <textarea
+                rows="3"
+                required={Boolean(sprintId)}
+                value={acceptanceCriteria}
+                onChange={(e) => setAcceptanceCriteria(e.target.value)}
+                className={inputClass}
+                placeholder="Define criteria for successful completion..."
+              />
+            </div>
 
-            {type !== "epic" && (
-              <div>
-                <label className={labelClass}>Depends On</label>
-                <select
-                  value={dependencies}
-                  onChange={(event) => setDependencies(event.target.value)}
-                  className={inputClass}
-                >
-                  <option value="">No dependency</option>
-                  {availableDependencies.map((item) => (
-                    <option key={item._id} value={item.taskId}>
-                      {item.taskId} · {item.title}
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1 text-[10px] text-slate-500">
-                  Choose a work item that must be completed first.
-                </p>
-              </div>
-            )}
+            <div>
+              <label className={labelClass}>Depends On</label>
+              <select
+                value={dependencies}
+                onChange={(event) => setDependencies(event.target.value)}
+                className={inputClass}
+              >
+                <option value="">No dependency</option>
+                {availableDependencies.map((item) => (
+                  <option key={item._id} value={item.taskId}>
+                    {item.taskId} · {item.title}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[10px] text-slate-500">
+                Choose a work item that must be completed first.
+              </p>
+            </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>
-                  {type === "epic" ? "Planned Start" : "Start Date"}
-                </label>
+                <label className={labelClass}>Start Date</label>
                 <input
                   type="date"
                   value={startDate}
@@ -609,9 +516,7 @@ export default function CreateTaskModal({
               </div>
               <div>
                 <label className={labelClass}>
-                  {type === "epic"
-                    ? "Target Date"
-                    : `Due Date ${sprintId ? "*" : "(Optional)"}`}
+                  Due Date {sprintId ? "*" : "(Optional)"}
                 </label>
                 <input
                   type="date"
@@ -649,15 +554,7 @@ export default function CreateTaskModal({
               ) : (
                 <CheckSquare className="h-4 w-4 shrink-0" />
               )}
-              <span>
-                {submitting
-                  ? type === "epic"
-                    ? "Creating Epic…"
-                    : "Creating Task…"
-                  : type === "epic"
-                    ? "Create Epic"
-                    : "Create Task"}
-              </span>
+              <span>{submitting ? "Creating Task…" : "Create Task"}</span>
             </button>
           </div>
         </form>

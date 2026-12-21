@@ -222,26 +222,10 @@ export default function BugDetailModal({
                 <p className="mt-1">{bug.sprintId?.name || "Not assigned"}</p>
               </div>
               <div>
-                <strong>User story</strong>
-                <p className="mt-1">
-                  {bug.storyId
-                    ? `${bug.storyId.taskId}: ${bug.storyId.title}`
-                    : "Not linked"}
-                </p>
-              </div>
-              <div>
-                <strong>Task</strong>
+                <strong>Linked Task / Subtask</strong>
                 <p className="mt-1">
                   {bug.taskId
                     ? `${bug.taskId.taskId}: ${bug.taskId.title}`
-                    : "Not linked"}
-                </p>
-              </div>
-              <div>
-                <strong>Parent epic</strong>
-                <p className="mt-1">
-                  {bug.epicId
-                    ? `${bug.epicId.epicCode || bug.epicId.taskId}: ${bug.epicId.title}`
                     : "Not linked"}
                 </p>
               </div>

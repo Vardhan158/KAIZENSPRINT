@@ -19,7 +19,7 @@ const getWorkloadAnalytics = async (req, res) => {
         .lean(),
       Task.find()
         .select(
-          "assigneeIds assigneeId parentTaskId type storyPoints estimatedHours status",
+          "assigneeIds assigneeId parentTaskId type estimatedHours status",
         )
         .lean(),
     ]);
@@ -34,10 +34,6 @@ const getWorkloadAnalytics = async (req, res) => {
         (task) =>
           String(task.status).toLowerCase() !== "done" &&
           getTaskAssigneeIds(task).includes(user._id.toString()),
-      );
-      const totalPoints = leafTasks.reduce(
-        (sum, t) => sum + (Number(t.storyPoints) || 0),
-        0,
       );
       const estimatedHours = sumEstimatedHours(leafTasks);
       const capacity = Number(user.workloadCapacity) || null;
@@ -54,7 +50,6 @@ const getWorkloadAnalytics = async (req, res) => {
       return {
         user,
         activeTasksCount: assignedTasks.length,
-        totalStoryPoints: totalPoints,
         estimatedHours,
         capacity,
         loadPercentage,

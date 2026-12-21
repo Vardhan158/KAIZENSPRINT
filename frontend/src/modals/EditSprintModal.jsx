@@ -269,9 +269,8 @@ export default function EditSprintModal({
                     </span>
                     <span className="text-[10px] text-slate-500">
                       {task.estimatedHours == null
-                        ? "Not set"
-                        : `${task.estimatedHours}h`}{" "}
-                      · {Number(task.storyPoints) || 0} SP
+                        ? "Est: Not set"
+                        : `${task.estimatedHours} hrs`}
                     </span>
                   </label>
                 ))}

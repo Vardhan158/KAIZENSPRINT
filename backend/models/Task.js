@@ -132,20 +132,14 @@ const taskSchema = new mongoose.Schema({
   },
   storyPoints: {
     type: Number,
-    enum: [0, 1, 2, 3, 5, 8, 13, 21],
-    default: function () {
-      return String(this.type || "").toLowerCase() === "epic" ? 0 : undefined;
-    },
+    default: undefined,
   },
   estimatedHours: { type: Number, default: undefined, min: 0 },
   startDate: String,
   dueDate: {
     type: String,
     required: function () {
-      return (
-        Boolean(this.sprintId) &&
-        String(this.type || "").toLowerCase() !== "epic"
-      );
+      return Boolean(this.sprintId);
     },
     default: "",
   },
@@ -157,7 +151,7 @@ const taskSchema = new mongoose.Schema({
   auditHistory: [auditSchema],
   type: {
     type: String,
-    enum: ["epic", "story", "task", "bug", "subtask", "improvement"],
+    enum: ["task", "subtask"],
     default: "task",
   },
   orderIndex: { type: Number, default: 0 },
@@ -217,19 +211,56 @@ taskSchema.pre("save", async function enforceCoreWorkItemRules() {
     throw new Error("Every work item must be associated with a valid project.");
   if (this.isBlocked && !String(this.blockReason || "").trim())
     throw new Error("Blocked work items require a blocker reason.");
-  if (this.parentTaskId) {
+
+  const itemType = String(this.type || "task").toLowerCase();
+
+  if (itemType === "subtask") {
+    if (!this.parentTaskId) {
+      throw new Error("Subtasks must belong to an existing parent Task.");
+    }
     const parent = await this.constructor
       .findById(this.parentTaskId)
-      .select("_id projectId")
+      .select("_id projectId type status")
       .lean();
     if (!parent) throw new Error("Parent work item was not found.");
-    if (String(parent.projectId) !== String(this.projectId))
-      throw new Error(
-        "Parent and child work items must belong to the same project.",
-      );
-    if (String(parent._id) === String(this._id))
+    if (String(parent.type || "").toLowerCase() === "subtask") {
+      throw new Error("Nested Subtasks are not permitted. A Subtask cannot be parented to another Subtask.");
+    }
+    if (String(parent.projectId) !== String(this.projectId)) {
+      throw new Error("Parent Task and Subtask must belong to the same project.");
+    }
+    if (String(parent._id) === String(this._id)) {
       throw new Error("A work item cannot be its own parent.");
+    }
+  } else {
+    // Standard Task cannot have a parentTaskId
+    this.parentTaskId = null;
   }
+
+  // Prevent completing parent task if any subtask is incomplete
+  if (itemType === "task" && String(this.status || "").toLowerCase() === "done") {
+    const incompleteSubtasksCount = await this.constructor.countDocuments({
+      parentTaskId: this._id,
+      status: { $ne: "done" }
+    });
+    if (incompleteSubtasksCount > 0) {
+      throw new Error("Cannot complete task while subtasks remain incomplete.");
+    }
+  }
+
+  // Reopening subtask reopens parent task if parent was done
+  if (itemType === "subtask" && this.isModified("status") && String(this.status || "").toLowerCase() !== "done") {
+    if (this.parentTaskId) {
+      const parent = await this.constructor.findById(this.parentTaskId).select("_id status").lean();
+      if (parent && String(parent.status || "").toLowerCase() === "done") {
+        await this.constructor.updateOne(
+          { _id: this.parentTaskId },
+          { $set: { status: "in_progress", completedAt: null } }
+        );
+      }
+    }
+  }
+
   if (
     this.isNew ||
     this.isModified("assigneeIds") ||
@@ -314,7 +345,7 @@ taskSchema.pre("findOneAndUpdate", async function maintainUpdatedTaskRules() {
   const fields = update.$set || update;
   const current = await this.model
     .findOne(this.getFilter())
-    .select("projectId parentTaskId status completedAt isBlocked blockReason")
+    .select("projectId parentTaskId status completedAt isBlocked blockReason type")
     .lean();
   if (!current) return;
   const projectId = fields.projectId ?? current.projectId;
@@ -324,17 +355,47 @@ taskSchema.pre("findOneAndUpdate", async function maintainUpdatedTaskRules() {
   const reason = fields.blockReason ?? current.blockReason;
   if (blocked && !String(reason || "").trim())
     throw new Error("Blocked work items require a blocker reason.");
+
+  const effectiveType = String(fields.type ?? current.type ?? "task").toLowerCase();
   const parentTaskId = fields.parentTaskId ?? current.parentTaskId;
-  if (parentTaskId) {
-    const parent = await this.model
-      .findById(parentTaskId)
-      .select("projectId")
-      .lean();
-    if (!parent || String(parent.projectId) !== String(projectId))
-      throw new Error(
-        "Parent and child work items must belong to the same project.",
-      );
+
+  if (effectiveType === "subtask") {
+    if (!parentTaskId) {
+      throw new Error("Subtasks must belong to an existing parent Task.");
+    }
+    const parent = await this.model.findById(parentTaskId).select("projectId type").lean();
+    if (!parent) throw new Error("Parent work item was not found.");
+    if (String(parent.type || "").toLowerCase() === "subtask") {
+      throw new Error("Nested Subtasks are not permitted. A Subtask cannot be parented to another Subtask.");
+    }
+    if (String(parent.projectId) !== String(projectId)) {
+      throw new Error("Parent Task and Subtask must belong to the same project.");
+    }
   }
+
+  const status = fields.status;
+  if (effectiveType === "task" && String(status || "").toLowerCase() === "done") {
+    const incompleteSubtasksCount = await this.model.countDocuments({
+      parentTaskId: current._id,
+      status: { $ne: "done" }
+    });
+    if (incompleteSubtasksCount > 0) {
+      throw new Error("Cannot complete task while subtasks remain incomplete.");
+    }
+  }
+
+  if (effectiveType === "subtask" && status !== undefined && String(status).toLowerCase() !== "done") {
+    if (parentTaskId) {
+      const parent = await this.model.findById(parentTaskId).select("_id status").lean();
+      if (parent && String(parent.status || "").toLowerCase() === "done") {
+        await this.model.updateOne(
+          { _id: parentTaskId },
+          { $set: { status: "in_progress", completedAt: null } }
+        );
+      }
+    }
+  }
+
   if (fields.assigneeIds !== undefined || fields.assigneeId !== undefined) {
     const assigneeIds =
       fields.assigneeIds || (fields.assigneeId ? [fields.assigneeId] : []);
@@ -372,7 +433,6 @@ taskSchema.pre("findOneAndUpdate", async function maintainUpdatedTaskRules() {
     if (assigneeIds.some((id) => !activeIds.has(String(id))))
       throw new Error("Inactive employees cannot receive work assignments.");
   }
-  const status = fields.status;
   if (String(status || "").toLowerCase() === "done" && !current.completedAt)
     fields.completedAt = new Date();
   else if (status !== undefined && String(status).toLowerCase() !== "done")

@@ -151,9 +151,10 @@ const createTask = async (req, res) => {
       blockReason,
     } = req.body;
     const cleanTitle = String(title || "").trim();
-    const isEpic = String(type || "").toLowerCase() === "epic";
-    const isStory = String(type || "").toLowerCase() === "story";
-    console.log("createTask req.body:", req.body, "isEpic:", isEpic);
+    const effectiveType = String(type || "task").toLowerCase();
+    if (!["task", "subtask"].includes(effectiveType)) {
+      return res.status(400).json({ error: "Work item type must be either Task or Subtask." });
+    }
     const normalizedDueDate = dueDate ? normalizeTaskDate(dueDate) : "";
     const normalizedStartDate = startDate ? normalizeTaskDate(startDate) : null;
     const hours = Number(estimatedHours) || 0;
@@ -172,8 +173,7 @@ const createTask = async (req, res) => {
     if (
       !cleanTitle ||
       !mongoose.Types.ObjectId.isValid(projectId) ||
-      (!isEpic &&
-        hasSprint &&
+      (hasSprint &&
         (!normalizedDueDate || !String(acceptanceCriteria || "").trim())) ||
       (isBlocked && !String(blockReason || "").trim())
     ) {
@@ -212,32 +212,22 @@ const createTask = async (req, res) => {
           error: "Dependency must be another work item in this project.",
         });
 
-    if (parentTaskId && mongoose.Types.ObjectId.isValid(parentTaskId)) {
+    if (effectiveType === "subtask") {
+      if (!parentTaskId || !mongoose.Types.ObjectId.isValid(parentTaskId)) {
+        return res.status(400).json({ error: "Subtasks must belong to an existing parent Task within the same project." });
+      }
       const parentTask = await Task.findById(parentTaskId)
         .select("type projectId")
         .lean();
       if (!parentTask)
         return res.status(404).json({ error: "Parent task not found." });
-      if (
-        parentTask &&
-        String(parentTask.type || "").toLowerCase() === "epic" &&
-        isEpic
-      ) {
-        return res
-          .status(400)
-          .json({ error: "Epics cannot be parented to other Epics." });
+      if (String(parentTask.type || "").toLowerCase() === "subtask") {
+        return res.status(400).json({ error: "Nested Subtasks are not permitted. A Subtask cannot be parented to another Subtask." });
       }
       if (String(parentTask.projectId) !== String(project._id)) {
-        return res
-          .status(400)
-          .json({
-            error:
-              "Child issue and parent Epic must belong to the same project.",
-          });
+        return res.status(400).json({ error: "Parent Task and Subtask must belong to the same project." });
       }
     }
-    if (parentTaskId && !mongoose.Types.ObjectId.isValid(parentTaskId))
-      return res.status(400).json({ error: "Parent work item ID is invalid." });
     if (isBlocked && !String(blockReason || "").trim())
       return res
         .status(400)
@@ -349,31 +339,11 @@ const createTask = async (req, res) => {
     }));
 
     let taskId = await getNextTaskId(project._id);
-    let epicCode;
-    if (isEpic) {
-      const projectEpics = await Task.find({
-        projectId: project._id,
-        type: "epic",
-      })
-        .select("epicCode")
-        .lean();
-      const nextEpicNumber =
-        projectEpics.reduce(
-          (max, epic) =>
-            Math.max(
-              max,
-              Number(String(epic.epicCode || "").match(/-EP(\d+)$/i)?.[1]) || 0,
-            ),
-          0,
-        ) + 1;
-      epicCode = `${String(project.key || "PRJ").toUpperCase()}-EP${String(nextEpicNumber).padStart(2, "0")}`;
-    }
     let newTask;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         newTask = await Task.create({
           taskId,
-          ...(epicCode ? { epicCode } : {}),
           title: cleanTitle,
           description: String(description || "").trim(),
           projectId: project._id,
@@ -382,19 +352,12 @@ const createTask = async (req, res) => {
           assigneeCompletions,
           reporterId: req.user.id,
           priority: priority || "medium",
-          storyPoints: isEpic
-            ? 0
-            : storyPoints === "" ||
-                storyPoints === undefined ||
-                storyPoints === null
-              ? null
-              : Number(storyPoints),
+          storyPoints: storyPoints === "" || storyPoints === undefined || storyPoints === null ? undefined : Number(storyPoints),
           estimatedHours:
-            isEpic ||
             estimatedHours === "" ||
             estimatedHours === undefined ||
             estimatedHours === null
-              ? null
+              ? undefined
               : Number(estimatedHours),
           startDate: normalizedStartDate || "",
           dueDate: normalizedDueDate || "",
@@ -402,16 +365,10 @@ const createTask = async (req, res) => {
           labels: Array.isArray(labels)
             ? labels.map((label) => String(label).trim()).filter(Boolean)
             : [],
-          type: type || "task",
+          type: effectiveType,
           acceptanceCriteria: acceptanceCriteria || "",
-          parentTaskId: parentTaskId || null,
-          status:
-            isEpic &&
-            ["todo", "in_progress", "done"].includes(
-              String(status || "").toLowerCase(),
-            )
-              ? String(status).toLowerCase()
-              : "todo",
+          parentTaskId: effectiveType === "subtask" ? parentTaskId : null,
+          status: "todo",
           isBlocked: Boolean(isBlocked),
           blockReason: Boolean(isBlocked)
             ? String(blockReason || "").trim()
@@ -420,7 +377,7 @@ const createTask = async (req, res) => {
             {
               action: "TASK_CREATED",
               performedBy: req.user.id,
-              details: `Created task ${taskId}: ${cleanTitle}`,
+              details: `Created ${effectiveType} ${taskId}: ${cleanTitle}`,
               timestamp: new Date(),
             },
           ],
@@ -566,7 +523,16 @@ const updateTask = async (req, res) => {
     if (storyPoints !== undefined)
       updates.storyPoints =
         storyPoints === "" || storyPoints === null ? null : Number(storyPoints);
-    if (type !== undefined) updates.type = type;
+    if (type !== undefined) {
+      const newType = String(type).toLowerCase();
+      if (!["task", "subtask"].includes(newType)) {
+        return res.status(400).json({ error: "Work item type must be either Task or Subtask." });
+      }
+      updates.type = newType;
+    }
+
+    const effectiveType = String(updates.type ?? task.type ?? "task").toLowerCase();
+
     if (status !== undefined) {
       const s = String(status).toLowerCase();
       if (
@@ -581,19 +547,31 @@ const updateTask = async (req, res) => {
       ) {
         return res.status(400).json({ error: "Unsupported task status." });
       }
+
+      if (effectiveType === "task" && s === "done") {
+        const incompleteSubtasksCount = await Task.countDocuments({
+          parentTaskId: task._id,
+          status: { $ne: "done" }
+        });
+        if (incompleteSubtasksCount > 0) {
+          return res.status(400).json({ error: "Cannot complete task while subtasks remain incomplete." });
+        }
+      }
+
+      if (effectiveType === "subtask" && s !== "done" && task.parentTaskId) {
+        const parent = await Task.findById(task.parentTaskId).select("_id status").lean();
+        if (parent && String(parent.status || "").toLowerCase() === "done") {
+          await Task.updateOne(
+            { _id: task.parentTaskId },
+            { $set: { status: "in_progress", completedAt: null } }
+          );
+        }
+      }
+
       updates.status = s;
     }
+
     if (sprintId !== undefined) {
-      const effectiveType = String(
-        type !== undefined ? type : task.type,
-      ).toLowerCase();
-      if (effectiveType === "epic" && sprintId)
-        return res
-          .status(400)
-          .json({
-            error:
-              "Epics span sprints and cannot be assigned to a single sprint.",
-          });
       if (sprintId) {
         const sprint = await Sprint.findById(sprintId)
           .select("projectId status startDate endDate members")
@@ -665,65 +643,24 @@ const updateTask = async (req, res) => {
         : [];
     if (acceptanceCriteria !== undefined)
       updates.acceptanceCriteria = acceptanceCriteria;
-    if (
-      String(type || task.type).toLowerCase() === "story" &&
-      !String(acceptanceCriteria ?? task.acceptanceCriteria ?? "").trim()
-    )
-      return res
-        .status(400)
-        .json({ error: "User Stories require acceptance criteria." });
 
     if (parentTaskId !== undefined) {
-      if (parentTaskId && mongoose.Types.ObjectId.isValid(parentTaskId)) {
+      if (effectiveType === "subtask") {
+        if (!parentTaskId || !mongoose.Types.ObjectId.isValid(parentTaskId)) {
+          return res.status(400).json({ error: "Subtasks must belong to an existing parent Task." });
+        }
         if (String(parentTaskId) === String(task._id)) {
-          return res
-            .status(400)
-            .json({ error: "A work item cannot be its own parent." });
+          return res.status(400).json({ error: "A work item cannot be its own parent." });
         }
-        let currentParentId = parentTaskId;
-        while (currentParentId) {
-          const p = await Task.findById(currentParentId)
-            .select("parentTaskId")
-            .lean();
-          if (!p) break;
-          if (String(p._id) === String(task._id)) {
-            return res
-              .status(400)
-              .json({ error: "Circular parent-child relationship detected." });
-          }
-          currentParentId = p.parentTaskId;
-        }
-
-        const parentTask = await Task.findById(parentTaskId)
-          .select("type projectId")
-          .lean();
-        if (!parentTask)
-          return res.status(404).json({ error: "Parent task not found." });
-        const effectiveType =
-          type !== undefined
-            ? String(type).toLowerCase()
-            : String(task.type || "").toLowerCase();
-        if (
-          effectiveType === "epic" &&
-          String(parentTask.type || "").toLowerCase() === "epic"
-        ) {
-          return res
-            .status(400)
-            .json({ error: "Epics cannot be parented to other Epics." });
+        const parentTask = await Task.findById(parentTaskId).select("type projectId").lean();
+        if (!parentTask) return res.status(404).json({ error: "Parent task not found." });
+        if (String(parentTask.type || "").toLowerCase() === "subtask") {
+          return res.status(400).json({ error: "Nested Subtasks are not permitted. A Subtask cannot be parented to another Subtask." });
         }
         if (String(parentTask.projectId) !== String(task.projectId)) {
-          return res
-            .status(400)
-            .json({
-              error:
-                "Child issue and parent Epic must belong to the same project.",
-            });
+          return res.status(400).json({ error: "Parent Task and Subtask must belong to the same project." });
         }
         updates.parentTaskId = parentTaskId;
-      } else if (parentTaskId) {
-        return res
-          .status(400)
-          .json({ error: "Parent work item ID is invalid." });
       } else {
         updates.parentTaskId = null;
       }

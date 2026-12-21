@@ -1,6 +1,6 @@
 /**
  * Backup Restorability Verification Script
- * Reads Extended JSON snapshots, validates JSON integrity,
+ * Reads JSON snapshots, validates JSON integrity,
  * and validates document structure against Mongoose schemas (without modifying live DB).
  */
 
@@ -8,7 +8,6 @@ const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
 const os = require('os');
-const { EJSON } = require('bson');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
 const Project = require('../models/Project');
@@ -38,7 +37,7 @@ async function verifyRestore() {
 
   const manifestPath = path.join(backupDir, 'backup-manifest.json');
   if (!fs.existsSync(manifestPath)) throw new Error('Snapshot manifest is missing.');
-  const manifest = EJSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   if (!Array.isArray(manifest.collections) || manifest.failedCollections?.length) throw new Error('Snapshot manifest reports a partial or invalid backup.');
   const files = fs.readdirSync(backupDir).filter(file => file.endsWith('.json') && file !== 'backup-manifest.json');
   console.log(`[VerifyRestore] Found ${files.length} collection files:`, files);
@@ -54,7 +53,7 @@ async function verifyRestore() {
     const filePath = path.join(backupDir, file);
     try {
       const rawData = fs.readFileSync(filePath, 'utf8');
-      const docs = EJSON.parse(rawData);
+      const docs = JSON.parse(rawData);
       if (!Array.isArray(docs)) throw new Error('Backup file root must be a JSON array.');
       console.log(`[VerifyRestore] File "${file}": Parsed successfully (${docs.length} documents).`);
       totalDocuments += docs.length;
@@ -63,7 +62,6 @@ async function verifyRestore() {
       if (Model && Array.isArray(docs)) {
         for (const doc of docs) {
           try {
-            // Instantiate Mongoose model to validate schema structure (dry-run validation)
             const instance = new Model(doc);
             const validationError = instance.validateSync();
             if (!validationError) {

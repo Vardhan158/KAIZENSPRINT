@@ -28,16 +28,13 @@ const collectProjectCompletionData = async (project) => {
       .select("sprintId name status")
       .lean(),
   ]);
-  const epics = items.filter(
-    (item) => String(item.type).toLowerCase() === "epic",
-  );
-  const stories = items.filter(
-    (item) => String(item.type).toLowerCase() === "story",
-  );
   const tasks = items.filter(
-    (item) => !["epic", "story"].includes(String(item.type).toLowerCase()),
+    (item) => String(item.type || "task").toLowerCase() === "task",
   );
-  const incompleteTasks = tasks.filter(
+  const subtasks = items.filter(
+    (item) => String(item.type || "").toLowerCase() === "subtask",
+  );
+  const incompleteTasks = items.filter(
     (item) => String(item.status).toLowerCase() !== "done",
   );
   const resolvedBugStates = new Set([
@@ -78,9 +75,8 @@ const collectProjectCompletionData = async (project) => {
       status: project.status,
     },
     summary: {
-      epics: epics.length,
-      stories: stories.length,
       tasks: tasks.length,
+      subtasks: subtasks.length,
       completedTasks: tasks.filter(
         (item) => String(item.status).toLowerCase() === "done",
       ).length,
@@ -91,8 +87,6 @@ const collectProjectCompletionData = async (project) => {
       estimatedHours,
       actualHours: actualTaskHours + actualBugHours,
     },
-    epics,
-    stories,
     incompleteTasks,
     unresolvedBugs,
     sprints,

@@ -510,9 +510,9 @@ export default function CreateSprintModal({
                 </div>
               </div>
               <div>
-                <span className={labelClass}>Planned Story Pts</span>
+                <span className={labelClass}>Planned Est. Hours</span>
                 <div className="text-sm font-extrabold text-[#2563EB] pt-1">
-                  {plannedStoryPoints} pts
+                  {plannedTasks.reduce((sum, t) => sum + (Number(t.estimatedHours) || 0), 0)} hrs
                 </div>
               </div>
             </div>
@@ -678,12 +678,8 @@ export default function CreateSprintModal({
                     </span>
                     <span className="shrink-0 text-slate-500">
                       {task.estimatedHours == null
-                        ? "Not set"
-                        : `${task.estimatedHours}h`}{" "}
-                      ·{" "}
-                      {task.storyPoints == null
-                        ? "Not set"
-                        : `${task.storyPoints} SP`}
+                        ? "Est: Not set"
+                        : `${task.estimatedHours} hrs`}
                     </span>
                   </label>
                 ))}
@@ -700,7 +696,7 @@ export default function CreateSprintModal({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 rounded-xl border border-blue-100 bg-blue-50/50 p-3 text-xs sm:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-blue-100 bg-blue-50/50 p-3 text-xs sm:grid-cols-4">
               <div>
                 <span className="text-slate-500">Team capacity</span>
                 <p className="mt-1 font-bold">
@@ -716,10 +712,6 @@ export default function CreateSprintModal({
                     ? `${plannedHours}h + unset`
                     : `${plannedHours}h`}
                 </p>
-              </div>
-              <div>
-                <span className="text-slate-500">Planned points</span>
-                <p className="mt-1 font-bold">{plannedStoryPoints} SP</p>
               </div>
               <div>
                 <span className="text-slate-500">Remaining capacity</span>

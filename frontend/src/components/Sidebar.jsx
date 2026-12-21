@@ -246,16 +246,6 @@ export default function Sidebar({ currentUser, handleLogout }) {
                   collapsed={collapsed}
                 />
                 <SidebarItem
-                  icon={<Activity className="w-4 h-4" />}
-                  label="Epics"
-                  to="/admin/tasks?type=epic"
-                  active={
-                    pathname === "/admin/tasks" &&
-                    location.search.includes("type=epic")
-                  }
-                  collapsed={collapsed}
-                />
-                <SidebarItem
                   icon={<FileText className="w-4 h-4" />}
                   label="Backlog"
                   to="/admin/tasks"
@@ -263,8 +253,7 @@ export default function Sidebar({ currentUser, handleLogout }) {
                     pathname === "/admin/tasks" &&
                     (!location.search ||
                       location.search.includes("type=backlog") ||
-                      (!location.search.includes("type=epic") &&
-                        !location.search.includes("type=task")))
+                      !location.search.includes("type=task"))
                   }
                   collapsed={collapsed}
                 />

@@ -227,25 +227,22 @@ export default function ReportsAnalyticsView({
         const done =
           snapshot?.completedTaskCount ??
           live.filter((task) => task.status === "done").length;
-        const points =
-          snapshot?.plannedStoryPoints ??
+        const estHours =
           sprint.plannedScope?.reduce(
-            (sum, item) => sum + (Number(item.storyPoints) || 0),
+            (sum, item) => sum + (Number(item.estimatedHours) || 0),
             0,
           ) ??
-          live.reduce((sum, task) => sum + (Number(task.storyPoints) || 0), 0);
-        const completedPoints =
-          snapshot?.completedStoryPoints ??
-          live
-            .filter((task) => task.status === "done")
-            .reduce((sum, task) => sum + (Number(task.storyPoints) || 0), 0);
+          live.reduce((sum, task) => sum + (Number(task.estimatedHours) || 0), 0);
+        const completedHours = live
+          .filter((task) => task.status === "done")
+          .reduce((sum, task) => sum + (Number(task.estimatedHours) || 0), 0);
         return {
           id: sprint._id,
           title: sprint.name,
           project: projectName(sprint.projectId),
           sprint: sprint.name,
           employee: "—",
-          metric: `${done}/${planned} tasks · ${completedPoints}/${points} SP`,
+          metric: `${done}/${planned} tasks · ${completedHours}/${estHours} hrs`,
           details: {
             status: sprint.status,
             completion:
@@ -255,7 +252,7 @@ export default function ReportsAnalyticsView({
             carryover: snapshot?.carriedOverTaskCount ?? null,
           },
           link: `/admin/sprints/${sprint._id}`,
-          score: completedPoints,
+          score: completedHours,
         };
       }),
       burndown: selectedSprints.map((sprint) => {
@@ -264,17 +261,14 @@ export default function ReportsAnalyticsView({
           (task) => keyOf(task.sprintId) === keyOf(sprint),
         );
         const planned =
-          snapshot?.plannedStoryPoints ??
           sprint.plannedScope?.reduce(
-            (sum, item) => sum + (Number(item.storyPoints) || 0),
+            (sum, item) => sum + (Number(item.estimatedHours) || 0),
             0,
           ) ??
-          live.reduce((sum, task) => sum + (Number(task.storyPoints) || 0), 0);
-        const remaining = snapshot
-          ? Math.max(0, planned - (Number(snapshot.completedStoryPoints) || 0))
-          : live
-              .filter((task) => task.status !== "done")
-              .reduce((sum, task) => sum + (Number(task.storyPoints) || 0), 0);
+          live.reduce((sum, task) => sum + (Number(task.estimatedHours) || 0), 0);
+        const remaining = live
+          .filter((task) => task.status !== "done")
+          .reduce((sum, task) => sum + (Number(task.estimatedHours) || 0), 0);
         return {
           id: sprint._id,
           title: sprint.name,

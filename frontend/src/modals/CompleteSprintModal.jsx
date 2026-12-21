@@ -20,12 +20,8 @@ export default function CompleteSprintModal({
   });
   const completedTasks = tasks.filter((t) => t.status === "done");
   const pendingTasks = tasks.filter((t) => t.status !== "done");
-  const completedPoints = completedTasks.reduce(
-    (sum, t) => sum + (Number(t.storyPoints) || 0),
-    0,
-  );
-  const totalPoints = tasks.reduce(
-    (sum, t) => sum + (Number(t.storyPoints) || 0),
+  const completedHours = completedTasks.reduce(
+    (sum, t) => sum + (Number(t.estimatedHours) || 0),
     0,
   );
   const estimatedHours = tasks.reduce(

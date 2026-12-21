@@ -230,40 +230,7 @@ export default function CreateBugModal({
                   </select>
                 </label>
               </div>
-              <div>
-                <label>
-                  <span className={labelClass}>Related User Story</span>
-                  <select
-                    value={storyId}
-                    onChange={(e) => setStoryId(e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="">None</option>
-                    {stories.map((story) => (
-                      <option key={story._id} value={story._id}>
-                        {story.taskId}: {story.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div>
-                <label>
-                  <span className={labelClass}>Parent Epic</span>
-                  <select
-                    value={epicId}
-                    onChange={(e) => setEpicId(e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="">Infer from related work</option>
-                    {epics.map((epic) => (
-                      <option key={epic._id} value={epic._id}>
-                        {epic.epicCode || epic.taskId}: {epic.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+
               <div>
                 <label>
                   <span className={labelClass}>Sprint</span>

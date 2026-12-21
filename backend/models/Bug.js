@@ -24,9 +24,7 @@ const bugSchema = new mongoose.Schema({
     ref: "Project",
     required: true,
   },
-  taskId: { type: mongoose.Schema.Types.ObjectId, ref: "Task" },
-  storyId: { type: mongoose.Schema.Types.ObjectId, ref: "Task", default: null },
-  epicId: { type: mongoose.Schema.Types.ObjectId, ref: "Task", default: null },
+  taskId: { type: mongoose.Schema.Types.ObjectId, ref: "Task", default: null },
   sprintId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "Sprint",

@@ -655,22 +655,12 @@ export default function TaskDetailView({
                   )}
                 </>
               )}
-              {!isEpic && (
-                <>
-                  <div className="flex justify-between pb-2 border-b border-slate-100">
-                    <span className="text-[#475569]">Story Points:</span>
-                    <span className="font-bold text-[#0F172A]">
-                      {storyPointsDisplay}
-                    </span>
-                  </div>
-                  <div className="flex justify-between pb-2 border-b border-slate-100">
-                    <span className="text-[#475569]">Est. Hours:</span>
-                    <span className="font-bold text-[#0F172A]">
-                      {estimateDisplay}
-                    </span>
-                  </div>
-                </>
-              )}
+              <div className="flex justify-between pb-2 border-b border-slate-100">
+                <span className="text-[#475569]">Est. Hours:</span>
+                <span className="font-bold text-[#0F172A]">
+                  {estimateDisplay}
+                </span>
+              </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Planned Start Date:</span>
                 <span className="font-bold text-slate-700">

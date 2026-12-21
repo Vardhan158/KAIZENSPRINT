@@ -380,7 +380,7 @@ export default function KanbanBoardView({
               </span>
               <span className="text-[11px] text-[#475569] block">
                 {sprintMetrics
-                  ? `${sprintMetrics.allocatedHours}h planned · ${Number(sprintMetrics.plannedStoryPoints) || 0} SP`
+                  ? `${sprintMetrics.allocatedHours || 0}h planned`
                   : "Loading capacity…"}
               </span>
             </div>
@@ -482,9 +482,9 @@ export default function KanbanBoardView({
                           {task.taskId || "TASK"}
                         </span>
                         <span className="text-xs text-[#2563EB] font-semibold">
-                          {task.storyPoints == null
+                          {task.estimatedHours == null
                             ? "Not set"
-                            : `${task.storyPoints} pts`}
+                            : `${task.estimatedHours} hrs`}
                         </span>
                       </div>
 
