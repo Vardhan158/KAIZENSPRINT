@@ -20,7 +20,7 @@ const parseDate = value => {
   return Number.isNaN(parsed.getTime()) ? null : new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
 };
 
-const isActiveEmployee = user => user && String(user.role || '').toLowerCase() === 'employee'
+const isActiveEmployee = user => user && ['employee', 'admin'].includes(String(user.role || '').toLowerCase())
   && !user.deletedAt
   && String(user.accountStatus || 'active').toLowerCase() === 'active'
   && String(user.status || 'active').toLowerCase() === 'active';
@@ -61,8 +61,10 @@ async function generateSprintId() {
 
 const getSprints = async (req, res) => {
   try {
-    const sprints = await Sprint.find()
+    const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
+    const sprints = await Sprint.find(isAdmin ? {} : { members: req.user.id })
       .populate('members', 'name email avatar designation')
+      .populate('managerId', 'name email avatar designation')
       .lean();
 
     res.json(sprints);
@@ -89,7 +91,7 @@ const getSprintMetricsController = async (req, res) => {
 const createSprint = async (req, res) => {
   try {
     if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
-    const { name, goal, startDate, endDate, durationWeeks, members, capacityHours, plannedStoryPoints, description } = req.body;
+    const { name, goal, startDate, endDate, durationWeeks, members, capacityHours, plannedStoryPoints, description, projectId, managerId, taskIds } = req.body;
 
     if (!String(name || '').trim() || !String(goal || '').trim() || !startDate || !endDate) {
       return res.status(400).json({ error: 'Sprint name, goal, start date and end date are required.' });
@@ -108,6 +110,31 @@ const createSprint = async (req, res) => {
       return res.status(400).json({ error: 'Sprint members must be active employees.' });
     }
 
+    let project = null;
+    let plannedTasks = [];
+    if (projectId) {
+      project = await Project.findById(projectId).select('_id sprintIds members lead startDate endDate');
+      if (!project) return res.status(404).json({ error: 'Selected project was not found.' });
+      const projectMemberIds = new Set([...(project.members || []).map(String), ...(project.lead ? [String(project.lead)] : [])]);
+      if (requestedIds.some(id => !projectMemberIds.has(id))) return res.status(400).json({ error: 'Sprint members must belong to the selected project team.' });
+      const requestedTaskIds = [...new Set((Array.isArray(taskIds) ? taskIds : []).map(String))];
+      if (requestedTaskIds.length) {
+        plannedTasks = await Task.find({ _id: { $in: requestedTaskIds }, projectId: project._id, sprintId: null });
+        if (plannedTasks.length !== requestedTaskIds.length) return res.status(400).json({ error: 'Planned work must be unscheduled backlog items from the selected project.' });
+        if (plannedTasks.some(task => ((task.assigneeIds || []).length ? task.assigneeIds : task.assigneeId ? [task.assigneeId] : []).some(id => !requestedIds.includes(String(id))))) return res.status(400).json({ error: 'Add each planned task assignee to the sprint team before planning.' });
+      }
+    } else if (Array.isArray(taskIds) && taskIds.length) {
+      return res.status(400).json({ error: 'Select a project before adding planned work.' });
+    }
+    let sprintManagerId = null;
+    if (!managerId) return res.status(400).json({ error: 'Select a sprint manager.' });
+    if (managerId) {
+      const manager = await User.findById(managerId).select('_id role accountStatus status deletedAt');
+      if (!isActiveEmployee(manager)) return res.status(400).json({ error: 'Sprint manager must be an active employee.' });
+      if (!requestedIds.includes(String(manager._id))) return res.status(400).json({ error: 'Sprint manager must be a sprint member.' });
+      sprintManagerId = manager._id;
+    }
+
     const sprintId = await generateSprintId();
 
     const newSprint = {
@@ -118,13 +145,24 @@ const createSprint = async (req, res) => {
       endDate,
       durationWeeks: durationWeeks || 2,
       members: requestedIds,
-      capacityHours: capacityHours || 480,
-      plannedStoryPoints: plannedStoryPoints || 34,
+      managerId: sprintManagerId,
+      ...(project ? { projectId: project._id, projectIds: [project._id] } : {}),
+      capacityHours: capacityHours === undefined || capacityHours === null ? null : Number(capacityHours),
+      plannedStoryPoints: Number(plannedStoryPoints) || 0,
       description: description || '',
       status: 'planned'
     };
 
     const created = await Sprint.create(newSprint);
+    if (project) {
+      if (!(project.sprintIds || []).some(id => String(id) === String(created._id))) {
+        project.sprintIds = [...(project.sprintIds || []), created._id];
+        await project.save();
+      }
+      if (plannedTasks.length) {
+        await Task.updateMany({ _id: { $in: plannedTasks.map(task => task._id) }, sprintId: null }, { $set: { sprintId: created._id } });
+      }
+    }
     const populated = await Sprint.findById(created._id)
       .populate('members', 'name email avatar designation');
     if (populated.members && populated.members.length > 0) {
@@ -136,7 +174,8 @@ const createSprint = async (req, res) => {
       req.user.name || 'Admin',
       'SPRINT_PLANNED',
       'Sprints',
-      `Planned new sprint: ${sprintId} ("${name}")`
+      `Planned new sprint: ${sprintId} ("${name}")`,
+      { affectedType: 'Sprint', affectedId: created._id, newValue: { sprintId, name: created.name, goal: created.goal, startDate: created.startDate, endDate: created.endDate, status: created.status } }
     );
 
     if (req.io) {
@@ -155,7 +194,7 @@ const updateSprint = async (req, res) => {
     const sprint = await Sprint.findById(req.params.id);
     if (!sprint) return res.status(404).json({ error: 'Sprint not found.' });
     if (!['planned', 'planning'].includes(String(sprint.status || '').toLowerCase())) return res.status(400).json({ error: 'Only planned sprints can be edited.' });
-    const { name, goal, startDate, endDate, members, capacityHours, plannedStoryPoints, description } = req.body;
+    const { name, goal, startDate, endDate, members, managerId, taskIds, description } = req.body;
     if (!String(name || '').trim() || !String(goal || '').trim()) return res.status(400).json({ error: 'Sprint name and goal are required.' });
     const start = parseDate(startDate);
     const end = parseDate(endDate);
@@ -163,13 +202,32 @@ const updateSprint = async (req, res) => {
     if (await sprintNameExists(name, sprint._id)) return res.status(409).json({ error: DUPLICATE_SPRINT_MESSAGE });
     await ensureSprintNameIndex();
 
+    const memberIds = Array.isArray(members) ? [...new Set(members.map(id => String(id?._id || id)))] : sprint.members.map(String);
+    const activeMembers = await User.find({ _id: { $in: memberIds } }).select('_id role accountStatus status deletedAt');
+    if (activeMembers.length !== memberIds.length || activeMembers.some(member => !isActiveEmployee(member))) return res.status(400).json({ error: 'Sprint members must be active employees.' });
+    const nextManagerId = managerId === undefined ? sprint.managerId : managerId || null;
+    if (!nextManagerId) return res.status(400).json({ error: 'Select a sprint manager.' });
+    if (nextManagerId && !memberIds.includes(String(nextManagerId))) return res.status(400).json({ error: 'Sprint manager must be a sprint member.' });
+    const linkedProjectIds = new Set([...(sprint.projectIds || []).map(String), ...(sprint.projectId ? [String(sprint.projectId)] : [])]);
+    const currentTasks = await Task.find({ sprintId: sprint._id }).select('_id projectId').lean();
+    const requestedTaskIds = Array.isArray(taskIds) ? [...new Set(taskIds.map(String))] : currentTasks.map(task => String(task._id));
+    const nextTasks = requestedTaskIds.length ? await Task.find({ _id: { $in: requestedTaskIds } }).select('_id projectId sprintId assigneeIds assigneeId').lean() : [];
+    if (nextTasks.length !== requestedTaskIds.length) return res.status(400).json({ error: 'One or more planned work items were not found.' });
+    if (nextTasks.some(task => !linkedProjectIds.has(String(task.projectId)))) return res.status(400).json({ error: 'Planned work must belong to a project associated with this sprint.' });
+    if (nextTasks.some(task => task.sprintId && String(task.sprintId) !== String(sprint._id))) return res.status(409).json({ error: 'A planned work item is already assigned to another sprint.' });
+    if (nextTasks.some(task => (task.assigneeIds || (task.assigneeId ? [task.assigneeId] : [])).some(id => !memberIds.includes(String(id))))) return res.status(400).json({ error: 'Add each planned task assignee to the sprint team before planning.' });
+
     const updated = await Sprint.findByIdAndUpdate(sprint._id, {
       name: String(name).trim(), sprintNameKey: sprintNameKey(name), goal: String(goal).trim(), startDate, endDate,
-      ...(Array.isArray(members) ? { members: [...new Set(members.map(id => String(id?._id || id)))] } : {}),
-      ...(capacityHours !== undefined ? { capacityHours } : {}),
-      ...(plannedStoryPoints !== undefined ? { plannedStoryPoints } : {}),
+      ...(Array.isArray(members) ? { members: memberIds } : {}),
+      managerId: nextManagerId,
       ...(description !== undefined ? { description } : {})
-    }, { new: true, runValidators: true }).populate('members', 'name email avatar designation');
+    }, { new: true, runValidators: true }).populate('members', 'name email avatar designation').populate('managerId', 'name email avatar designation');
+    const nextTaskSet = new Set(requestedTaskIds);
+    const removedIds = currentTasks.map(task => String(task._id)).filter(id => !nextTaskSet.has(id));
+    if (removedIds.length) await Task.updateMany({ _id: { $in: removedIds }, sprintId: sprint._id }, { $set: { sprintId: null } });
+    const newIds = nextTasks.filter(task => String(task.sprintId || '') !== String(sprint._id)).map(task => task._id);
+    if (newIds.length) await Task.updateMany({ _id: { $in: newIds }, sprintId: null }, { $set: { sprintId: sprint._id } });
     if (req.io) req.io.emit('sprint_updated', updated);
     return res.json(updated);
   } catch (err) {
@@ -206,7 +264,8 @@ const updateSprintStatus = async (req, res) => {
       req.body.status,
       req.user,
       req.io,
-      req.body.carryoverSprintId
+      req.body.carryoverSprintId,
+      req.body.review || {}
     );
     if (req.io) req.io.emit('sprint_status_updated', updated);
     return res.json(updated);

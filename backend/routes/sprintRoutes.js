@@ -190,6 +190,7 @@ router.get('/employee-board', authenticateToken, async (req, res) => {
 
 router.post('/', authenticateToken, createSprint);
 router.patch('/:id', authenticateToken, updateSprint);
+router.put('/:id', authenticateToken, updateSprint);
 router.delete('/:id', authenticateToken, deleteSprint);
 router.patch('/:id/status', authenticateToken, updateSprintStatus);
 router.get('/:id/metrics', authenticateToken, getSprintMetricsController);
