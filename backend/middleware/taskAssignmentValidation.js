@@ -179,8 +179,31 @@ const validateTaskAssignment = async (req, res, next) => {
       }
     }
 
+    const taskType = String(body.type || existingTask?.type || "").toLowerCase();
     const parentTaskId = body.parentTaskId || existingTask?.parentTaskId;
-    if (parentTaskId && mongoose.Types.ObjectId.isValid(parentTaskId)) {
+    if (taskType === "subtask") {
+      if (!parentTaskId || !mongoose.Types.ObjectId.isValid(parentTaskId)) {
+        return res
+          .status(400)
+          .json({ error: "A valid parent task is required for subtasks." });
+      }
+      const parentTask = await Task.findById(parentTaskId)
+        .select("projectId type")
+        .lean();
+      if (!parentTask) {
+        return res.status(400).json({ error: "Parent task not found." });
+      }
+      if (String(parentTask.projectId) !== String(projectId)) {
+        return res
+          .status(400)
+          .json({ error: "Subtask and parent task must belong to the same project." });
+      }
+      if (String(parentTask.type || "").toLowerCase() !== "task") {
+        return res
+          .status(400)
+          .json({ error: "A subtask's parent must be a Task." });
+      }
+    } else if (parentTaskId && mongoose.Types.ObjectId.isValid(parentTaskId)) {
       const parentTask = await Task.findById(parentTaskId)
         .select("projectId")
         .lean();
@@ -189,7 +212,7 @@ const validateTaskAssignment = async (req, res, next) => {
           .status(400)
           .json({
             error:
-              "Child issue and parent Epic must belong to the same project.",
+              "Child issue and parent item must belong to the same project.",
           });
       }
     }

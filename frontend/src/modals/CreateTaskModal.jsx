@@ -135,12 +135,16 @@ export default function CreateTaskModal({
     (project) => getId(project) === projectId,
   );
 
-  const availableEpics = fetchedTasks.filter(
-    (t) =>
-      ["epic", "story", "task", "subtask"].includes(
-        String(t.type || "").toLowerCase(),
-      ) && String(t.projectId?._id || t.projectId || "") === String(projectId),
-  );
+  const eligibleParents = fetchedTasks.filter((t) => {
+    const tType = String(t.type || "").toLowerCase();
+    const matchesProject =
+      String(t.projectId?._id || t.projectId || "") === String(projectId);
+    if (!matchesProject) return false;
+    if (type === "subtask") {
+      return tType === "task";
+    }
+    return ["epic", "story", "task"].includes(tType);
+  });
   const availableDependencies = fetchedTasks.filter(
     (t) =>
       getId(t) !== "" &&
@@ -201,19 +205,21 @@ export default function CreateTaskModal({
   const formValid =
     type === "epic"
       ? Boolean(projectId && title.trim() && assigneeIds.length === 1)
-      : Boolean(
-          projectId &&
-          title.trim() &&
-          (type !== "story" || acceptanceCriteria.trim()) &&
-          (!sprintId ||
-            (selectedSprint &&
-              dueDate &&
-              assigneeIds.length > 0 &&
-              assigneeIds.every((id) =>
-                eligibleAssignees.some((user) => getId(user) === id),
-              ) &&
-              !dateValidationError)),
-        );
+      : type === "subtask"
+        ? Boolean(projectId && title.trim() && parentTaskId)
+        : Boolean(
+            projectId &&
+            title.trim() &&
+            (type !== "story" || acceptanceCriteria.trim()) &&
+            (!sprintId ||
+              (selectedSprint &&
+                dueDate &&
+                assigneeIds.length > 0 &&
+                assigneeIds.every((id) =>
+                  eligibleAssignees.some((user) => getId(user) === id),
+                ) &&
+                !dateValidationError)),
+          );
 
   const handleSprintChange = (nextSprintId) => {
     setSprintId(nextSprintId);
@@ -384,24 +390,31 @@ export default function CreateTaskModal({
             {type !== "epic" && (
               <div>
                 <label className={labelClass}>
-                  Parent Work Item (Optional)
+                  {type === "subtask"
+                    ? "Parent Task *"
+                    : "Parent Work Item (Optional)"}
                 </label>
                 <select
                   value={parentTaskId}
                   onChange={(e) => setParentTaskId(e.target.value)}
                   className={inputClass}
                   disabled={!projectId}
+                  required={type === "subtask"}
                 >
-                  <option value="">No Parent Epic</option>
-                  {availableEpics.map((epic) => (
-                    <option key={epic._id} value={epic._id}>
-                      {epic.epicCode || epic.taskId}: {epic.title}
+                  <option value="">
+                    {type === "subtask"
+                      ? "Select Parent Task"
+                      : "No Parent Epic"}
+                  </option>
+                  {eligibleParents.map((item) => (
+                    <option key={item._id} value={item._id}>
+                      {item.taskId}: {item.title}
                     </option>
                   ))}
                 </select>
                 {!projectId && (
                   <p className="mt-1 text-[10px] text-amber-700">
-                    Select a project first to load eligible parent epics.
+                    Select a project first to load eligible parents.
                   </p>
                 )}
               </div>
