@@ -260,11 +260,16 @@ class EmployeeService {
 
     let avatar = "";
     if (file) {
-      const cloudinaryResult = await uploadToCloudinary(
-        file.path,
-        "kaizensprint_avatars",
-      );
-      if (cloudinaryResult) avatar = `${cloudinaryResult}?v=${Date.now()}`;
+      try {
+        const cloudinaryResult = await uploadToCloudinary(
+          file.path,
+          "kaizensprint_avatars",
+        );
+        if (cloudinaryResult) avatar = `${cloudinaryResult}?v=${Date.now()}`;
+      } catch (uploadErr) {
+        console.warn("[Cloudinary Warning] Falling back to default avatar due to upload error:", uploadErr.message);
+        avatar = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150";
+      }
     }
     const organizationSettings = await Setting.findOne()
       .select("workingDays.standardHoursPerDay")
