@@ -231,7 +231,11 @@ export default function Sidebar({ currentUser, handleLogout }) {
                   icon={<Briefcase className="w-4 h-4" />}
                   label="Projects"
                   to="/admin/projects"
-                  active={pathname.startsWith("/admin/projects")}
+                  active={
+                    pathname === "/admin/projects" ||
+                    (pathname.startsWith("/admin/projects") &&
+                      !pathname.endsWith("/board"))
+                  }
                   collapsed={collapsed}
                 />
                 <SidebarItem
@@ -244,15 +248,24 @@ export default function Sidebar({ currentUser, handleLogout }) {
                 <SidebarItem
                   icon={<Activity className="w-4 h-4" />}
                   label="Epics"
-                  to="/admin/tasks"
-                  active={pathname.startsWith("/admin/tasks")}
+                  to="/admin/tasks?type=epic"
+                  active={
+                    pathname === "/admin/tasks" &&
+                    location.search.includes("type=epic")
+                  }
                   collapsed={collapsed}
                 />
                 <SidebarItem
                   icon={<FileText className="w-4 h-4" />}
                   label="Backlog"
                   to="/admin/tasks"
-                  active={pathname === "/admin/tasks"}
+                  active={
+                    pathname === "/admin/tasks" &&
+                    (!location.search ||
+                      location.search.includes("type=backlog") ||
+                      (!location.search.includes("type=epic") &&
+                        !location.search.includes("type=task")))
+                  }
                   collapsed={collapsed}
                 />
                 <SidebarItem
@@ -266,17 +279,17 @@ export default function Sidebar({ currentUser, handleLogout }) {
                   icon={<Kanban className="w-4 h-4" />}
                   label="Sprint Board"
                   to="/admin/projects"
-                  active={
-                    pathname.startsWith("/admin/projects") &&
-                    pathname.endsWith("/board")
-                  }
+                  active={pathname.endsWith("/board")}
                   collapsed={collapsed}
                 />
                 <SidebarItem
                   icon={<CheckSquare className="w-4 h-4" />}
                   label="Tasks"
-                  to="/admin/tasks"
-                  active={pathname.startsWith("/admin/tasks")}
+                  to="/admin/tasks?type=task"
+                  active={
+                    pathname === "/admin/tasks" &&
+                    location.search.includes("type=task")
+                  }
                   collapsed={collapsed}
                 />
                 <SidebarItem

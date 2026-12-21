@@ -20,7 +20,7 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import EditTaskModal from "../modals/EditTaskModal";
 import CreateTaskModal from "../modals/CreateTaskModal";
 import ConfirmModal from "../modals/ConfirmModal";
@@ -121,6 +121,17 @@ export default function TaskBacklogView({
   const [bulkStatus, setBulkStatus] = useState("");
   const [bulkAssignee, setBulkAssignee] = useState("");
   const [sortBy, setSortBy] = useState("order");
+
+  const location = useLocation();
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const type = params.get("type");
+    if (type) {
+      setFilterType(type);
+    } else {
+      setFilterType("all");
+    }
+  }, [location.search]);
 
   useEffect(() => {
     if (fixedProjectId) {

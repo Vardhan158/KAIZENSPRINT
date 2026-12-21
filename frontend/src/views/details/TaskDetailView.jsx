@@ -603,6 +603,12 @@ export default function TaskDetailView({
                 </>
               )}
               <div className="flex justify-between pb-2 border-b border-slate-100">
+                <span className="text-[#475569]">Planned Start Date:</span>
+                <span className="font-bold text-slate-700">
+                  {task.startDate || "Not set"}
+                </span>
+              </div>
+              <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Due Date:</span>
                 <span className="font-bold text-amber-700">
                   {task.dueDate || "Not set"}
