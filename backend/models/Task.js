@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Sprint = require('./Sprint');
 const Project = require('./Project');
+const User = require('./User');
 const { getTaskAssigneeIds } = require('../utils/taskAssigneeQuery');
 const { getStatusFromTaskCompletions } = require('../utils/taskCompletion');
 
@@ -24,8 +25,12 @@ const commentSchema = new mongoose.Schema({
 const workLogSchema = new mongoose.Schema({
   author: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   hours: Number,
+  workDate: { type: Date, default: Date.now },
+  startedAt: { type: Date, default: null },
+  endedAt: { type: Date, default: null },
   note: { type: String, default: '' },
   description: { type: String, default: '' },
+  auditHistory: [{ action: String, performedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, details: String, timestamp: { type: Date, default: Date.now } }],
   createdAt: { type: Date, default: Date.now },
   loggedAt: { type: Date, default: Date.now }
 });
@@ -54,6 +59,7 @@ const assigneeCompletionSchema = new mongoose.Schema({
 
 const taskSchema = new mongoose.Schema({
   taskId: { type: String, required: true, unique: true },
+  epicCode: { type: String, unique: true, sparse: true },
   title: { type: String, required: true },
   description: { type: String, default: '' },
   acceptanceCriteria: { type: String, default: '' },
@@ -70,14 +76,17 @@ const taskSchema = new mongoose.Schema({
   reviewerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   parentTaskId: { type: mongoose.Schema.Types.ObjectId, ref: 'Task', default: null },
   epicName: { type: String, default: 'General Epic' },
-  status: { type: String, enum: ['backlog', 'todo', 'in_progress', 'review', 'testing', 'done'], default: 'todo' },
+  status: { type: String, enum: ['backlog', 'todo', 'in_progress', 'review', 'testing', 'done', 'archived'], default: 'todo' },
+  completedAt: { type: Date, default: null },
+  isBlocked: { type: Boolean, default: false },
+  blockReason: { type: String, default: '' },
   priority: { type: String, enum: ['low', 'medium', 'high', 'urgent', 'critical'], default: 'medium' },
   storyPoints: {
     type: Number,
     enum: [0, 1, 2, 3, 5, 8, 13, 21],
-    default: function() { return String(this.type || '').toLowerCase() === 'epic' ? 0 : 3; }
+    default: function() { return String(this.type || '').toLowerCase() === 'epic' ? 0 : undefined; }
   },
-  estimatedHours: { type: Number, default: 0 },
+  estimatedHours: { type: Number, default: undefined, min: 0 },
   startDate: String,
   dueDate: {
     type: String,
@@ -139,6 +148,26 @@ taskSchema.pre('save', async function validateSprintProjectAssociation() {
   }
 });
 
+taskSchema.pre('save', async function enforceCoreWorkItemRules() {
+  const project = await Project.findById(this.projectId).select('_id lead members').lean();
+  if (!project) throw new Error('Every work item must be associated with a valid project.');
+  if (this.isBlocked && !String(this.blockReason || '').trim()) throw new Error('Blocked work items require a blocker reason.');
+  if (this.parentTaskId) {
+    const parent = await this.constructor.findById(this.parentTaskId).select('_id projectId').lean();
+    if (!parent) throw new Error('Parent work item was not found.');
+    if (String(parent.projectId) !== String(this.projectId)) throw new Error('Parent and child work items must belong to the same project.');
+    if (String(parent._id) === String(this._id)) throw new Error('A work item cannot be its own parent.');
+  }
+  if (this.isNew || this.isModified('assigneeIds') || this.isModified('assigneeId')) {
+    const assigneeIds = getTaskAssigneeIds(this);
+    const projectMembers = new Set([...(project.members || []).map(String), ...(project.lead ? [String(project.lead)] : [])]);
+    if (assigneeIds.some(id => !projectMembers.has(String(id)))) throw new Error('Assignees must be authorized members of the work item project.');
+    const employees = await User.find({ _id: { $in: assigneeIds } }).select('_id role accountStatus status deletedAt').lean();
+    const activeIds = new Set(employees.filter(employee => ['employee', 'admin'].includes(String(employee.role || '').toLowerCase()) && !employee.deletedAt && !['inactive', 'archived'].includes(String(employee.accountStatus || '').toLowerCase()) && !['inactive', 'archived'].includes(String(employee.status || '').toLowerCase())).map(employee => String(employee._id)));
+    if (assigneeIds.some(id => !activeIds.has(String(id)))) throw new Error('Inactive employees cannot receive work assignments.');
+  }
+});
+
 taskSchema.pre('save', function syncAssigneeCompletions() {
   if (this.isModified('assigneeIds')) {
     const currentCompletions = this.assigneeCompletions || [];
@@ -160,6 +189,44 @@ taskSchema.pre('save', function syncSharedTaskStatus() {
   const assignedIds = getTaskAssigneeIds(this);
   if (!assignedIds.length) return;
   this.status = getStatusFromTaskCompletions(this, assignedIds);
+});
+
+taskSchema.pre('save', function maintainCompletionTimestamp() {
+  if (String(this.status || '').toLowerCase() === 'done') {
+    if (!this.completedAt) this.completedAt = new Date();
+  } else if (this.isModified('status')) {
+    this.completedAt = null;
+  }
+});
+
+taskSchema.pre('findOneAndUpdate', async function maintainUpdatedTaskRules() {
+  const update = this.getUpdate() || {};
+  const fields = update.$set || update;
+  const current = await this.model.findOne(this.getFilter()).select('projectId parentTaskId status completedAt isBlocked blockReason').lean();
+  if (!current) return;
+  const projectId = fields.projectId ?? current.projectId;
+  if (!projectId || !await Project.exists({ _id: projectId })) throw new Error('Every work item must be associated with a valid project.');
+  const blocked = fields.isBlocked ?? current.isBlocked;
+  const reason = fields.blockReason ?? current.blockReason;
+  if (blocked && !String(reason || '').trim()) throw new Error('Blocked work items require a blocker reason.');
+  const parentTaskId = fields.parentTaskId ?? current.parentTaskId;
+  if (parentTaskId) {
+    const parent = await this.model.findById(parentTaskId).select('projectId').lean();
+    if (!parent || String(parent.projectId) !== String(projectId)) throw new Error('Parent and child work items must belong to the same project.');
+  }
+  if (fields.assigneeIds !== undefined || fields.assigneeId !== undefined) {
+    const assigneeIds = fields.assigneeIds || (fields.assigneeId ? [fields.assigneeId] : []);
+    const project = await Project.findById(projectId).select('lead members').lean();
+    const members = new Set([...(project?.members || []).map(String), ...(project?.lead ? [String(project.lead)] : [])]);
+    if (assigneeIds.some(id => !members.has(String(id)))) throw new Error('Assignees must be authorized members of the work item project.');
+    const employees = await User.find({ _id: { $in: assigneeIds } }).select('_id role accountStatus status deletedAt').lean();
+    const activeIds = new Set(employees.filter(employee => ['employee', 'admin'].includes(String(employee.role || '').toLowerCase()) && !employee.deletedAt && !['inactive', 'archived'].includes(String(employee.accountStatus || '').toLowerCase()) && !['inactive', 'archived'].includes(String(employee.status || '').toLowerCase())).map(employee => String(employee._id)));
+    if (assigneeIds.some(id => !activeIds.has(String(id)))) throw new Error('Inactive employees cannot receive work assignments.');
+  }
+  const status = fields.status;
+  if (String(status || '').toLowerCase() === 'done' && !current.completedAt) fields.completedAt = new Date();
+  else if (status !== undefined && String(status).toLowerCase() !== 'done') fields.completedAt = null;
+  this.setUpdate(update);
 });
 
 taskSchema.pre(['findOneAndUpdate', 'updateOne', 'updateMany', 'findOneAndDelete', 'deleteOne', 'deleteMany'], async function protectCompletedSprintTasks() {
