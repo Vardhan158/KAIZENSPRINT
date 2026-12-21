@@ -42,9 +42,15 @@ const authorizeProjectMembers = async (req, res, next) => {
   const ids = [...new Set([lead, ...(Array.isArray(members) ? members : [])].filter(Boolean))];
   if (!ids.length) return next();
   try {
-    if (!ids.every(id => mongoose.isObjectIdOrHexString(id))
-        || await User.countDocuments({ _id: { $in: ids }, organizationId: req.user.organizationId }) !== ids.length) {
+    if (!ids.every(id => mongoose.isObjectIdOrHexString(id))) {
       return res.status(404).json({ error: 'Project member not found' });
+    }
+    const query = { _id: { $in: ids } };
+    if (req.user.organizationId) query.organizationId = req.user.organizationId;
+    const users = await User.find(query).select('_id role accountStatus status deletedAt').lean();
+    if (users.length !== ids.length) return res.status(404).json({ error: 'Project member not found' });
+    if (users.some(user => !['employee', 'admin'].includes(String(user.role || '').toLowerCase()) || user.deletedAt || ['inactive', 'archived'].includes(String(user.accountStatus || '').toLowerCase()) || ['inactive', 'archived'].includes(String(user.status || '').toLowerCase()))) {
+      return res.status(400).json({ error: 'Project members and the project lead must be active employees or administrators.' });
     }
     next();
   } catch (error) {
@@ -89,10 +95,9 @@ const authorizeIssueModification = async (req, res, next) => {
     if (!task) return res.status(404).json({ error: 'Task not found' });
 
     const isAssignee = getTaskAssigneeIds(task).includes(String(req.user.id));
-    const isReporter = task.reporterId && String(task.reporterId._id || task.reporterId) === String(req.user.id);
 
-    if (!isAssignee && !isReporter) {
-      return res.status(403).json({ error: 'Forbidden: You are not authorized to modify another employee’s task.' });
+    if (!isAssignee || String(task.type || '').toLowerCase() === 'epic') {
+      return res.status(403).json({ error: 'Employees can only modify work items assigned to them.' });
     }
     next();
   } catch (err) {
