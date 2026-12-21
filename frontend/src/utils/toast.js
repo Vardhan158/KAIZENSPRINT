@@ -1,9 +1,9 @@
-import { toast as sonnerToast } from 'sonner';
+import { toast as sonnerToast } from "sonner";
 
 const activeToasts = new Set();
 const TOAST_DURATION = 4000;
 
-const showToast = (type, message, description = '') => {
+const showToast = (type, message, description = "") => {
   if (!message) return;
   const toastKey = `${type}:${message}:${description}`;
 
@@ -20,20 +20,20 @@ const showToast = (type, message, description = '') => {
     dismissible: true,
     description: description || undefined,
     onDismiss: () => activeToasts.delete(toastKey),
-    onAutoClose: () => activeToasts.delete(toastKey)
+    onAutoClose: () => activeToasts.delete(toastKey),
   };
 
   switch (type) {
-    case 'success':
+    case "success":
       sonnerToast.success(message, opts);
       break;
-    case 'error':
+    case "error":
       sonnerToast.error(message, opts);
       break;
-    case 'warning':
+    case "warning":
       sonnerToast.warning(message, opts);
       break;
-    case 'info':
+    case "info":
     default:
       sonnerToast.info(message, opts);
       break;
@@ -41,10 +41,10 @@ const showToast = (type, message, description = '') => {
 };
 
 export const toast = {
-  success: (message, description) => showToast('success', message, description),
-  error: (message, description) => showToast('error', message, description),
-  warning: (message, description) => showToast('warning', message, description),
-  info: (message, description) => showToast('info', message, description)
+  success: (message, description) => showToast("success", message, description),
+  error: (message, description) => showToast("error", message, description),
+  warning: (message, description) => showToast("warning", message, description),
+  info: (message, description) => showToast("info", message, description),
 };
 
 export default toast;

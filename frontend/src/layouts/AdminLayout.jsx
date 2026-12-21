@@ -1,8 +1,16 @@
-import React from 'react';
-import Sidebar from '../components/Sidebar';
-import NotificationDropdown from '../components/NotificationDropdown';
+import React from "react";
+import Sidebar from "../components/Sidebar";
+import NotificationDropdown from "../components/NotificationDropdown";
 
-export default function AdminLayout({ children, currentUser, handleLogout, token, onOpenTaskModal, onOpenUserModal, onOpenSprintModal }) {
+export default function AdminLayout({
+  children,
+  currentUser,
+  handleLogout,
+  token,
+  onOpenTaskModal,
+  onOpenUserModal,
+  onOpenSprintModal,
+}) {
   return (
     <div className="min-h-screen cinematic-bg flex">
       <Sidebar
@@ -46,9 +54,7 @@ export default function AdminLayout({ children, currentUser, handleLogout, token
           </div>
         </header>
 
-        <div className="p-8 max-w-7xl w-full mx-auto space-y-8">
-          {children}
-        </div>
+        <div className="p-8 max-w-7xl w-full mx-auto space-y-8">{children}</div>
       </main>
     </div>
   );

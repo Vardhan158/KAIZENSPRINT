@@ -1,5 +1,5 @@
-import React from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import React from "react";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 
 export default function ProtectedRoute({ token, currentUser, requiredRole }) {
   const location = useLocation();
@@ -9,7 +9,7 @@ export default function ProtectedRoute({ token, currentUser, requiredRole }) {
 
   if (requiredRole && currentUser.role !== requiredRole) {
     // If employee tries accessing admin route, redirect to employee dashboard
-    if (currentUser.role === 'employee') {
+    if (currentUser.role === "employee") {
       return <Navigate to="/employee/dashboard" replace />;
     }
   }

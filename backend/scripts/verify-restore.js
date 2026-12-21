@@ -1,12 +1,14 @@
 /**
  * Backup Restorability Verification Script
- * Reads JSON backups from C:/KaizenSprint_Backups, validates JSON integrity,
+ * Reads Extended JSON snapshots, validates JSON integrity,
  * and validates document structure against Mongoose schemas (without modifying live DB).
  */
 
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
+const os = require('os');
+const { EJSON } = require('bson');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
 const Project = require('../models/Project');
@@ -22,7 +24,11 @@ const modelMap = {
 };
 
 async function verifyRestore() {
-  const backupDir = 'C:/KaizenSprint_Backups';
+  const backupRoot = process.env.BACKUP_DIR || path.join(os.homedir(), 'KaizenSprint_Backups');
+  const snapshots = fs.existsSync(backupRoot)
+    ? fs.readdirSync(backupRoot, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => path.join(backupRoot, entry.name)).sort().reverse()
+    : [];
+  const backupDir = process.env.BACKUP_PATH || (snapshots.find(directory => fs.readdirSync(directory).some(file => file.endsWith('.json'))) || backupRoot);
   console.log(`[VerifyRestore] Inspecting backups in: ${backupDir}`);
 
   if (!fs.existsSync(backupDir)) {
@@ -30,17 +36,26 @@ async function verifyRestore() {
     process.exit(1);
   }
 
-  const files = fs.readdirSync(backupDir).filter(f => f.endsWith('.json'));
-  console.log(`[VerifyRestore] Found ${files.length} backup files:`, files);
+  const manifestPath = path.join(backupDir, 'backup-manifest.json');
+  if (!fs.existsSync(manifestPath)) throw new Error('Snapshot manifest is missing.');
+  const manifest = EJSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  if (!Array.isArray(manifest.collections) || manifest.failedCollections?.length) throw new Error('Snapshot manifest reports a partial or invalid backup.');
+  const files = fs.readdirSync(backupDir).filter(file => file.endsWith('.json') && file !== 'backup-manifest.json');
+  console.log(`[VerifyRestore] Found ${files.length} collection files:`, files);
+  if (!files.length) throw new Error('No collection snapshot files were found.');
+  const missingCollectionFiles = manifest.collections.filter(collection => !files.includes(`${collection}.json`));
+  if (missingCollectionFiles.length) throw new Error(`Snapshot is missing collection files: ${missingCollectionFiles.join(', ')}`);
 
   let totalDocuments = 0;
   let validDocuments = 0;
+  let invalidDocuments = 0;
 
   for (const file of files) {
     const filePath = path.join(backupDir, file);
     try {
       const rawData = fs.readFileSync(filePath, 'utf8');
-      const docs = JSON.parse(rawData);
+      const docs = EJSON.parse(rawData);
+      if (!Array.isArray(docs)) throw new Error('Backup file root must be a JSON array.');
       console.log(`[VerifyRestore] File "${file}": Parsed successfully (${docs.length} documents).`);
       totalDocuments += docs.length;
 
@@ -54,17 +69,18 @@ async function verifyRestore() {
             if (!validationError) {
               validDocuments++;
             } else {
-              console.warn(`[VerifyRestore] Schema warning in ${file} for doc ID ${doc._id}:`, validationError.message);
-              // Still count as restored/valid if legacy shape
-              validDocuments++;
+              console.error(`[VerifyRestore] Schema validation failed in ${file} for doc ID ${doc._id}:`, validationError.message);
+              invalidDocuments++;
             }
           } catch (valErr) {
-            console.warn(`[VerifyRestore] Validation exception in ${file}:`, valErr.message);
+            console.error(`[VerifyRestore] Validation failed in ${file}:`, valErr.message);
+            invalidDocuments++;
           }
         }
       }
     } catch (parseErr) {
-      console.error(`[VerifyRestore] ERROR: Failed to parse JSON for ${file}:`, parseErr.message);
+      console.error(`[VerifyRestore] ERROR: Failed to parse backup for ${file}:`, parseErr.message);
+      invalidDocuments++;
     }
   }
 
@@ -72,8 +88,12 @@ async function verifyRestore() {
   console.log(`Total Backup Files Verified: ${files.length}`);
   console.log(`Total Documents Checked: ${totalDocuments}`);
   console.log(`Successfully Validated Documents: ${validDocuments}`);
-  console.log('[VerifyRestore] Backup completeness and restorability check PASSED successfully.');
+  console.log(`Invalid Documents or Files: ${invalidDocuments}`);
+  if (invalidDocuments) throw new Error('Backup verification failed.');
+  console.log('[VerifyRestore] Backup structure and schema checks passed.');
 }
+
+module.exports = { verifyRestore };
 
 if (require.main === module) {
   verifyRestore().catch(err => {
