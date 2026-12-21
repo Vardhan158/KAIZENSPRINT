@@ -99,6 +99,10 @@ const createTask = async (req, res) => {
     const normalizedDueDate = dueDate ? normalizeTaskDate(dueDate) : '';
     const normalizedStartDate = startDate ? normalizeTaskDate(startDate) : null;
     const hours = Number(estimatedHours) || 0;
+    const normalizedPriority = String(priority || 'medium').toLowerCase();
+    if (!['low', 'medium', 'high', 'urgent', 'critical'].includes(normalizedPriority)) {
+      return res.status(400).json({ error: 'Invalid task priority value.' });
+    }
 
     const hasSprint = Boolean(sprintId && mongoose.Types.ObjectId.isValid(sprintId));
     if (!cleanTitle || !mongoose.Types.ObjectId.isValid(projectId) || (!isEpic && hasSprint && (!normalizedDueDate || !String(acceptanceCriteria || '').trim())) || (isBlocked && !String(blockReason || '').trim())) {
@@ -267,7 +271,13 @@ const updateTask = async (req, res) => {
     const updates = {};
     if (title !== undefined) updates.title = String(title).trim();
     if (description !== undefined) updates.description = String(description).trim();
-    if (priority !== undefined) updates.priority = priority;
+    if (priority !== undefined) {
+      const p = String(priority).toLowerCase();
+      if (!['low', 'medium', 'high', 'urgent', 'critical'].includes(p)) {
+        return res.status(400).json({ error: 'Invalid task priority value.' });
+      }
+      updates.priority = p;
+    }
     if (storyPoints !== undefined) updates.storyPoints = storyPoints === '' || storyPoints === null ? null : Number(storyPoints);
     if (type !== undefined) updates.type = type;
     if (sprintId !== undefined) {
@@ -282,7 +292,11 @@ const updateTask = async (req, res) => {
     }
     if (dueDate !== undefined) updates.dueDate = normalizeTaskDate(dueDate);
     if (startDate !== undefined) updates.startDate = normalizeTaskDate(startDate);
-    if (estimatedHours !== undefined) updates.estimatedHours = estimatedHours === '' || estimatedHours === null ? null : Number(estimatedHours);
+    if (estimatedHours !== undefined) {
+      const hrs = Number(estimatedHours);
+      if (Number.isNaN(hrs) || hrs < 0) return res.status(400).json({ error: 'Estimated hours must be a non-negative number.' });
+      updates.estimatedHours = hrs === '' || hrs === null ? null : hrs;
+    }
     if (isBlocked !== undefined) {
       if (Boolean(isBlocked) && !String(blockReason || task.blockReason || '').trim()) return res.status(400).json({ error: 'Enter a blocker reason before marking this task blocked.' });
       updates.isBlocked = Boolean(isBlocked);
