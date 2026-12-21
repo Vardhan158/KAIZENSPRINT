@@ -123,7 +123,9 @@ const updateProfile = async (req, res) => {
           "kaizensprint_avatars",
         );
         if (cloudinaryResult) {
-          updates.avatar = `${cloudinaryResult}?v=${Date.now()}`;
+          updates.avatar = cloudinaryResult.startsWith("data:")
+            ? cloudinaryResult
+            : `${cloudinaryResult}?v=${Date.now()}`;
         }
       } catch (uploadErr) {
         return res

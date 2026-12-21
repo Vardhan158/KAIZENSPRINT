@@ -501,7 +501,9 @@ class EmployeeService {
           "kaizensprint_avatars",
         );
         if (cloudinaryResult) {
-          updates.avatar = `${cloudinaryResult}?v=${Date.now()}`;
+          updates.avatar = cloudinaryResult.startsWith("data:")
+            ? cloudinaryResult
+            : `${cloudinaryResult}?v=${Date.now()}`;
         }
       } catch (uploadErr) {
         throw new Error(`Profile photo upload failed: ${uploadErr.message}`);

@@ -101,13 +101,12 @@ export default function EmployeeProfileView({
         throw new Error(data.error || "Failed to update profile details.");
       setPhoto(null);
       setPreview(data.avatar || preview);
-      setProfileUser((value) => ({ ...value, ...data }));
-      localStorage.setItem(
-        "jira_user",
-        JSON.stringify({ ...profileUser, ...data }),
-      );
+      const updatedUser = { ...profileUser, ...data };
+      setProfileUser(updatedUser);
+      localStorage.setItem("jira_user", JSON.stringify(updatedUser));
+      window.dispatchEvent(new Event("jira_user_updated"));
       toast.success("Profile details updated successfully!");
-      fetchAllData();
+      if (fetchAllData) await fetchAllData();
     } catch (error) {
       toast.error(error.message || "Profile update failed.");
     } finally {
