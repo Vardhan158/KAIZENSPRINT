@@ -1,16 +1,16 @@
-const Sprint = require('../models/Sprint');
+const Sprint = require("../models/Sprint");
 
 class SprintRepository {
   static async findAll() {
     return Sprint.find()
-      .populate('projectId')
-      .populate('members', 'name email avatar designation');
+      .populate("projectId")
+      .populate("members", "name email avatar designation");
   }
 
   static async findById(id) {
     return Sprint.findById(id)
-      .populate('projectId')
-      .populate('members', 'name email avatar designation');
+      .populate("projectId")
+      .populate("members", "name email avatar designation");
   }
 
   static async create(sprintData) {
@@ -19,12 +19,15 @@ class SprintRepository {
 
   static async updateById(id, updates) {
     return Sprint.findByIdAndUpdate(id, updates, { new: true })
-      .populate('projectId')
-      .populate('members', 'name email avatar designation');
+      .populate("projectId")
+      .populate("members", "name email avatar designation");
   }
 
   static async markActiveSprintsCompleted(projectId) {
-    return Sprint.updateMany({ projectId, status: 'active' }, { status: 'completed' });
+    return Sprint.updateMany(
+      { projectId, status: "active" },
+      { status: "completed" },
+    );
   }
 }
 

@@ -5,7 +5,7 @@ class SprintDomain {
   }
 
   static isSprintActive(status) {
-    return status === 'active';
+    return status === "active";
   }
 }
 

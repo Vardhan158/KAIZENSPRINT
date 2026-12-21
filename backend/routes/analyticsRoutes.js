@@ -1,9 +1,9 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const { getWorkloadAnalytics } = require('../controllers/analyticsController');
-const { requireAdmin } = require('../middleware/authorization');
-const { authenticateToken } = require('../middleware/auth');
+const { getWorkloadAnalytics } = require("../controllers/analyticsController");
+const { requireAdmin } = require("../middleware/authorization");
+const { authenticateToken } = require("../middleware/auth");
 
-router.get('/workload', authenticateToken, requireAdmin, getWorkloadAnalytics);
+router.get("/workload", authenticateToken, requireAdmin, getWorkloadAnalytics);
 
 module.exports = router;

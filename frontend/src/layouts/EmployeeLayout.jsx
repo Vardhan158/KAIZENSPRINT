@@ -1,8 +1,13 @@
-import React from 'react';
-import Sidebar from '../components/Sidebar';
-import NotificationDropdown from '../components/NotificationDropdown';
+import React from "react";
+import Sidebar from "../components/Sidebar";
+import NotificationDropdown from "../components/NotificationDropdown";
 
-export default function EmployeeLayout({ children, currentUser, handleLogout, token }) {
+export default function EmployeeLayout({
+  children,
+  currentUser,
+  handleLogout,
+  token,
+}) {
   return (
     <div className="min-h-screen cinematic-bg flex font-sans">
       <Sidebar

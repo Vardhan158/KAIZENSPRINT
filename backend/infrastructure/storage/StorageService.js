@@ -3,7 +3,7 @@ class StorageService {
     return {
       url: fileUrl,
       uploadedAt: new Date().toISOString(),
-      status: 'Stored'
+      status: "Stored",
     };
   }
 }

@@ -1,121 +1,173 @@
-import { useState, useEffect } from 'react';
-import { Activity, Search, Filter, Download, Eye, ShieldCheck, CheckCircle2, AlertTriangle, Clock, X } from 'lucide-react';
-import toast from '../utils/toast';
+import { useState, useEffect } from "react";
+import {
+  Activity,
+  Search,
+  Filter,
+  Download,
+  Eye,
+  ShieldCheck,
+  CheckCircle2,
+  AlertTriangle,
+  Clock,
+  X,
+} from "lucide-react";
+import toast from "../utils/toast";
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000/api";
 
 export default function AuditLogsView({ currentUser, token }) {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedModule, setSelectedModule] = useState('All');
-  const [selectedStatus, setSelectedStatus] = useState('All');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [employeeFilter, setEmployeeFilter] = useState('');
-  const [actionFilter, setActionFilter] = useState('');
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedModule, setSelectedModule] = useState("All");
+  const [selectedStatus, setSelectedStatus] = useState("All");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [employeeFilter, setEmployeeFilter] = useState("");
+  const [actionFilter, setActionFilter] = useState("");
   const [page, setPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [selectedLog, setSelectedLog] = useState(null);
   const pageSize = 15;
 
   useEffect(() => {
     fetchAuditLogs();
-  }, [token, selectedModule, searchQuery]);
+  }, [
+    token,
+    selectedModule,
+    searchQuery,
+    selectedStatus,
+    fromDate,
+    toDate,
+    employeeFilter,
+    actionFilter,
+    page,
+  ]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [
+    selectedModule,
+    searchQuery,
+    selectedStatus,
+    fromDate,
+    toDate,
+    employeeFilter,
+    actionFilter,
+  ]);
 
   const fetchAuditLogs = async () => {
     try {
       setLoading(true);
-      const url = `${API_BASE}/audit-logs?module=${selectedModule}&search=${encodeURIComponent(searchQuery)}`;
+      const params = new URLSearchParams({
+        module: selectedModule,
+        search: searchQuery,
+        status: selectedStatus,
+        from: fromDate,
+        to: toDate,
+        employee: employeeFilter,
+        action: actionFilter,
+        page: String(page),
+        limit: String(pageSize),
+      });
+      const url = `${API_BASE}/audit-logs?${params}`;
       const res = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
-        setLogs(await res.json());
+        const result = await res.json();
+        setLogs(result.logs || []);
+        setTotalCount(result.total || 0);
+        setTotalPages(result.pages || 1);
       }
     } catch (err) {
-      console.error('Failed to load audit logs', err);
-      toast.error('Failed to load audit logs.');
+      console.error("Failed to load audit logs", err);
+      toast.error("Failed to load audit logs.");
     } finally {
       setLoading(false);
     }
   };
 
   const handleClearFilters = () => {
-    setSearchQuery('');
-    setSelectedModule('All');
-    setSelectedStatus('All');
-    setFromDate('');
-    setToDate('');
-    setEmployeeFilter('');
-    setActionFilter('');
+    setSearchQuery("");
+    setSelectedModule("All");
+    setSelectedStatus("All");
+    setFromDate("");
+    setToDate("");
+    setEmployeeFilter("");
+    setActionFilter("");
     setPage(1);
-    toast.success('All filters cleared.');
+    toast.success("All filters cleared.");
   };
 
-  // Filtered & Paginated logs
-  const filteredLogs = logs.filter(l => {
-    const logDate = new Date(l.createdAt || Date.now());
-    if (fromDate && logDate < new Date(`${fromDate}T00:00:00`)) return false;
-    if (toDate && logDate > new Date(`${toDate}T23:59:59`)) return false;
-
-    if (employeeFilter.trim()) {
-      const actor = (l.userName || l.performedBy?.name || 'System').toLowerCase();
-      if (!actor.includes(employeeFilter.trim().toLowerCase())) return false;
-    }
-
-    if (actionFilter.trim()) {
-      const act = (l.action || '').toLowerCase();
-      if (!act.includes(actionFilter.trim().toLowerCase())) return false;
-    }
-
-    if (selectedStatus === 'Success' && (String(l.action).includes('FAIL') || String(l.action).includes('ERROR'))) return false;
-    if (selectedStatus === 'Failed' && !String(l.action).includes('FAIL') && !String(l.action).includes('ERROR')) return false;
-
-    return true;
-  });
-
-  const totalPages = Math.ceil(filteredLogs.length / pageSize) || 1;
-  const paginatedLogs = filteredLogs.slice((page - 1) * pageSize, page * pageSize);
+  const filteredLogs = logs;
+  const paginatedLogs = logs;
 
   const handleExportCsv = () => {
-    if (filteredLogs.length === 0) {
-      toast.warning('No audit logs available to export with current filters.');
+    if (totalCount === 0) {
+      toast.warning("No audit logs available to export with current filters.");
       return;
     }
-    const headers = ['Timestamp', 'Employee', 'Role', 'Module', 'Action', 'Description', 'Status'];
-    const rows = filteredLogs.map(l => [
-      new Date(l.createdAt || Date.now()).toISOString(),
-      `"${l.userName || l.performedBy?.name || 'System'}"`,
-      `"${l.performedBy?.role || 'Admin'}"`,
-      `"${l.module || 'General'}"`,
-      `"${l.action}"`,
-      `"${(l.details || '').replace(/"/g, '""')}"`,
-      `"${String(l.action).includes('FAIL') ? 'Failed' : 'Success'}"`
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `audit_logs_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Filtered audit logs exported as CSV successfully!');
+    const params = new URLSearchParams({
+      module: selectedModule,
+      search: searchQuery,
+      status: selectedStatus,
+      from: fromDate,
+      to: toDate,
+      employee: employeeFilter,
+      action: actionFilter,
+      export: "csv",
+    });
+    fetch(`${API_BASE}/audit-logs?${params}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((response) => response.blob())
+      .then((blob) => {
+        const encodedUri = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute(
+          "download",
+          `audit_logs_${new Date().toISOString().slice(0, 10)}.csv`,
+        );
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(encodedUri);
+      });
+    toast.success("Filtered audit logs exported as CSV successfully!");
   };
 
   // Summary Metrics
-  const totalActivities = logs.length;
-  const successfulActions = logs.filter(l => !String(l.action).includes('FAIL') && !String(l.action).includes('ERROR')).length;
-  const failedActions = logs.filter(l => String(l.action).includes('FAIL') || String(l.action).includes('ERROR')).length;
-  const securityEvents = logs.filter(l => l.module === 'Auth' || l.module === 'Security' || String(l.action).includes('PASSWORD') || String(l.action).includes('LOGIN')).length;
+  const totalActivities = totalCount;
+  const successfulActions = logs.filter(
+    (l) =>
+      !String(l.action).includes("FAIL") && !String(l.action).includes("ERROR"),
+  ).length;
+  const failedActions = logs.filter(
+    (l) =>
+      String(l.action).includes("FAIL") || String(l.action).includes("ERROR"),
+  ).length;
+  const securityEvents = logs.filter(
+    (l) =>
+      l.module === "Auth" ||
+      l.module === "Security" ||
+      String(l.action).includes("PASSWORD") ||
+      String(l.action).includes("LOGIN"),
+  ).length;
 
-  if (currentUser?.role !== 'admin') {
+  if (currentUser?.role !== "admin") {
     return (
       <div className="rounded-2xl p-12 border border-slate-200 bg-white shadow-sm text-center space-y-3 font-sans">
         <ShieldCheck className="w-12 h-12 text-rose-600 mx-auto" />
-        <h3 className="text-lg font-bold text-[#0F172A]">Admin Access Required</h3>
-        <p className="text-xs text-[#475569]">Audit logs are restricted to system administrators with read-only access privileges.</p>
+        <h3 className="text-lg font-bold text-[#0F172A]">
+          Admin Access Required
+        </h3>
+        <p className="text-xs text-[#475569]">
+          Audit logs are restricted to system administrators with read-only
+          access privileges.
+        </p>
       </div>
     );
   }
@@ -125,8 +177,13 @@ export default function AuditLogsView({ currentUser, token }) {
       {/* Header Banner */}
       <div className="rounded-2xl p-6 border border-slate-200 bg-white shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-[#0F172A]">System Audit Logs & Security Trails</h2>
-          <p className="mt-1 text-sm text-[#475569]">Comprehensive read-only activity tracking across all modules derived live from MongoDB Atlas.</p>
+          <h2 className="text-2xl font-extrabold tracking-tight text-[#0F172A]">
+            System Audit Logs & Security Trails
+          </h2>
+          <p className="mt-1 text-sm text-[#475569]">
+            Comprehensive read-only activity tracking across all modules derived
+            live from MongoDB Atlas.
+          </p>
         </div>
 
         <button
@@ -142,20 +199,36 @@ export default function AuditLogsView({ currentUser, token }) {
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
         <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 shadow-xs">
-          <span className="text-[#475569] block font-medium">Total Activities</span>
-          <span className="text-2xl font-extrabold text-[#2563EB] mt-1 block">{totalActivities}</span>
+          <span className="text-[#475569] block font-medium">
+            Total Activities
+          </span>
+          <span className="text-2xl font-extrabold text-[#2563EB] mt-1 block">
+            {totalActivities}
+          </span>
         </div>
         <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 shadow-xs">
-          <span className="text-[#475569] block font-medium">Successful Actions</span>
-          <span className="text-2xl font-extrabold text-emerald-700 mt-1 block">{successfulActions}</span>
+          <span className="text-[#475569] block font-medium">
+            Successful Actions
+          </span>
+          <span className="text-2xl font-extrabold text-emerald-700 mt-1 block">
+            {successfulActions}
+          </span>
         </div>
         <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 shadow-xs">
-          <span className="text-[#475569] block font-medium">Failed Actions</span>
-          <span className="text-2xl font-extrabold text-rose-700 mt-1 block">{failedActions}</span>
+          <span className="text-[#475569] block font-medium">
+            Failed Actions
+          </span>
+          <span className="text-2xl font-extrabold text-rose-700 mt-1 block">
+            {failedActions}
+          </span>
         </div>
         <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 shadow-xs">
-          <span className="text-[#475569] block font-medium">Security Events</span>
-          <span className="text-2xl font-extrabold text-purple-700 mt-1 block">{securityEvents}</span>
+          <span className="text-[#475569] block font-medium">
+            Security Events
+          </span>
+          <span className="text-2xl font-extrabold text-purple-700 mt-1 block">
+            {securityEvents}
+          </span>
         </div>
       </div>
 
@@ -168,7 +241,7 @@ export default function AuditLogsView({ currentUser, token }) {
               type="text"
               placeholder="Search by action, user or details..."
               value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
+              onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-4 pl-10 text-xs text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
             />
           </div>
@@ -176,7 +249,7 @@ export default function AuditLogsView({ currentUser, token }) {
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
             <select
               value={selectedModule}
-              onChange={e => setSelectedModule(e.target.value)}
+              onChange={(e) => setSelectedModule(e.target.value)}
               className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
             >
               <option value="All">All Modules</option>
@@ -191,7 +264,7 @@ export default function AuditLogsView({ currentUser, token }) {
 
             <select
               value={selectedStatus}
-              onChange={e => setSelectedStatus(e.target.value)}
+              onChange={(e) => setSelectedStatus(e.target.value)}
               className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
             >
               <option value="All">All Statuses</option>
@@ -213,43 +286,51 @@ export default function AuditLogsView({ currentUser, token }) {
         {/* Secondary Filter Row: From Date, To Date, Employee, Action */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2 border-t border-slate-100 text-xs">
           <div>
-            <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wide mb-1">From Date</label>
+            <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wide mb-1">
+              From Date
+            </label>
             <input
               type="date"
               value={fromDate}
-              onChange={e => setFromDate(e.target.value)}
+              onChange={(e) => setFromDate(e.target.value)}
               className="w-full rounded-xl border border-slate-300 bg-white p-2 text-xs text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wide mb-1">To Date</label>
+            <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wide mb-1">
+              To Date
+            </label>
             <input
               type="date"
               value={toDate}
-              onChange={e => setToDate(e.target.value)}
+              onChange={(e) => setToDate(e.target.value)}
               className="w-full rounded-xl border border-slate-300 bg-white p-2 text-xs text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wide mb-1">Employee Filter</label>
+            <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wide mb-1">
+              Employee Filter
+            </label>
             <input
               type="text"
               placeholder="Filter by employee name..."
               value={employeeFilter}
-              onChange={e => setEmployeeFilter(e.target.value)}
+              onChange={(e) => setEmployeeFilter(e.target.value)}
               className="w-full rounded-xl border border-slate-300 bg-white p-2 text-xs text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wide mb-1">Action Filter</label>
+            <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wide mb-1">
+              Action Filter
+            </label>
             <input
               type="text"
               placeholder="Filter by action..."
               value={actionFilter}
-              onChange={e => setActionFilter(e.target.value)}
+              onChange={(e) => setActionFilter(e.target.value)}
               className="w-full rounded-xl border border-slate-300 bg-white p-2 text-xs text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
             />
           </div>
@@ -259,9 +340,13 @@ export default function AuditLogsView({ currentUser, token }) {
       {/* Audit Log Table */}
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
         {loading ? (
-          <div className="p-12 text-center text-xs text-[#475569]">Loading audit logs from MongoDB Atlas...</div>
+          <div className="p-12 text-center text-xs text-[#475569]">
+            Loading audit logs from MongoDB Atlas...
+          </div>
         ) : paginatedLogs.length === 0 ? (
-          <div className="p-12 text-center text-xs text-[#475569]">No audit log entries found matching criteria.</div>
+          <div className="p-12 text-center text-xs text-[#475569]">
+            No audit log entries found matching criteria.
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[950px] text-left text-xs">
@@ -279,32 +364,42 @@ export default function AuditLogsView({ currentUser, token }) {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {paginatedLogs.map((log, idx) => {
-                  const isFailed = String(log.action).includes('FAIL') || String(log.action).includes('ERROR');
+                  const isFailed =
+                    String(log.action).includes("FAIL") ||
+                    String(log.action).includes("ERROR");
                   return (
-                    <tr key={log._id || idx} className="hover:bg-blue-50/40 transition-colors">
+                    <tr
+                      key={log._id || idx}
+                      className="hover:bg-blue-50/40 transition-colors"
+                    >
                       <td className="px-4 py-3 font-mono text-slate-500 whitespace-nowrap">
                         {new Date(log.createdAt || Date.now()).toLocaleString()}
                       </td>
                       <td className="px-4 py-3 font-semibold text-[#0F172A]">
-                        {log.userName || log.performedBy?.name || 'System'}
+                        {log.userName || log.performedBy?.name || "System"}
                       </td>
                       <td className="px-4 py-3 text-[#475569] uppercase font-mono text-[10px]">
-                        {log.performedBy?.role || 'Admin'}
+                        {log.performedBy?.role || "Admin"}
                       </td>
                       <td className="px-4 py-3">
                         <span className="font-mono text-[10px] font-bold text-[#2563EB] bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                          {log.module || 'General'}
+                          {log.module || "General"}
                         </span>
                       </td>
                       <td className="px-4 py-3 font-bold text-[#0F172A]">
                         {log.action}
                       </td>
-                      <td className="px-4 py-3 text-[#475569] max-w-xs truncate" title={log.details}>
-                        {log.details || 'No additional details.'}
+                      <td
+                        className="px-4 py-3 text-[#475569] max-w-xs truncate"
+                        title={log.details}
+                      >
+                        {log.details || "No additional details."}
                       </td>
                       <td className="px-4 py-3">
-                        <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${isFailed ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
-                          {isFailed ? 'Failed' : 'Success'}
+                        <span
+                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${isFailed ? "bg-rose-50 text-rose-700 border-rose-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"}`}
+                        >
+                          {isFailed ? "Failed" : "Success"}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -328,12 +423,14 @@ export default function AuditLogsView({ currentUser, token }) {
         {/* Pagination Controls */}
         {totalPages > 1 && (
           <div className="flex items-center justify-between p-4 border-t border-slate-200 bg-slate-50 text-xs">
-            <span className="text-[#475569]">Showing page {page} of {totalPages} ({filteredLogs.length} total entries)</span>
+            <span className="text-[#475569]">
+              Showing page {page} of {totalPages} ({totalCount} total entries)
+            </span>
             <div className="flex space-x-2">
               <button
                 type="button"
                 disabled={page === 1}
-                onClick={() => setPage(p => Math.max(1, p - 1))}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
                 className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold disabled:opacity-50 cursor-pointer"
               >
                 Previous
@@ -341,7 +438,7 @@ export default function AuditLogsView({ currentUser, token }) {
               <button
                 type="button"
                 disabled={page === totalPages}
-                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold disabled:opacity-50 cursor-pointer"
               >
                 Next
@@ -358,37 +455,92 @@ export default function AuditLogsView({ currentUser, token }) {
             <div className="flex items-center justify-between border-b border-slate-200 pb-4">
               <div className="flex items-center space-x-2">
                 <Activity className="w-5 h-5 text-[#2563EB]" />
-                <h3 className="text-lg font-bold text-[#0F172A]">Audit Log Details</h3>
+                <h3 className="text-lg font-bold text-[#0F172A]">
+                  Audit Log Details
+                </h3>
               </div>
-              <button type="button" onClick={() => setSelectedLog(null)} className="text-slate-400 hover:text-slate-700 font-bold text-sm cursor-pointer">✕</button>
+              <button
+                type="button"
+                onClick={() => setSelectedLog(null)}
+                className="text-slate-400 hover:text-slate-700 font-bold text-sm cursor-pointer"
+              >
+                ✕
+              </button>
             </div>
 
             <div className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-4">
                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <span className="text-[#475569] block font-medium">Timestamp</span>
-                  <span className="font-bold text-[#0F172A] mt-0.5 block">{new Date(selectedLog.createdAt || Date.now()).toLocaleString()}</span>
+                  <span className="text-[#475569] block font-medium">
+                    Timestamp
+                  </span>
+                  <span className="font-bold text-[#0F172A] mt-0.5 block">
+                    {new Date(
+                      selectedLog.createdAt || Date.now(),
+                    ).toLocaleString()}
+                  </span>
                 </div>
                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <span className="text-[#475569] block font-medium">Module</span>
-                  <span className="font-bold text-[#2563EB] mt-0.5 block">{selectedLog.module || 'General'}</span>
+                  <span className="text-[#475569] block font-medium">
+                    Module
+                  </span>
+                  <span className="font-bold text-[#2563EB] mt-0.5 block">
+                    {selectedLog.module || "General"}
+                  </span>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <span className="text-[#475569] block font-medium">Employee / Actor</span>
-                  <span className="font-bold text-[#0F172A] mt-0.5 block">{selectedLog.userName || selectedLog.performedBy?.name || 'System'}</span>
+                  <span className="text-[#475569] block font-medium">
+                    Employee / Actor
+                  </span>
+                  <span className="font-bold text-[#0F172A] mt-0.5 block">
+                    {selectedLog.userName ||
+                      selectedLog.performedBy?.name ||
+                      "System"}
+                  </span>
                 </div>
                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <span className="text-[#475569] block font-medium">Action</span>
-                  <span className="font-bold text-[#0F172A] mt-0.5 block">{selectedLog.action}</span>
+                  <span className="text-[#475569] block font-medium">
+                    Action
+                  </span>
+                  <span className="font-bold text-[#0F172A] mt-0.5 block">
+                    {selectedLog.action}
+                  </span>
                 </div>
               </div>
 
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1">
-                <span className="text-[#475569] block font-medium">Full Description / Details</span>
-                <p className="text-[#0F172A] font-mono text-xs leading-relaxed">{selectedLog.details || 'No additional details provided.'}</p>
+                <span className="text-[#475569] block font-medium">
+                  Full Description / Details
+                </span>
+                <p className="text-[#0F172A] font-mono text-xs leading-relaxed">
+                  {selectedLog.details || "No additional details provided."}
+                </p>
+              </div>
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                <span className="text-[#475569] block font-medium">
+                  Affected record
+                </span>
+                <p className="font-mono text-[#0F172A]">
+                  {selectedLog.affectedType || "Unspecified"} ·{" "}
+                  {selectedLog.affectedId || "ID unavailable"}
+                </p>
+                <span className="text-[#475569] block font-medium pt-1">
+                  Previous value
+                </span>
+                <pre className="text-[#0F172A] whitespace-pre-wrap break-words">
+                  {JSON.stringify(selectedLog.previousValue, null, 2) ||
+                    "Not recorded"}
+                </pre>
+                <span className="text-[#475569] block font-medium pt-1">
+                  New value
+                </span>
+                <pre className="text-[#0F172A] whitespace-pre-wrap break-words">
+                  {JSON.stringify(selectedLog.newValue, null, 2) ||
+                    "Not recorded"}
+                </pre>
               </div>
             </div>
 

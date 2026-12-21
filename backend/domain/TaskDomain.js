@@ -1,12 +1,12 @@
 class TaskDomain {
   static validateStatusTransition(currentStatus, targetStatus) {
     const validTransitions = {
-      backlog: ['todo', 'in_progress'],
-      todo: ['in_progress', 'done'],
-      in_progress: ['review', 'testing', 'done', 'todo'],
-      review: ['in_progress', 'done'],
-      testing: ['in_progress', 'done'],
-      done: ['in_progress', 'todo']
+      backlog: ["todo", "in_progress"],
+      todo: ["in_progress", "done"],
+      in_progress: ["review", "testing", "done", "todo"],
+      review: ["in_progress", "done"],
+      testing: ["in_progress", "done"],
+      done: ["in_progress", "todo"],
     };
 
     const allowed = validTransitions[currentStatus] || [];
@@ -21,7 +21,7 @@ class TaskDomain {
   }
 
   static isBlockerOrCritical(priority) {
-    return priority === 'critical' || priority === 'urgent';
+    return priority === "critical" || priority === "urgent";
   }
 }
 

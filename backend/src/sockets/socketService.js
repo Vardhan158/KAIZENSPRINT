@@ -1,9 +1,9 @@
-const jwt = require('jsonwebtoken');
-const { JWT_SECRET } = require('../../middleware/auth');
-const User = require('../../models/User');
-const Project = require('../../models/Project');
-const Sprint = require('../../models/Sprint');
-const Logger = require('../../utils/logger');
+const jwt = require("jsonwebtoken");
+const { JWT_SECRET } = require("../../middleware/auth");
+const User = require("../../models/User");
+const Project = require("../../models/Project");
+const Sprint = require("../../models/Sprint");
+const Logger = require("../../utils/logger");
 
 class SocketService {
   static io = null;
@@ -15,42 +15,59 @@ class SocketService {
     // Strict JWT Authentication & Session Validation Middleware
     SocketService.io.use(async (socket, next) => {
       try {
-        const token = socket.handshake.auth?.token || socket.handshake.query?.token;
-        if (!token || token === 'undefined' || token === 'null') {
-          return next(new Error('Authentication error: Access token required.'));
+        const token =
+          socket.handshake.auth?.token || socket.handshake.query?.token;
+        if (!token || token === "undefined" || token === "null") {
+          return next(
+            new Error("Authentication error: Access token required."),
+          );
         }
 
         const decoded = jwt.verify(token, JWT_SECRET);
         if (!decoded || !decoded.id) {
-          return next(new Error('Authentication error: Invalid token payload.'));
+          return next(
+            new Error("Authentication error: Invalid token payload."),
+          );
         }
 
         // Fetch user from MongoDB and validate account status & session tokenVersion
         const user = await User.findById(decoded.id).lean();
         if (!user) {
-          return next(new Error('Authentication error: User no longer exists.'));
+          return next(
+            new Error("Authentication error: User no longer exists."),
+          );
         }
 
-        const status = String(user.accountStatus || user.status || '').toLowerCase();
-        if (user.deletedAt || status === 'archived' || String(user.status || '').toLowerCase() === 'archived') {
-          return next(new Error('Authentication error: Archived account.'));
+        const status = String(
+          user.accountStatus || user.status || "",
+        ).toLowerCase();
+        if (
+          user.deletedAt ||
+          status === "archived" ||
+          String(user.status || "").toLowerCase() === "archived"
+        ) {
+          return next(new Error("Authentication error: Archived account."));
         }
-        const isInactive = status.includes('inactive');
+        const isInactive = status.includes("inactive");
         if (isInactive) {
-          return next(new Error('Authentication error: Account deactivated.'));
+          return next(new Error("Authentication error: Account deactivated."));
         }
 
         const tokenVersion = Number(decoded.version || 0);
         const dbVersion = Number(user.tokenVersion || 0);
         if (tokenVersion !== dbVersion) {
-          return next(new Error('Authentication error: Session revoked. Please sign in again.'));
+          return next(
+            new Error(
+              "Authentication error: Session revoked. Please sign in again.",
+            ),
+          );
         }
 
         socket.user = {
           id: user._id.toString(),
           email: user.email,
           name: user.name,
-          role: String(user.role || 'employee').toLowerCase()
+          role: String(user.role || "employee").toLowerCase(),
         };
         next();
       } catch (err) {
@@ -58,8 +75,10 @@ class SocketService {
       }
     });
 
-    SocketService.io.on('connection', (socket) => {
-      Logger.info(`Authenticated Secure Socket Connection: ${socket.id} (User: ${socket.user?.id})`);
+    SocketService.io.on("connection", (socket) => {
+      Logger.info(
+        `Authenticated Secure Socket Connection: ${socket.id} (User: ${socket.user?.id})`,
+      );
 
       if (socket.user) {
         socket.join(`user_${socket.user.id}`);
@@ -68,64 +87,72 @@ class SocketService {
         }
         SocketService.userSockets.get(socket.user.id).add(socket);
 
-        if (socket.user.role === 'admin') {
-          socket.join('role_admin');
+        if (socket.user.role === "admin") {
+          socket.join("role_admin");
         }
       }
 
       // Secure Project Room Subscription with Authorization Check
-      socket.on('subscribe:project', async (projectId) => {
+      socket.on("subscribe:project", async (projectId) => {
         try {
           if (!projectId) return;
-          if (socket.user.role === 'admin') {
+          if (socket.user.role === "admin") {
             socket.join(`project_${projectId}`);
             return;
           }
           const project = await Project.findById(projectId).lean();
           if (project) {
-            const isLead = project.lead && String(project.lead) === socket.user.id;
-            const isMember = project.members && project.members.some(m => String(m) === socket.user.id);
+            const isLead =
+              project.lead && String(project.lead) === socket.user.id;
+            const isMember =
+              project.members &&
+              project.members.some((m) => String(m) === socket.user.id);
             if (isLead || isMember) {
               socket.join(`project_${projectId}`);
             }
           }
         } catch (err) {
-          Logger.error('Socket project subscription error:', err.message);
+          Logger.error("Socket project subscription error:", err.message);
         }
       });
 
-      socket.on('unsubscribe:project', (projectId) => {
+      socket.on("unsubscribe:project", (projectId) => {
         if (projectId) socket.leave(`project_${projectId}`);
       });
 
       // Secure Sprint Room Subscription with Authorization Check
-      socket.on('subscribe:sprint', async (sprintId) => {
+      socket.on("subscribe:sprint", async (sprintId) => {
         try {
           if (!sprintId) return;
-          if (socket.user.role === 'admin') {
+          if (socket.user.role === "admin") {
             socket.join(`sprint_${sprintId}`);
             return;
           }
-          const sprint = await Sprint.findById(sprintId).populate('projectId').lean();
+          const sprint = await Sprint.findById(sprintId)
+            .populate("projectId")
+            .lean();
           if (sprint && sprint.projectId) {
             const proj = sprint.projectId;
             const isLead = proj.lead && String(proj.lead) === socket.user.id;
-            const isMember = proj.members && proj.members.some(m => String(m) === socket.user.id);
+            const isMember =
+              proj.members &&
+              proj.members.some((m) => String(m) === socket.user.id);
             if (isLead || isMember) {
               socket.join(`sprint_${sprintId}`);
             }
           }
         } catch (err) {
-          Logger.error('Socket sprint subscription error:', err.message);
+          Logger.error("Socket sprint subscription error:", err.message);
         }
       });
 
-      socket.on('disconnect', () => {
+      socket.on("disconnect", () => {
         if (socket.user && socket.user.id) {
           const set = SocketService.userSockets.get(socket.user.id);
           if (set) {
             set.delete(socket);
-            if (set.size === 0) SocketService.userSockets.delete(socket.user.id);
+            if (set.size === 0)
+              SocketService.userSockets.delete(socket.user.id);
           }
         }
         Logger.info(`Secure socket disconnected: ${socket.id}`);
@@ -149,53 +176,90 @@ class SocketService {
   // Targeted Emitters (No unrestricted global broadcasts)
   static emitIssueAssigned(assigneeId, projectId, issueData) {
     if (!SocketService.io) return;
-    if (assigneeId) SocketService.io.to(`user_${assigneeId}`).emit('issue:assigned', issueData);
-    if (projectId) SocketService.io.to(`project_${projectId}`).emit('issue:assigned', issueData);
+    if (assigneeId)
+      SocketService.io
+        .to(`user_${assigneeId}`)
+        .emit("issue:assigned", issueData);
+    if (projectId)
+      SocketService.io
+        .to(`project_${projectId}`)
+        .emit("issue:assigned", issueData);
   }
 
   static emitIssueUpdated(projectId, issueData) {
     if (!SocketService.io) return;
-    if (projectId) SocketService.io.to(`project_${projectId}`).emit('issue:updated', issueData);
+    if (projectId)
+      SocketService.io
+        .to(`project_${projectId}`)
+        .emit("issue:updated", issueData);
   }
 
   static emitIssueStatusChanged(projectId, sprintId, issueData) {
     if (!SocketService.io) return;
-    if (projectId) SocketService.io.to(`project_${projectId}`).emit('issue:status_changed', issueData);
-    if (sprintId) SocketService.io.to(`sprint_${sprintId}`).emit('issue:status_changed', issueData);
+    if (projectId)
+      SocketService.io
+        .to(`project_${projectId}`)
+        .emit("issue:status_changed", issueData);
+    if (sprintId)
+      SocketService.io
+        .to(`sprint_${sprintId}`)
+        .emit("issue:status_changed", issueData);
   }
 
   static emitSprintStarted(projectId, sprintData) {
     if (!SocketService.io) return;
-    if (projectId) SocketService.io.to(`project_${projectId}`).emit('sprint:started', sprintData);
+    if (projectId)
+      SocketService.io
+        .to(`project_${projectId}`)
+        .emit("sprint:started", sprintData);
   }
 
   static emitSprintCompleted(projectId, sprintData) {
     if (!SocketService.io) return;
-    if (projectId) SocketService.io.to(`project_${projectId}`).emit('sprint:completed', sprintData);
+    if (projectId)
+      SocketService.io
+        .to(`project_${projectId}`)
+        .emit("sprint:completed", sprintData);
   }
 
   static emitCommentCreated(projectId, commentData) {
     if (!SocketService.io) return;
-    if (projectId) SocketService.io.to(`project_${projectId}`).emit('comment:created', commentData);
+    if (projectId)
+      SocketService.io
+        .to(`project_${projectId}`)
+        .emit("comment:created", commentData);
   }
 
   static emitReviewSubmitted(projectId, reviewData) {
     if (!SocketService.io) return;
-    SocketService.io.to('role_admin').emit('review:submitted', reviewData);
-    if (projectId) SocketService.io.to(`project_${projectId}`).emit('review:submitted', reviewData);
+    SocketService.io.to("role_admin").emit("review:submitted", reviewData);
+    if (projectId)
+      SocketService.io
+        .to(`project_${projectId}`)
+        .emit("review:submitted", reviewData);
   }
 
   static emitReviewCompleted(assigneeId, projectId, reviewData) {
     if (!SocketService.io) return;
-    if (assigneeId) SocketService.io.to(`user_${assigneeId}`).emit('review:completed', reviewData);
-    if (projectId) SocketService.io.to(`project_${projectId}`).emit('review:completed', reviewData);
+    if (assigneeId)
+      SocketService.io
+        .to(`user_${assigneeId}`)
+        .emit("review:completed", reviewData);
+    if (projectId)
+      SocketService.io
+        .to(`project_${projectId}`)
+        .emit("review:completed", reviewData);
   }
 
   static emitNotificationNew(recipientId, notificationData) {
     if (!SocketService.io) return;
     if (recipientId) {
-      SocketService.io.to(`user_${recipientId}`).emit('notification:new', notificationData);
-      SocketService.io.to(`user_${recipientId}`).emit(`notification_${recipientId}`, notificationData);
+      SocketService.io
+        .to(`user_${recipientId}`)
+        .emit("notification:new", notificationData);
+      SocketService.io
+        .to(`user_${recipientId}`)
+        .emit(`notification_${recipientId}`, notificationData);
     }
   }
 }

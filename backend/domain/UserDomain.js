@@ -1,11 +1,11 @@
 class UserDomain {
   static calculateWorkloadCapacity(workingHoursPerDay) {
-    const hours = workingHoursPerDay || 8;
-    return hours * 5; // 5 working days per week
+    const hours = Number(workingHoursPerDay);
+    return Number.isFinite(hours) && hours > 0 ? hours * 5 : null;
   }
 
   static isAdmin(role) {
-    return role === 'admin';
+    return role === "admin";
   }
 }
 

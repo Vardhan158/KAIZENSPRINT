@@ -1,4 +1,4 @@
-const AuditLog = require('../models/AuditLog');
+const AuditLog = require("../models/AuditLog");
 
 class AuditLogRepository {
   static async create(logData) {
@@ -7,16 +7,16 @@ class AuditLogRepository {
 
   static async findWithFilter(moduleFilter, search) {
     const filter = {};
-    if (moduleFilter && moduleFilter !== 'All') filter.module = moduleFilter;
+    if (moduleFilter && moduleFilter !== "All") filter.module = moduleFilter;
     if (search) {
       filter.$or = [
-        { action: { $regex: search, $options: 'i' } },
-        { userName: { $regex: search, $options: 'i' } },
-        { details: { $regex: search, $options: 'i' } }
+        { action: { $regex: search, $options: "i" } },
+        { userName: { $regex: search, $options: "i" } },
+        { details: { $regex: search, $options: "i" } },
       ];
     }
     return AuditLog.find(filter)
-      .populate('performedBy', 'name email avatar role')
+      .populate("performedBy", "name email avatar role")
       .sort({ createdAt: -1 })
       .limit(200);
   }
