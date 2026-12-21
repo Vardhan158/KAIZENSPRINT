@@ -280,6 +280,13 @@ const updateTask = async (req, res) => {
     }
     if (storyPoints !== undefined) updates.storyPoints = storyPoints === '' || storyPoints === null ? null : Number(storyPoints);
     if (type !== undefined) updates.type = type;
+    if (status !== undefined) {
+      const s = String(status).toLowerCase();
+      if (!['backlog', 'todo', 'in_progress', 'review', 'testing', 'done'].includes(s)) {
+        return res.status(400).json({ error: 'Unsupported task status.' });
+      }
+      updates.status = s;
+    }
     if (sprintId !== undefined) {
       const effectiveType = String(type !== undefined ? type : task.type).toLowerCase();
       if (effectiveType === 'epic' && sprintId) return res.status(400).json({ error: 'Epics span sprints and cannot be assigned to a single sprint.' });
