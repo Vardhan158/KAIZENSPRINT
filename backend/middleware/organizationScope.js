@@ -21,9 +21,6 @@ function organizationScope(schema, { tasks = false, sprints = false } = {}) {
     const user = principal.getStore();
     if (!user) return;
     const filter = { ...this.getFilter(), organizationId: user.organizationId };
-    if (tasks && user.role !== 'admin') {
-      filter.$and = [...(filter.$and || []), assigneeFilter(user.id)];
-    }
     this.setQuery(filter);
   });
 
@@ -48,7 +45,6 @@ function organizationScope(schema, { tasks = false, sprints = false } = {}) {
     const user = principal.getStore();
     if (!user) return;
     const match = { organizationId: user.organizationId };
-    if (tasks && user.role !== 'admin') Object.assign(match, assigneeFilter(user.id));
     this.pipeline().unshift({ $match: match });
   });
 }
