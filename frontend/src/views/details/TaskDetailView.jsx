@@ -152,6 +152,28 @@ export default function TaskDetailView({
         )
       : null);
 
+  const ancestors = [];
+  let curr = parentWorkItem;
+  while (curr) {
+    ancestors.push(curr);
+    const nextId = curr.parentTaskId?._id || curr.parentTaskId;
+    curr = nextId
+      ? tasks.find((t) => String(t._id || t.id) === String(nextId))
+      : null;
+  }
+
+  const parentTaskItem = ancestors.find(
+    (t) => String(t.type || "").toLowerCase() === "task",
+  );
+  const parentStoryItem = ancestors.find(
+    (t) => String(t.type || "").toLowerCase() === "story",
+  );
+  const parentEpicItem =
+    ancestors.find(
+      (t) =>
+        String(t.type || "").toLowerCase() === "epic" || Boolean(t.epicCode),
+    ) || inheritedEpic;
+
   const childIssues = tasks.filter(
     (t) =>
       String(t.parentTaskId?._id || t.parentTaskId || "") === String(task._id),
@@ -587,37 +609,52 @@ export default function TaskDetailView({
                 </span>
               </div>
               {!isEpic && (
-                <div className="flex justify-between pb-2 border-b border-slate-100">
-                  <span className="text-[#475569]">Parent Epic:</span>
-                  {inheritedEpic ? (
-                    <Link
-                      to={`/admin/tasks/${inheritedEpic._id || inheritedEpic.id}`}
-                      className="font-bold text-[#2563EB] hover:underline truncate max-w-[180px]"
-                      title={inheritedEpic.title}
-                    >
-                      {inheritedEpic.epicCode || inheritedEpic.taskId}:{" "}
-                      {inheritedEpic.title}
-                    </Link>
-                  ) : (
-                    <span className="font-medium text-slate-500">
-                      No Parent Epic
-                    </span>
+                <>
+                  {parentTaskItem && (
+                    <div className="flex justify-between pb-2 border-b border-slate-100">
+                      <span className="text-[#475569]">Parent Task:</span>
+                      <Link
+                        to={`/admin/tasks/${parentTaskItem._id || parentTaskItem.id}`}
+                        className="font-bold text-[#2563EB] hover:underline truncate max-w-[180px]"
+                        title={parentTaskItem.title}
+                      >
+                        {parentTaskItem.taskId}: {parentTaskItem.title}
+                      </Link>
+                    </div>
                   )}
-                </div>
+                  {parentStoryItem && (
+                    <div className="flex justify-between pb-2 border-b border-slate-100">
+                      <span className="text-[#475569]">Parent User Story:</span>
+                      <Link
+                        to={`/admin/tasks/${parentStoryItem._id || parentStoryItem.id}`}
+                        className="font-bold text-[#2563EB] hover:underline truncate max-w-[180px]"
+                        title={parentStoryItem.title}
+                      >
+                        {parentStoryItem.taskId}: {parentStoryItem.title}
+                      </Link>
+                    </div>
+                  )}
+                  {parentEpicItem && (
+                    <div className="flex justify-between pb-2 border-b border-slate-100">
+                      <span className="text-[#475569]">Parent Epic:</span>
+                      <Link
+                        to={`/admin/tasks/${parentEpicItem._id || parentEpicItem.id}`}
+                        className="font-bold text-[#2563EB] hover:underline truncate max-w-[180px]"
+                        title={parentEpicItem.title}
+                      >
+                        {parentEpicItem.epicCode || parentEpicItem.taskId}:{" "}
+                        {parentEpicItem.title}
+                      </Link>
+                    </div>
+                  )}
+                  {!parentTaskItem && !parentStoryItem && !parentEpicItem && (
+                    <div className="flex justify-between pb-2 border-b border-slate-100">
+                      <span className="text-[#475569]">Parent Work Item:</span>
+                      <span className="font-medium text-slate-500">None</span>
+                    </div>
+                  )}
+                </>
               )}
-              {!isEpic &&
-                parentWorkItem &&
-                String(parentWorkItem.type || "").toLowerCase() === "story" && (
-                  <div className="flex justify-between pb-2 border-b border-slate-100">
-                    <span className="text-[#475569]">Parent User Story:</span>
-                    <Link
-                      to={`/admin/tasks/${parentWorkItem._id}`}
-                      className="max-w-[180px] truncate font-bold text-blue-700"
-                    >
-                      {parentWorkItem.taskId}: {parentWorkItem.title}
-                    </Link>
-                  </div>
-                )}
               {!isEpic && (
                 <>
                   <div className="flex justify-between pb-2 border-b border-slate-100">
