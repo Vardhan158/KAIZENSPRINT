@@ -120,14 +120,17 @@ export default function EditTaskModal({
     (project) => getRecordId(project) === String(projectId),
   );
 
-  const availableEpics = fetchedTasks.filter(
-    (t) =>
-      ["epic", "story", "task", "subtask"].includes(
-        String(t.type || "").toLowerCase(),
-      ) &&
+  const eligibleParents = fetchedTasks.filter((t) => {
+    const tType = String(t.type || "").toLowerCase();
+    const matchesProject =
       String(t.projectId?._id || t.projectId || "") === String(projectId) &&
-      String(t._id) !== String(task?._id),
-  );
+      String(t._id) !== String(task?._id);
+    if (!matchesProject) return false;
+    if (type === "subtask") {
+      return tType === "task";
+    }
+    return ["epic", "story", "task"].includes(tType);
+  });
   const availableDependencies = fetchedTasks.filter(
     (t) =>
       String(t.projectId?._id || t.projectId || "") === String(projectId) &&
@@ -202,32 +205,34 @@ export default function EditTaskModal({
   const editFormValid =
     type === "epic"
       ? Boolean(title.trim() && projectId && assigneeIds.length === 1)
-      : sprintId
-        ? Boolean(
-            title.trim() &&
-            projectId &&
-            availableProjects.some(
-              (project) => getRecordId(project) === String(projectId),
-            ) &&
-            sprintId &&
-            selectedSprint &&
-            (type !== "story" || acceptanceCriteria.trim()) &&
-            dueDate &&
-            assigneeIds.length > 0 &&
-            !dateValidationError &&
-            assigneeIds.every((id) =>
-              eligibleAssignees.some(
-                (user) => getRecordId(user) === String(id),
-              ),
-            ) &&
-            (type === "epic" || !isBlocked || blockReason.trim()),
-          )
-        : Boolean(
-            title.trim() &&
-            projectId &&
-            (type !== "story" || acceptanceCriteria.trim()) &&
-            (type === "epic" || !isBlocked || blockReason.trim()),
-          );
+      : type === "subtask"
+        ? Boolean(title.trim() && projectId && parentTaskId)
+        : sprintId
+          ? Boolean(
+              title.trim() &&
+              projectId &&
+              availableProjects.some(
+                (project) => getRecordId(project) === String(projectId),
+              ) &&
+              sprintId &&
+              selectedSprint &&
+              (type !== "story" || acceptanceCriteria.trim()) &&
+              dueDate &&
+              assigneeIds.length > 0 &&
+              !dateValidationError &&
+              assigneeIds.every((id) =>
+                eligibleAssignees.some(
+                  (user) => getRecordId(user) === String(id),
+                ),
+              ) &&
+              (type === "epic" || !isBlocked || blockReason.trim()),
+            )
+          : Boolean(
+              title.trim() &&
+              projectId &&
+              (type !== "story" || acceptanceCriteria.trim()) &&
+              (type === "epic" || !isBlocked || blockReason.trim()),
+            );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -384,24 +389,31 @@ export default function EditTaskModal({
             {type !== "epic" && (
               <div>
                 <label className={labelClass}>
-                  Parent Work Item (Optional)
+                  {type === "subtask"
+                    ? "Parent Task *"
+                    : "Parent Work Item (Optional)"}
                 </label>
                 <select
                   value={parentTaskId}
                   onChange={(e) => setParentTaskId(e.target.value)}
                   className={inputClass}
                   disabled={!projectId}
+                  required={type === "subtask"}
                 >
-                  <option value="">No Parent Epic</option>
-                  {availableEpics.map((epic) => (
-                    <option key={epic._id} value={epic._id}>
-                      {epic.epicCode || epic.taskId}: {epic.title}
+                  <option value="">
+                    {type === "subtask"
+                      ? "Select Parent Task"
+                      : "No Parent Epic"}
+                  </option>
+                  {eligibleParents.map((item) => (
+                    <option key={item._id} value={item._id}>
+                      {item.taskId}: {item.title}
                     </option>
                   ))}
                 </select>
                 {!projectId && (
                   <p className="mt-1 text-[10px] text-amber-700">
-                    Select a project first to load eligible parent epics.
+                    Select a project first to load eligible parents.
                   </p>
                 )}
               </div>
