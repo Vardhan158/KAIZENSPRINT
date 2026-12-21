@@ -6,210 +6,80 @@
   <component name="ChangeListManager">
     <list default="true" id="bdb2c6d5-4d8e-4db7-971c-7f057d89f551" name="Changes" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/.env.example" beforeDir="false" afterPath="$PROJECT_DIR$/backend/.env.example" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/config/db.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/config/db.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/config/jwt.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/config/jwt.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/controllers/analyticsController.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/controllers/analyticsController.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/controllers/auditLogController.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/controllers/auditLogController.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/controllers/authController.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/controllers/authController.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/controllers/bugController.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/controllers/bugController.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/controllers/exportController.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/controllers/exportController.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/controllers/notificationController.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/controllers/notificationController.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/controllers/progressController.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/controllers/progressController.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/controllers/projectController.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/controllers/projectController.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/controllers/settingsController.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/controllers/settingsController.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/controllers/taskController.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/controllers/taskController.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/controllers/userController.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/controllers/userController.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/domain/BugDomain.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/domain/BugDomain.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/domain/SprintDomain.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/domain/SprintDomain.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/domain/TaskDomain.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/domain/TaskDomain.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/domain/UserDomain.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/domain/UserDomain.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/infrastructure/email/EmailService.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/infrastructure/email/EmailService.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/infrastructure/email/assignmentEmailTemplates.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/infrastructure/email/assignmentEmailTemplates.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/infrastructure/email/smtpMailer.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/infrastructure/email/smtpMailer.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/infrastructure/sockets/SocketService.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/infrastructure/sockets/SocketService.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/infrastructure/storage/StorageService.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/infrastructure/storage/StorageService.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/infrastructure/storage/cloudinaryService.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/infrastructure/storage/cloudinaryService.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/middleware/auth.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/middleware/auth.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/middleware/authorization.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/middleware/authorization.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/middleware/errorHandler.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/middleware/errorHandler.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/middleware/organizationScope.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/middleware/organizationScope.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/middleware/requestId.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/middleware/requestId.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/middleware/taskAssignmentValidation.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/middleware/taskAssignmentValidation.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/middleware/taskSprintProtection.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/middleware/taskSprintProtection.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/middleware/upload.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/middleware/upload.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/middleware/validate.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/middleware/validate.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/middleware/validateObjectId.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/middleware/validateObjectId.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/models/AuditLog.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/models/AuditLog.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/models/Bug.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/models/Bug.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/models/EmailNotification.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/models/EmailNotification.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/models/Leave.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/models/Leave.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/models/Notification.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/models/Notification.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/models/Progress.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/models/Progress.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/models/Project.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/models/Project.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/models/Setting.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/models/Setting.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/models/Sprint.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/models/Sprint.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/models/Task.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/models/Task.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/models/User.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/models/User.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/backend/package.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/repositories/AuditLogRepository.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/repositories/AuditLogRepository.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/repositories/BugRepository.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/repositories/BugRepository.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/repositories/NotificationRepository.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/repositories/NotificationRepository.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/repositories/ProjectRepository.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/repositories/ProjectRepository.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/repositories/SettingRepository.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/repositories/SettingRepository.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/repositories/SprintRepository.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/repositories/SprintRepository.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/repositories/TaskRepository.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/repositories/TaskRepository.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/repositories/UserRepository.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/repositories/UserRepository.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/routes/analyticsRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/analyticsRoutes.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/routes/auditLogRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/auditLogRoutes.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/routes/authRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/authRoutes.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/routes/bugRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/bugRoutes.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/routes/exportRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/exportRoutes.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/routes/notificationRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/notificationRoutes.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/routes/progressRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/progressRoutes.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/routes/projectRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/projectRoutes.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/routes/settingsRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/settingsRoutes.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/routes/sprintRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/sprintRoutes.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/routes/taskRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/taskRoutes.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/routes/userRoutes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/routes/userRoutes.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/scripts/backup-db.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/scripts/backup-db.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/scripts/verify-restore.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/scripts/verify-restore.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/seed.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/seed.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/server.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/server.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/services/EmailNotificationService.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/services/EmailNotificationService.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/services/EmployeeService.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/services/EmployeeService.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/services/googleIdentity.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/services/googleIdentity.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/services/projectMetrics.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/services/projectMetrics.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/services/sprintMetricsService.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/services/sprintMetricsService.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/api/v1/authRouter.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/api/v1/authRouter.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/api/v1/dashboardRouter.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/api/v1/dashboardRouter.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/api/v1/employeeRouter.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/api/v1/employeeRouter.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/api/v1/index.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/api/v1/index.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/api/v1/issueRouter.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/api/v1/issueRouter.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/api/v1/projectRouter.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/api/v1/projectRouter.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/api/v1/reportRouter.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/api/v1/reportRouter.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/api/v1/reviewRouter.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/api/v1/reviewRouter.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/api/v1/standupRouter.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/api/v1/standupRouter.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/api/v1/systemRouter.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/api/v1/systemRouter.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/api/v1/workLogRouter.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/api/v1/workLogRouter.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/app.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/app.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/counterHelper.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/counterHelper.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/AccountToken.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/AccountToken.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/AuditLog.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/AuditLog.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/Counter.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/Counter.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/DailyStandup.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/DailyStandup.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/Department.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/Department.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/Designation.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/Designation.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/EmployeeProfile.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/EmployeeProfile.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/Issue.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/Issue.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/IssueReview.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/IssueReview.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/Notification.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/Notification.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/Organization.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/Organization.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/Project.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/Project.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/ProjectMember.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/ProjectMember.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/RefreshToken.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/RefreshToken.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/Sprint.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/Sprint.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/User.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/User.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/database/models/WorkLog.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/database/models/WorkLog.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/middleware/pagination.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/middleware/pagination.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/modules/sprints/sprint.controller.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/modules/sprints/sprint.controller.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/modules/sprints/sprint.model.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/modules/sprints/sprint.model.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/modules/sprints/sprint.repository.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/modules/sprints/sprint.repository.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/modules/sprints/sprint.routes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/modules/sprints/sprint.routes.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/modules/sprints/sprint.service.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/modules/sprints/sprint.service.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/modules/sprints/sprint.validation.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/modules/sprints/sprint.validation.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/server.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/server.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/src/sockets/socketService.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/src/sockets/socketService.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/uploads/file-1795714750612-361466219.png" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/uploads/file-1795715366868-270496078.jpg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/uploads/profilePhoto-1795756448077-422276203.jpg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/uploads/profilePhoto-1795756456135-654067625.jpg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/uploads/profilePhoto-1795757218603-602444751.jpg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/uploads/profilePhoto-1795757693754-314317782.jpg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/uploads/profilePhoto-1795758000066-904296244.jpg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/uploads/profilePhoto-1795758365813-827638175.jpg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/utils/accountStatus.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/utils/accountStatus.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/utils/emailNotifier.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/utils/emailNotifier.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/utils/logger.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/utils/logger.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/utils/notifier.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/utils/notifier.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/utils/taskAssigneeQuery.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/utils/taskAssigneeQuery.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/utils/taskCompletion.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/utils/taskCompletion.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/utils/workItemEffort.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/utils/workItemEffort.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/App.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/App.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/App.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/App.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/Login.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/Login.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/components/CustomSelectDropdown.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/components/CustomSelectDropdown.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/components/LoadingState.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/components/LoadingState.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/components/MetricCard.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/components/MetricCard.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/components/NotificationDropdown.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/components/NotificationDropdown.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/components/ProtectedRoute.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/components/ProtectedRoute.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/components/SearchableMultiSelect.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/components/SearchableMultiSelect.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/components/Sidebar.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/components/Sidebar.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/components/UserAvatar.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/components/UserAvatar.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/config/api.js" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/config/api.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/index.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/index.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/layouts/AdminLayout.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/layouts/AdminLayout.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/layouts/AuthLayout.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/layouts/AuthLayout.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/layouts/EmployeeLayout.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/layouts/EmployeeLayout.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/main.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/main.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/CompleteSprintModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/CompleteSprintModal.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/ConfirmModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/ConfirmModal.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/CreateBugModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/CreateBugModal.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/CreateProjectModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/CreateProjectModal.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/CreateSprintModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/CreateSprintModal.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/CreateTaskModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/CreateTaskModal.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/CreateUserModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/CreateUserModal.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/EditProjectModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/EditProjectModal.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/EditSprintModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/EditSprintModal.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/EditTaskModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/EditTaskModal.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/EditUserModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/EditUserModal.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/TaskDetailDrawer.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/TaskDetailDrawer.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/modals/TaskDetailModal.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/modals/TaskDetailModal.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/utils/authSession.js" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/utils/authSession.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/utils/dateFormatter.js" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/utils/dateFormatter.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/utils/initials.js" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/utils/initials.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/utils/pluralize.js" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/utils/pluralize.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/utils/taskAssignees.js" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/utils/taskAssignees.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/utils/toast.js" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/utils/toast.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/AdministrationSettingsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/AdministrationSettingsView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/AuditLogsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/AuditLogsView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/BugTrackerView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/BugTrackerView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/CalendarTimelineView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/CalendarTimelineView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/DailyProgressView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/DailyProgressView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/DashboardView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/DashboardView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/EmployeeDirectoryView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/EmployeeDirectoryView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/EmployeePortalView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/EmployeePortalView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/EmployeesWorkloadView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/EmployeesWorkloadView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/KanbanBoardView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/KanbanBoardView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/PersonalReportsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/PersonalReportsView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/ProjectsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/ProjectsView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/ReportsAnalyticsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/ReportsAnalyticsView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/ReviewApprovalView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/ReviewApprovalView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/SprintManagementView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/SprintManagementView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/SprintReportView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/SprintReportView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/SprintTimelineView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/SprintTimelineView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/TaskBacklogView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/TaskBacklogView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/auth/ActivateAccountView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/auth/ActivateAccountView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/auth/ForgotPasswordView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/auth/ForgotPasswordView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/auth/ResetPasswordView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/auth/ResetPasswordView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/details/EmployeeDetailView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/details/EmployeeDetailView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/details/EmployeeWorkloadDetailView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/details/EmployeeWorkloadDetailView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/details/ProjectDetailView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/details/ProjectDetailView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/details/SprintDetailView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/details/SprintDetailView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/details/TaskDetailView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/details/TaskDetailView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeBoardView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeBoardView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeBugsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeBugsView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeCalendarView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeCalendarView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeDashboardView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeDashboardView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeProfileView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeProfileView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeProjectDetailView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeProjectDetailView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeProjectsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeProjectsView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeReportsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeReportsView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeSprintAssignmentView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeSprintAssignmentView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeStandupView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeStandupView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeTaskAssignmentView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeTaskAssignmentView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeTasksView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeTasksView.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeTimeLogsView.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/views/employee/EmployeeTimeLogsView.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/.package-lock.json" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/.package-lock.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/@types/whatwg-url/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/@types/whatwg-url/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/@types/whatwg-url/index.d.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/@types/whatwg-url/index.d.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/@types/whatwg-url/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/@types/whatwg-url/package.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/bson.d.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/bson.d.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/etc/prepare.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/etc/prepare.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.bundle.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.bundle.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.bundle.js.map" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.bundle.js.map" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.cjs" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.cjs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.cjs.map" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.cjs.map" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.mjs" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.mjs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.mjs.map" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.mjs.map" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.node.mjs" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.node.mjs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.node.mjs.map" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.node.mjs.map" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.rn.cjs" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.rn.cjs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.rn.cjs.map" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/lib/bson.rn.cjs.map" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/package.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/binary.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/binary.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/bson.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/bson.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/bson_value.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/bson_value.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/constants.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/constants.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/extended_json.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/extended_json.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/long.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/long.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/objectid.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/objectid.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/parser/calculate_size.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/parser/calculate_size.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/parser/deserializer.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/parser/deserializer.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/parser/on_demand/parse_to_elements.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/parser/on_demand/parse_to_elements.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/parser/serializer.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/parser/serializer.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/regexp.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/regexp.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/timestamp.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/timestamp.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/utils/byte_utils.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/utils/byte_utils.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/utils/node_byte_utils.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/utils/node_byte_utils.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/utils/number_utils.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/utils/number_utils.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/src/utils/web_byte_utils.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/bson/src/utils/web_byte_utils.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/vendor/base64/LICENSE-MIT.txt" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/vendor/base64/README.md" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/vendor/base64/base64.js" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/vendor/base64/package.json" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/vendor/text-encoding/LICENSE.md" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/vendor/text-encoding/README.md" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/vendor/text-encoding/index.js" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/vendor/text-encoding/lib/encoding-indexes.js" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/vendor/text-encoding/lib/encoding.js" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/bson/vendor/text-encoding/package.json" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/lib/index.d.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/lib/index.d.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/lib/index.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/lib/index.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/lib/index.js.map" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/lib/index.js.map" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/lib/redact.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/lib/redact.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/lib/redact.js.map" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/lib/redact.js.map" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongodb-connection-string-url/package.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongoose/dist/browser.umd.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongoose/dist/browser.umd.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/aggregate.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/aggregate.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/document.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/document.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/error/validator.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/error/validator.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/helpers/clone.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/helpers/clone.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/helpers/specialProperties.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/helpers/specialProperties.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/query.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/query.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/types/subdocument.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongoose/lib/types/subdocument.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongoose/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongoose/package.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/mongoose/types/document.d.ts" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/mongoose/types/document.d.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/tr46/lib/mappingTable.json" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/tr46/lib/mappingTable.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/tr46/lib/regexes.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/tr46/lib/regexes.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/tr46/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/tr46/package.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/webidl-conversions/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/webidl-conversions/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/webidl-conversions/lib/index.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/webidl-conversions/lib/index.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/webidl-conversions/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/webidl-conversions/package.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/whatwg-url/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/whatwg-url/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/whatwg-url/lib/URL.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/whatwg-url/lib/URL.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/whatwg-url/lib/URLSearchParams.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/whatwg-url/lib/URLSearchParams.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/whatwg-url/lib/url-state-machine.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/whatwg-url/lib/url-state-machine.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/whatwg-url/lib/utils.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/whatwg-url/lib/utils.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/node_modules/whatwg-url/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/backend/node_modules/whatwg-url/package.json" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -234,25 +104,25 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "ASKED_MARK_IGNORED_FILES_AS_EXCLUDED": "true",
-    "CidrDebugProfileConversion": "true",
-    "ModuleVcsDetector.initialDetectionPerformed": "true",
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.cidr.known.project.marker": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "RunOnceActivity.readMode.enableVisualFormatting": "true",
-    "cf.first.check.clang-format": "false",
-    "cidr.known.project.marker": "true",
-    "dart.analysis.tool.window.visible": "false",
-    "git-widget-placeholder": "code-cleanup-optimization",
-    "kotlin-language-version-configured": "true",
-    "last_opened_file_path": "D:/KGS projects/Planner",
-    "settings.editor.selected.configurable": "templates.modelproviders.configurable",
-    "show.migrate.to.gradle.popup": "false"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;ASKED_MARK_IGNORED_FILES_AS_EXCLUDED&quot;: &quot;true&quot;,
+    &quot;CidrDebugProfileConversion&quot;: &quot;true&quot;,
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.cidr.known.project.marker&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.readMode.enableVisualFormatting&quot;: &quot;true&quot;,
+    &quot;cf.first.check.clang-format&quot;: &quot;false&quot;,
+    &quot;cidr.known.project.marker&quot;: &quot;true&quot;,
+    &quot;dart.analysis.tool.window.visible&quot;: &quot;false&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;dependency-security-upgrade-test&quot;,
+    &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
+    &quot;last_opened_file_path&quot;: &quot;D:/KGS projects/Planner&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;templates.modelproviders.configurable&quot;,
+    &quot;show.migrate.to.gradle.popup&quot;: &quot;false&quot;
   }
-}]]></component>
+}</component>
   <component name="TaskManager">
     <task active="true" id="Default" summary="Default task">
       <changelist id="bdb2c6d5-4d8e-4db7-971c-7f057d89f551" name="Changes" comment="" />
