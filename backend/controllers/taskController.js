@@ -265,8 +265,8 @@ const updateTask = async (req, res) => {
     }
 
     const { title, description, priority, storyPoints, type, dueDate, startDate, estimatedHours, status, dependencies, labels, acceptanceCriteria, assigneeIds, assigneeId, parentTaskId, sprintId, isBlocked, blockReason } = req.body;
-    if (isEmp && (sprintId !== undefined || parentTaskId !== undefined || (type !== undefined && String(type).toLowerCase() !== String(task.type || '').toLowerCase()))) {
-      return res.status(403).json({ error: 'Employees cannot change work item type, parent, or Sprint assignment.' });
+    if (isEmp && (sprintId !== undefined || parentTaskId !== undefined || estimatedHours !== undefined || storyPoints !== undefined || assigneeIds !== undefined || assigneeId !== undefined || (type !== undefined && String(type).toLowerCase() !== String(task.type || '').toLowerCase()))) {
+      return res.status(403).json({ error: 'Employees cannot modify restricted assignment or estimation fields.' });
     }
     const updates = {};
     if (title !== undefined) updates.title = String(title).trim();
