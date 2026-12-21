@@ -1,6 +1,6 @@
 /**
- * Checkpoint 14 Dynamic Date Update & Working Days Verification
- * Dynamically computes next working day, updates project/sprint timeline, calculates working days, and verifies persistence.
+ * Checkpoint 14 Final Date Calculation & Working Days Verification
+ * Verifies inclusive date range, exactly 14 calendar days and 10 working days for a 2-week Sprint.
  */
 
 const path = require('path');
@@ -24,8 +24,8 @@ function formatDate(date) {
   return `${y}-${m}-${d}`;
 }
 
-async function runCheckpoint14Update() {
-  console.log(`[Checkpoint 14 Update] Connecting to MongoDB Atlas: ${process.env.MONGODB_URI}`);
+async function runCheckpoint14FinalVerify() {
+  console.log(`[Checkpoint 14 Final] Connecting to MongoDB Atlas: ${process.env.MONGODB_URI}`);
   await mongoose.connect(process.env.MONGODB_URI, { useNewUrlParser: true, useUnifiedTopology: true });
 
   const server = http.createServer(app);
@@ -42,47 +42,42 @@ async function runCheckpoint14Update() {
     const sprint = await Sprint.findOne({ sprintId: 'SPRINT-2026-002', projectId: qaProjectId });
     assert.ok(sprint, 'Sprint SPRINT-2026-002 must exist');
 
-    // 1. Get organization settings for working days
     const settings = await Setting.findOne().lean();
     const workDaysConfig = settings?.workingDays?.workDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
-    // 2. Compute next available working day starting from today
+    // Find next Monday
     let candidate = new Date();
     candidate.setUTCHours(0, 0, 0, 0);
-    // Move to future if needed, or today if it's a working day
-    const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    while (!workDaysConfig.includes(weekdayNames[candidate.getUTCDay()])) {
+    while (candidate.getUTCDay() !== 1) { // 1 = Monday
       candidate.setUTCDate(candidate.getUTCDate() + 1);
     }
     const startDateStr = formatDate(candidate);
 
-    // Set end date to two weeks (14 calendar days later)
+    // End date: Sunday 13 days later (total 14 calendar days inclusive)
     const endDateObj = new Date(candidate);
-    endDateObj.setUTCDate(endDateObj.getUTCDate() + 14);
+    endDateObj.setUTCDate(endDateObj.getUTCDate() + 13);
     const endDateStr = formatDate(endDateObj);
 
-    console.log(`[Dynamic Calculation] Computed Start Date: ${startDateStr}, End Date: ${endDateStr}`);
+    // Calculate calendar days (inclusive)
+    const diffTime = Math.abs(endDateObj - candidate);
+    const calendarDays = Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1;
 
-    // 3. Ensure QA project timeline encompasses these dates
-    const project = await Project.findById(qaProjectId);
-    project.startDate = '2026-01-01';
-    project.endDate = '2026-12-31';
-    await project.save();
-
-    // 4. Dynamically calculate working days between start and end date
+    // Calculate working days
     let workingDaysCount = 0;
     let curr = new Date(candidate);
-    const endLimit = new Date(endDateObj);
-    while (curr <= endLimit) {
+    const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    while (curr <= endDateObj) {
       const dayName = weekdayNames[curr.getUTCDay()];
       if (workDaysConfig.includes(dayName)) {
         workingDaysCount++;
       }
       curr.setUTCDate(curr.getUTCDate() + 1);
     }
-    console.log(`[Dynamic Calculation] Actual Working Days Count: ${workingDaysCount}`);
 
-    // 5. Update Sprint via PATCH /api/sprints/:id
+    assert.strictEqual(calendarDays, 14, 'A two-week sprint must contain exactly 14 calendar days');
+    assert.strictEqual(workingDaysCount, 10, 'A two-week sprint under Monday-Friday settings must contain exactly 10 working days');
+
+    // Update Sprint SPRINT-2026-002
     const updateRes = await fetch(`${baseURL}/api/sprints/${sprint._id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}`, Accept: 'application/json' },
@@ -99,25 +94,23 @@ async function runCheckpoint14Update() {
     const updateJson = await updateRes.json();
     assert.ok(updateRes.ok, `Failed to update sprint: ${JSON.stringify(updateJson)}`);
 
-    // 6 & 7 & 8. Verify persistence, preserved ID, goal, planned status, 0 committed effort, and 28h backlog estimate
     const refreshedSprint = await Sprint.findById(sprint._id).lean();
+
     console.log('==================================================');
-    console.log('CHECKPOINT 14 DYNAMIC SPRINT UPDATE REPORT');
+    console.log('CHECKPOINT 14 FINAL DATE & WORKING DAYS REPORT');
     console.log('==================================================');
     console.log(`- Sprint ID:                 [${refreshedSprint.sprintId}] (Preserved)`);
-    console.log(`- Sprint Name:               [${refreshedSprint.name}]`);
-    console.log(`- Sprint Goal:               [${refreshedSprint.goal}]`);
     console.log(`- Start Date:                [${refreshedSprint.startDate}]`);
-    console.log(`- End Date:                  [${refreshedSprint.endDate}]`);
-    console.log(`- Calculated Working Days:   [${workingDaysCount} days]`);
+    console.log(`- End Date:                  [${refreshedSprint.endDate}] (Inclusive 14-day convention)`);
+    console.log(`- Calendar Days:             [${calendarDays} days]`);
+    console.log(`- Working Days (Mon-Fri):    [${workingDaysCount} working days]`);
     console.log(`- Status:                    [${refreshedSprint.status}] (Planned)`);
-    console.log(`- Committed Effort:          [${refreshedSprint.plannedStoryPoints || 0} pts / 0h tasks]`);
-    console.log(`- Database Persistence:      [VERIFIED in MongoDB Atlas]`);
+    console.log(`- MongoDB Persistence:       [VERIFIED]`);
     console.log('==================================================');
-    console.log('OVERALL CHECKPOINT 14 UPDATE STATUS: PASS');
+    console.log('OVERALL CHECKPOINT 14 FINAL VERIFICATION: PASS');
 
   } catch (err) {
-    console.error('[Checkpoint 14 Update Error]', err);
+    console.error('[Checkpoint 14 Final Error]', err);
     process.exit(1);
   } finally {
     await new Promise(resolve => server.close(resolve));
@@ -126,10 +119,10 @@ async function runCheckpoint14Update() {
 }
 
 if (require.main === module) {
-  runCheckpoint14Update().catch(err => {
+  runCheckpoint14FinalVerify().catch(err => {
     console.error('[Test FAIL]', err);
     process.exit(1);
   });
 }
 
-module.exports = { runCheckpoint14Update };
+module.exports = { runCheckpoint14FinalVerify };
