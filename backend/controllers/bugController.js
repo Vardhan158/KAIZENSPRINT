@@ -103,7 +103,7 @@ const transitionBug = (bug, nextStatus, body, actorId, admin) => {
   if (nextStatus === 'Resolved' && !String(body.resolutionNotes || '').trim()) return 'Resolution details are required before marking a bug resolved.';
   if (nextStatus === 'Retesting' && !bug.qaReviewer && !admin) return 'Assign a QA reviewer before retesting.';
   if (nextStatus === 'Verified' && bug.retestResult !== 'Passed') return 'Record a passing retest result before verification.';
-  if (nextStatus === 'Reopened' && current === 'Retesting' && bug.retestResult !== 'Failed') return 'Record a failed retest before reopening this bug.';
+  if (nextStatus === 'Reopened' && (current === 'Retesting' && bug.retestResult !== 'Failed' || !String(body.retestNotes || '').trim())) return 'Record a failed retest and provide failure reasons before reopening this bug.';
   if (nextStatus === 'Rejected' && !String(body.dispositionReason || '').trim()) return 'Provide a reason for rejecting this bug.';
   if (nextStatus === 'Duplicate' && (!body.duplicateOf || !String(body.dispositionReason || '').trim())) return 'Select the original bug and provide a duplicate reason.';
   bug.workflowStatus = nextStatus;
