@@ -521,15 +521,22 @@ export default function TaskDetailView({
                   .slice()
                   .reverse()
                   .slice(0, 8)
-                  .map((entry, index) => (
-                    <p
-                      key={`${entry.timestamp}-${index}`}
-                      className="py-1 text-[11px] text-slate-500"
-                    >
-                      {entry.details || entry.action} ·{" "}
-                      {new Date(entry.timestamp || Date.now()).toLocaleString()}
-                    </p>
-                  ))}
+                  .map((entry, index) => {
+                    const rawText = entry.details || entry.action || "";
+                    const formattedText =
+                      isEpic && task.epicCode && task.taskId
+                        ? rawText.replace(new RegExp(task.taskId, "g"), task.epicCode)
+                        : rawText;
+                    return (
+                      <p
+                        key={`${entry.timestamp}-${index}`}
+                        className="py-1 text-[11px] text-slate-500"
+                      >
+                        {formattedText} ·{" "}
+                        {new Date(entry.timestamp || Date.now()).toLocaleString()}
+                      </p>
+                    );
+                  })}
               </div>
             )}
           </div>
