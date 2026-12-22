@@ -172,7 +172,7 @@ async function runFinalE2ERegression() {
     // Edit Task C
     if (taskC) {
       await Task.updateOne({ _id: taskC._id }, { $set: { estimatedHours: 6 } });
-      const updatedC = await Task.findById(taskC._id);
+      const updatedC = await Task.findById(taskC._id).lean();
       logTest("Requirement 1.4: Edit Task Estimated Hours", Boolean(updatedC) && updatedC.estimatedHours === 6, `Val: ${updatedC?.estimatedHours}`);
     } else {
       logTest("Requirement 1.4: Edit Task Estimated Hours", false, "taskC is null");
@@ -202,7 +202,7 @@ async function runFinalE2ERegression() {
 
     if (taskA) {
       await Task.updateOne({ _id: taskA._id }, { $set: { status: "done", completedAt: new Date() } });
-      const completedA = await Task.findById(taskA._id);
+      const completedA = await Task.findById(taskA._id).lean();
       logTest("Requirement 2.1: Complete Task A Directly", Boolean(completedA) && completedA.status === "done", `Status: ${completedA?.status}`);
     } else {
       logTest("Requirement 2.1: Complete Task A Directly", false, "taskA is null");

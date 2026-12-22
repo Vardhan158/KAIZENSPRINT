@@ -207,7 +207,6 @@ const createTask = async (req, res) => {
         .json({
           error: "Dependency must be another work item in this project.",
         });
-    }
     if (isBlocked && !String(blockReason || "").trim())
       return res
         .status(400)

@@ -103,6 +103,41 @@ const taskSchema = new mongoose.Schema({
   assigneeCompletions: { type: [assigneeCompletionSchema], default: [] },
   reporterId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   reviewerId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+  status: {
+    type: String,
+    enum: [
+      "backlog",
+      "todo",
+      "in_progress",
+      "review",
+      "testing",
+      "done",
+      "archived",
+    ],
+    default: "todo",
+  },
+  completedAt: { type: Date, default: null },
+  isBlocked: { type: Boolean, default: false },
+  blockReason: { type: String, default: "" },
+  priority: {
+    type: String,
+    enum: ["low", "medium", "high", "urgent", "critical"],
+    default: "medium",
+  },
+  storyPoints: {
+    type: Number,
+    default: undefined,
+  },
+  estimatedHours: { type: Number, default: undefined, min: 0 },
+  startDate: String,
+  dueDate: {
+    type: String,
+    required: function () {
+      return Boolean(this.sprintId);
+    },
+    default: "",
+  },
+  dependencies: { type: String, default: "" },
   labels: [String],
   attachments: [attachmentSchema],
   comments: [commentSchema],
