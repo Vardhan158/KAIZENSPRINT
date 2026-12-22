@@ -276,7 +276,7 @@ const createTask = async (req, res) => {
       : assigneeId
         ? [assigneeId]
         : [];
-    if (!isEpic && hasSprint && !resolvedAssigneeIds.length)
+    if (hasSprint && !resolvedAssigneeIds.length)
       return res
         .status(400)
         .json({ error: "Assign at least one eligible employee to the task." });

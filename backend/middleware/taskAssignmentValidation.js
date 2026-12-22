@@ -59,8 +59,7 @@ const validateTaskAssignment = async (req, res, next) => {
     if (req.params.id && !existingTask)
       return res.status(404).json({ error: "Task not found." });
 
-    const effectiveIsEpic =
-      isEpic || String(existingTask?.type || "").toLowerCase() === "epic";
+    const effectiveIsEpic = false;
 
     const projectId = hasProjectField
       ? body.projectId
