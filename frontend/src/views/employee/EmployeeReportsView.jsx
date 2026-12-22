@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BarChart3, Layers, Zap, PieChart } from "lucide-react";
+import { API_BASE } from "../../config/api";
 
 export default function EmployeeReportsView({ currentUser, token }) {
   const [selectedProject, setSelectedProject] = useState("All");
@@ -12,8 +13,6 @@ export default function EmployeeReportsView({ currentUser, token }) {
   const [loading, setLoading] = useState(true);
 
   const myUserId = currentUser?.id || currentUser?._id;
-
-  const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000/api";
 
   useEffect(() => {
     if (!token) return;

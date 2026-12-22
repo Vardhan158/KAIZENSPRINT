@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Check, Key } from "lucide-react";
+import { API_BASE } from "../../config/api";
 
 export default function ActivateAccountView() {
   const [searchParams] = useSearchParams();
@@ -12,7 +13,6 @@ export default function ActivateAccountView() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
-  const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000/api";
 
   const handleActivate = async (e) => {
     e.preventDefault();

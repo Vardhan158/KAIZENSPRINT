@@ -9,8 +9,7 @@ import {
   ImagePlus,
 } from "lucide-react";
 import toast from "../utils/toast";
-
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000/api";
+import { API_BASE } from "../config/api";
 const labelClass =
   "block text-xs font-semibold text-[#475569] uppercase tracking-wide mb-1.5";
 const inputClass =

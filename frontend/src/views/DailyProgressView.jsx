@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Clock, MessageSquare, X } from "lucide-react";
 import { io } from "socket.io-client";
-
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000/api";
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "http://localhost:5000";
+import { API_BASE, SOCKET_URL } from "../config/api";
 
 export default function DailyProgressView({ token }) {
   const [filters, setFilters] = useState({

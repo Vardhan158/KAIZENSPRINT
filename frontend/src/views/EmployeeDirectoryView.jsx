@@ -17,10 +17,7 @@ import { io } from "socket.io-client";
 import EditUserModal from "../modals/EditUserModal";
 import ConfirmModal from "../modals/ConfirmModal";
 import toast from "../utils/toast";
-
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000/api";
-const SOCKET_URL =
-  import.meta.env.VITE_SOCKET_URL || "https://kaizensprint.onrender.com";
+import { API_BASE, SOCKET_URL } from "../config/api";
 const emptySummary = { total: 0, active: 0, inactive: 0, pendingInvitation: 0 };
 
 const initials = (name = "") =>

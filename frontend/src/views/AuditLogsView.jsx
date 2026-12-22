@@ -12,8 +12,7 @@ import {
   X,
 } from "lucide-react";
 import toast from "../utils/toast";
-
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000/api";
+import { API_BASE } from "../config/api";
 
 export default function AuditLogsView({ currentUser, token }) {
   const [logs, setLogs] = useState([]);

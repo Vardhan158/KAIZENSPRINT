@@ -2,10 +2,7 @@ import { useState, useEffect } from "react";
 import { CheckSquare, Loader2 } from "lucide-react";
 import SearchableMultiSelect from "../components/SearchableMultiSelect";
 import { toast } from "../utils/toast";
-
-const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:5000/api")
-  .replace(/\/+$/, "")
-  .replace(/\/api\/v1$/, "/api");
+import { API_BASE } from "../config/api";
 
 const inputClass =
   "w-full rounded-xl border border-slate-300 bg-white p-3 text-xs text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-1 focus:ring-[#2563EB] font-sans";

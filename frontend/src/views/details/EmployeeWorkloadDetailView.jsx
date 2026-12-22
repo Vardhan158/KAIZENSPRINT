@@ -10,8 +10,7 @@ import {
   Flame,
 } from "lucide-react";
 import toast from "../../utils/toast";
-
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000/api";
+import { API_BASE } from "../../config/api";
 
 const statusStyle = {
   todo: "bg-slate-100 text-slate-700 border-slate-200",

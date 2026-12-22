@@ -12,8 +12,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import ConfirmModal from "../modals/ConfirmModal";
 import toast from "../utils/toast";
-
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000/api";
+import { API_BASE } from "../config/api";
 
 function useSmoothCount(targetValue) {
   const [displayValue, setDisplayValue] = useState(targetValue);
