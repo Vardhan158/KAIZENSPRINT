@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Calendar,
@@ -15,6 +15,9 @@ import {
   CheckSquare,
   Play,
   UserRound,
+  ChevronDown,
+  Check,
+  Folder,
 } from "lucide-react";
 import CreateSprintModal from "../modals/CreateSprintModal";
 import CompleteSprintModal from "../modals/CompleteSprintModal";
@@ -38,7 +41,136 @@ const statusColors = {
   done: "bg-emerald-50 text-emerald-700 border-emerald-200",
 };
 
-const recordId = (val) => String(val?._id || val || "");
+const recordId = (val) => String(val?._id || val?.id || val || "");
+
+/** Custom Multi-Select Dropdown for Multiple Projects Selection */
+function MultiSelectProjectDropdown({ projects = [], selectedIds = [], onChange }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const filteredProjects = useMemo(() => {
+    if (!searchQuery.trim()) return projects;
+    const q = searchQuery.toLowerCase();
+    return projects.filter(
+      (p) => p.name?.toLowerCase().includes(q) || p.key?.toLowerCase().includes(q)
+    );
+  }, [projects, searchQuery]);
+
+  const toggleSelectAll = () => {
+    if (selectedIds.length === projects.length) {
+      onChange([]);
+    } else {
+      onChange(projects.map((p) => recordId(p)));
+    }
+  };
+
+  const toggleProject = (id) => {
+    if (selectedIds.includes(id)) {
+      onChange(selectedIds.filter((i) => i !== id));
+    } else {
+      onChange([...selectedIds, id]);
+    }
+  };
+
+  const labelText = useMemo(() => {
+    if (selectedIds.length === 0 || selectedIds.length === projects.length) {
+      return `All Projects (${projects.length})`;
+    }
+    if (selectedIds.length === 1) {
+      const match = projects.find((p) => recordId(p) === selectedIds[0]);
+      return match ? `${match.name} (${match.key})` : "1 Project Selected";
+    }
+    return `${selectedIds.length} Projects Selected`;
+  }, [selectedIds, projects]);
+
+  return (
+    <div className="relative min-w-[240px] flex-1" ref={dropdownRef}>
+      <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+        Projects Filter (Multi-Select)
+      </label>
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs font-bold text-slate-800 outline-none hover:bg-white focus:border-indigo-400 focus:bg-white flex items-center justify-between transition cursor-pointer"
+      >
+        <div className="flex items-center gap-2 truncate">
+          <Folder className="h-4 w-4 text-indigo-600 shrink-0" />
+          <span className="truncate">{labelText}</span>
+        </div>
+        <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+      </button>
+
+      {isOpen && (
+        <div className="absolute left-0 right-0 top-full z-50 mt-1.5 rounded-xl border border-slate-200 bg-white p-2 shadow-xl animate-fadeIn space-y-2 max-h-72 flex flex-col">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search projects..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2 text-xs font-medium outline-none focus:border-indigo-400 focus:bg-white"
+            />
+          </div>
+
+          <div className="flex items-center justify-between border-b border-slate-100 pb-1.5 px-1 text-[11px] font-semibold text-slate-500">
+            <button
+              type="button"
+              onClick={toggleSelectAll}
+              className="text-indigo-600 hover:underline cursor-pointer"
+            >
+              {selectedIds.length === projects.length ? "Clear All" : "Select All"}
+            </button>
+            <span>{selectedIds.length === 0 ? "Showing All" : `${selectedIds.length}/${projects.length}`}</span>
+          </div>
+
+          <div className="overflow-y-auto flex-1 space-y-1 pr-1">
+            {filteredProjects.length === 0 ? (
+              <p className="p-3 text-center text-xs text-slate-400">No projects found</p>
+            ) : (
+              filteredProjects.map((p) => {
+                const id = recordId(p);
+                const isChecked = selectedIds.length === 0 || selectedIds.includes(id);
+                return (
+                  <label
+                    key={id}
+                    className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition cursor-pointer ${
+                      isChecked ? "bg-indigo-50/70 text-indigo-950 font-bold" : "text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(id)}
+                        onChange={() => toggleProject(id)}
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span className="truncate">{p.name}</span>
+                    </div>
+                    <span className="font-mono text-[10px] font-bold text-indigo-600 bg-indigo-100/80 px-1.5 py-0.5 rounded">
+                      {p.key}
+                    </span>
+                  </label>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function SprintPlannerView({
   token,
@@ -52,7 +184,7 @@ export default function SprintPlannerView({
   const navigate = useNavigate();
   const { sprintId: routeSprintId } = useParams();
 
-  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [selectedProjectIds, setSelectedProjectIds] = useState([]);
   const [selectedSprintId, setSelectedSprintId] = useState(routeSprintId || "");
   const [searchQuery, setSearchQuery] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("all");
@@ -94,52 +226,45 @@ export default function SprintPlannerView({
     if (token) loadData();
   }, [token]);
 
-  // Sync initial project selection
-  useEffect(() => {
-    if (!selectedProjectId && fetchedProjects.length > 0) {
-      setSelectedProjectId(recordId(fetchedProjects[0]));
-    }
-  }, [fetchedProjects, selectedProjectId]);
+  // Sprints matching selected projects
+  const availableProjectSprints = useMemo(() => {
+    return fetchedSprints.filter((s) => {
+      const sProjId = recordId(s.projectId);
+      if (selectedProjectIds.length === 0) return true;
+      return selectedProjectIds.includes(sProjId);
+    });
+  }, [fetchedSprints, selectedProjectIds]);
 
-  // Sync sprint selection when project or route changes
+  // Sync target sprint selection
   useEffect(() => {
-    const projectSprints = fetchedSprints.filter(
-      (s) =>
-        recordId(s.projectId) === selectedProjectId &&
-        String(s.status || "").toLowerCase() !== "completed"
-    );
     if (routeSprintId && fetchedSprints.some((s) => recordId(s) === routeSprintId)) {
       setSelectedSprintId(routeSprintId);
-    } else if (projectSprints.length > 0 && !projectSprints.some((s) => recordId(s) === selectedSprintId)) {
-      setSelectedSprintId(recordId(projectSprints[0]));
+    } else if (
+      availableProjectSprints.length > 0 &&
+      !availableProjectSprints.some((s) => recordId(s) === selectedSprintId)
+    ) {
+      setSelectedSprintId(recordId(availableProjectSprints[0]));
     }
-  }, [selectedProjectId, fetchedSprints, routeSprintId, selectedSprintId]);
-
-  const currentProject = useMemo(
-    () => fetchedProjects.find((p) => recordId(p) === selectedProjectId),
-    [fetchedProjects, selectedProjectId]
-  );
-
-  const availableProjectSprints = useMemo(
-    () =>
-      fetchedSprints.filter(
-        (s) =>
-          !selectedProjectId ||
-          recordId(s.projectId) === selectedProjectId ||
-          (currentProject?.sprintIds || []).map(recordId).includes(recordId(s))
-      ),
-    [fetchedSprints, selectedProjectId, currentProject]
-  );
+  }, [availableProjectSprints, fetchedSprints, routeSprintId, selectedSprintId]);
 
   const targetSprint = useMemo(
     () => availableProjectSprints.find((s) => recordId(s) === selectedSprintId),
     [availableProjectSprints, selectedSprintId]
   );
 
-  // Unscheduled backlog tasks for selected project
+  // Map of project IDs to Project objects for quick key lookup
+  const projectMap = useMemo(() => {
+    const map = new Map();
+    fetchedProjects.forEach((p) => map.set(recordId(p), p));
+    return map;
+  }, [fetchedProjects]);
+
+  // Unscheduled backlog tasks for selected projects
   const backlogTasks = useMemo(() => {
     return fetchedTasks.filter((task) => {
-      const matchProject = !selectedProjectId || recordId(task.projectId) === selectedProjectId;
+      const tProjId = recordId(task.projectId);
+      const matchProject =
+        selectedProjectIds.length === 0 || selectedProjectIds.includes(tProjId);
       const isUnscheduled = !task.sprintId;
       const notArchived = String(task.status || "").toLowerCase() !== "archived";
       const matchesSearch =
@@ -150,7 +275,7 @@ export default function SprintPlannerView({
         priorityFilter === "all" || String(task.priority || "").toLowerCase() === priorityFilter;
       return matchProject && isUnscheduled && notArchived && matchesSearch && matchesPriority;
     });
-  }, [fetchedTasks, selectedProjectId, searchQuery, priorityFilter]);
+  }, [fetchedTasks, selectedProjectIds, searchQuery, priorityFilter]);
 
   // Tasks in the target sprint
   const sprintTasks = useMemo(() => {
@@ -182,7 +307,7 @@ export default function SprintPlannerView({
   // Move a task into target sprint
   const handleAssignToSprint = async (taskId, targetSprintObj = targetSprint) => {
     if (!targetSprintObj) {
-      toast.warning("Please select or create a target sprint first.");
+      toast.warning("Please select a target sprint first.");
       return;
     }
     setActionLoading(true);
@@ -318,7 +443,7 @@ export default function SprintPlannerView({
             Sprint Planner
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-indigo-100">
-            Interactive sprint planning interface. Allocate product backlog tasks into sprints, monitor team capacity, and balance deliverables before activation.
+            Interactive sprint planning interface. Select multiple projects, allocate backlog tasks into target sprints, monitor team capacity, and balance deliverables.
           </p>
         </div>
         {isUserAdmin && (
@@ -336,23 +461,12 @@ export default function SprintPlannerView({
       {/* Selector Toolbar */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center gap-4 flex-1">
-          {/* Project Selector */}
-          <div className="min-w-[220px] flex-1">
-            <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-              Select Project
-            </label>
-            <select
-              value={selectedProjectId}
-              onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-400 focus:bg-white"
-            >
-              {fetchedProjects.map((p) => (
-                <option key={p._id} value={recordId(p)}>
-                  {p.name} ({p.key})
-                </option>
-              ))}
-            </select>
-          </div>
+          {/* Multi-Select Projects Dropdown */}
+          <MultiSelectProjectDropdown
+            projects={fetchedProjects}
+            selectedIds={selectedProjectIds}
+            onChange={setSelectedProjectIds}
+          />
 
           {/* Target Sprint Selector */}
           <div className="min-w-[240px] flex-1">
@@ -365,13 +479,17 @@ export default function SprintPlannerView({
               className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-400 focus:bg-white"
             >
               {availableProjectSprints.length === 0 ? (
-                <option value="">No active/planned sprints in project</option>
+                <option value="">No sprints available for selected projects</option>
               ) : (
-                availableProjectSprints.map((s) => (
-                  <option key={s._id} value={recordId(s)}>
-                    {s.name} ({s.status || "planned"})
-                  </option>
-                ))
+                availableProjectSprints.map((s) => {
+                  const proj = projectMap.get(recordId(s.projectId));
+                  const projBadge = proj?.key ? `[${proj.key}] ` : "";
+                  return (
+                    <option key={s._id} value={recordId(s)}>
+                      {projBadge}{s.name} ({s.status || "planned"})
+                    </option>
+                  );
+                })
               )}
             </select>
           </div>
@@ -424,6 +542,11 @@ export default function SprintPlannerView({
                 <span className="rounded-full border border-indigo-200 bg-white px-2.5 py-0.5 text-[10px] font-bold uppercase text-indigo-700">
                   {targetSprint.status || "planned"}
                 </span>
+                {projectMap.get(recordId(targetSprint.projectId)) && (
+                  <span className="font-mono text-[10px] font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded">
+                    {projectMap.get(recordId(targetSprint.projectId))?.key}
+                  </span>
+                )}
               </div>
               <h3 className="text-lg font-bold text-slate-900 mt-1">
                 {targetSprint.name}
@@ -496,7 +619,7 @@ export default function SprintPlannerView({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter backlog..."
+                placeholder="Filter backlog tasks..."
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs font-medium text-slate-800 outline-none focus:border-indigo-400 focus:bg-white"
               />
             </div>
@@ -518,18 +641,14 @@ export default function SprintPlannerView({
           {backlogTasks.length === 0 ? (
             <div className="p-8 text-center border border-dashed border-slate-200 rounded-xl">
               <p className="text-xs font-semibold text-slate-500">
-                No unscheduled backlog tasks found for this project.
+                No unscheduled backlog tasks found for selected project(s).
               </p>
             </div>
           ) : (
             <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
               {backlogTasks.map((task) => {
                 const isSelected = selectedBacklogIds.includes(recordId(task));
-                const assignees = Array.isArray(task.assigneeIds)
-                  ? task.assigneeIds
-                  : task.assigneeId
-                  ? [task.assigneeId]
-                  : [];
+                const taskProj = projectMap.get(recordId(task.projectId));
 
                 return (
                   <div
@@ -556,6 +675,11 @@ export default function SprintPlannerView({
                       />
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
+                          {taskProj?.key && (
+                            <span className="font-mono text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded">
+                              {taskProj.key}
+                            </span>
+                          )}
                           <span className="font-mono text-[10px] font-bold text-blue-600">
                             {task.taskId || "TASK"}
                           </span>
@@ -635,54 +759,63 @@ export default function SprintPlannerView({
             </div>
           ) : (
             <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
-              {sprintTasks.map((task) => (
-                <div
-                  key={task._id}
-                  className="p-3.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition flex items-center justify-between gap-3 shadow-xs"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveFromSprint(recordId(task))}
-                    disabled={actionLoading}
-                    title="Move back to Product Backlog"
-                    className="p-2 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition cursor-pointer disabled:opacity-40 shrink-0"
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                  </button>
+              {sprintTasks.map((task) => {
+                const taskProj = projectMap.get(recordId(task.projectId));
 
-                  <div className="space-y-1 min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono text-[10px] font-bold text-blue-600">
-                        {task.taskId || "TASK"}
-                      </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${
-                          statusColors[task.status] || statusColors.todo
-                        }`}
-                      >
-                        {String(task.status || "todo").replace("_", " ")}
-                      </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${
-                          priorityColors[task.priority] || priorityColors.medium
-                        }`}
-                      >
-                        {task.priority || "medium"}
-                      </span>
-                    </div>
-                    <h4 className="text-xs font-bold text-slate-900 truncate">
-                      {task.title}
-                    </h4>
-                    <div className="flex items-center gap-3 text-[11px] text-slate-500">
-                      <span className="font-semibold text-slate-700">
-                        {task.estimatedHours == null
-                          ? "Est: Not set"
-                          : `${task.estimatedHours} hrs`}
-                      </span>
+                return (
+                  <div
+                    key={task._id}
+                    className="p-3.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition flex items-center justify-between gap-3 shadow-xs"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveFromSprint(recordId(task))}
+                      disabled={actionLoading}
+                      title="Move back to Product Backlog"
+                      className="p-2 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition cursor-pointer disabled:opacity-40 shrink-0"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                    </button>
+
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {taskProj?.key && (
+                          <span className="font-mono text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded">
+                            {taskProj.key}
+                          </span>
+                        )}
+                        <span className="font-mono text-[10px] font-bold text-blue-600">
+                          {task.taskId || "TASK"}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${
+                            statusColors[task.status] || statusColors.todo
+                          }`}
+                        >
+                          {String(task.status || "todo").replace("_", " ")}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${
+                            priorityColors[task.priority] || priorityColors.medium
+                          }`}
+                        >
+                          {task.priority || "medium"}
+                        </span>
+                      </div>
+                      <h4 className="text-xs font-bold text-slate-900 truncate">
+                        {task.title}
+                      </h4>
+                      <div className="flex items-center gap-3 text-[11px] text-slate-500">
+                        <span className="font-semibold text-slate-700">
+                          {task.estimatedHours == null
+                            ? "Est: Not set"
+                            : `${task.estimatedHours} hrs`}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -695,7 +828,6 @@ export default function SprintPlannerView({
           projects={fetchedProjects}
           sprints={fetchedSprints}
           tasks={fetchedTasks}
-          fixedProjectId={selectedProjectId}
           onClose={() => setShowCreateSprintModal(false)}
           onCreated={loadData}
         />
