@@ -45,6 +45,7 @@ const BugTrackerView = lazy(() => import("./views/BugTrackerView"));
 const DailyProgressView = lazy(() => import("./views/DailyProgressView"));
 const CalendarTimelineView = lazy(() => import("./views/CalendarTimelineView"));
 const SprintManagementView = lazy(() => import("./views/SprintManagementView"));
+const SprintPlannerView = lazy(() => import("./views/SprintPlannerView"));
 const SprintTimelineView = lazy(() => import("./views/SprintTimelineView"));
 const ReviewApprovalView = lazy(() => import("./views/ReviewApprovalView"));
 const ReportsAnalyticsView = lazy(() => import("./views/ReportsAnalyticsView"));
@@ -1025,6 +1026,34 @@ export default function App() {
                                       tasks={tasks}
                                       bugs={bugs}
                                       taskDataLoaded={!initialDataLoading}
+                                    />
+                                  }
+                                />
+                                <Route
+                                  path="/sprint-planner"
+                                  element={
+                                    <SprintPlannerView
+                                      token={token}
+                                      currentUser={currentUser}
+                                      fetchAllData={fetchAllData}
+                                      projects={projects}
+                                      sprints={sprints}
+                                      tasks={tasks}
+                                      users={users}
+                                    />
+                                  }
+                                />
+                                <Route
+                                  path="/sprint-planner/:sprintId"
+                                  element={
+                                    <SprintPlannerView
+                                      token={token}
+                                      currentUser={currentUser}
+                                      fetchAllData={fetchAllData}
+                                      projects={projects}
+                                      sprints={sprints}
+                                      tasks={tasks}
+                                      users={users}
                                     />
                                   }
                                 />

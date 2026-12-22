@@ -261,7 +261,14 @@ export default function Sidebar({ currentUser, handleLogout }) {
                   icon={<CalendarIcon className="w-4 h-4" />}
                   label="Sprints"
                   to="/admin/sprints"
-                  active={pathname.startsWith("/admin/sprints")}
+                  active={pathname === "/admin/sprints"}
+                  collapsed={collapsed}
+                />
+                <SidebarItem
+                  icon={<Layers className="w-4 h-4" />}
+                  label="Sprint Planner"
+                  to="/admin/sprint-planner"
+                  active={pathname.startsWith("/admin/sprint-planner")}
                   collapsed={collapsed}
                 />
                 <SidebarItem
