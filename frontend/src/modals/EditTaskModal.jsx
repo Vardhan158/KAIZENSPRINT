@@ -41,6 +41,7 @@ function toDateInputValue(value) {
 }
 
 export default function EditTaskModal({
+  token: propToken,
   task,
   onClose,
   onUpdated,
@@ -49,7 +50,11 @@ export default function EditTaskModal({
   users = [],
   tasks = [],
 }) {
-  const token = localStorage.getItem("token") || "";
+  const token =
+    propToken ||
+    localStorage.getItem("jira_token") ||
+    localStorage.getItem("token") ||
+    "";
   const [projectId, setProjectId] = useState(
     getRecordId(task?.projectId) || "",
   );

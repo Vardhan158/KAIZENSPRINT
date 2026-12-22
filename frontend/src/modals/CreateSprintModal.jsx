@@ -88,13 +88,18 @@ export default function CreateSprintModal({
   projects = [],
   sprints = [],
   tasks = [],
-  token,
+  token: propToken,
   onClose,
   onCreated,
   fixedProjectId = "",
   fixedProjectName = "",
   initialMembers = [],
 }) {
+  const token =
+    propToken ||
+    localStorage.getItem("jira_token") ||
+    localStorage.getItem("token") ||
+    "";
   const [fetchedUsers, setFetchedUsers] = useState(
     Array.isArray(users) ? users : [],
   );

@@ -41,6 +41,7 @@ function toInputDate(value) {
 }
 
 export default function CreateTaskModal({
+  token: propToken,
   onClose,
   onCreated,
   projects = [],
@@ -50,7 +51,11 @@ export default function CreateTaskModal({
   fixedProjectId = "",
   initialSprintId = "",
 }) {
-  const token = localStorage.getItem("token") || "";
+  const token =
+    propToken ||
+    localStorage.getItem("jira_token") ||
+    localStorage.getItem("token") ||
+    "";
   const [projectId, setProjectId] = useState(fixedProjectId || "");
   const [sprintId, setSprintId] = useState(initialSprintId || "");
   const [dependencies, setDependencies] = useState("");
