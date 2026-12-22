@@ -1,28 +1,17 @@
 const idOf = (value) => String(value?._id || value || "");
 
 /**
- * Identifies leaf work items for non-double-counting effort estimation.
- * For a Task with Subtasks, Subtasks holding estimated hours are counted as leaves.
- * If a Task has no Subtasks (or all Subtasks have 0 estimated hours), the Task is counted.
+ * Returns work items with valid estimated hours for capacity and effort calculations.
+ * Since all work items are flat tasks, every task represents a leaf item directly.
  */
 const getLeafWorkItems = (items) => {
   const rows = Array.isArray(items) ? items : [];
-  return rows.filter((item) => {
-    const type = String(item.type || "").toLowerCase();
-    const hrs = Number(item.estimatedHours) || 0;
-    if (hrs <= 0 && type !== "subtask") return false;
-
-    // Check if this item has subtasks in the provided collection
-    const children = rows.filter(
-      (child) => idOf(child.parentTaskId) === idOf(item)
-    );
-    if (children.length === 0) return true;
-    return children.every((c) => (Number(c.estimatedHours) || 0) === 0);
-  });
+  return rows.filter((item) => (Number(item.estimatedHours) || 0) > 0);
 };
 
-const sumEstimatedHours = (items) =>
-  getLeafWorkItems(items).reduce(
+const sumEstimatedHours = (items) => {
+  const rows = Array.isArray(items) ? items : [];
+  return rows.reduce(
     (sum, item) =>
       sum +
       (Number.isFinite(Number(item.estimatedHours))
@@ -30,10 +19,10 @@ const sumEstimatedHours = (items) =>
         : 0),
     0,
   );
+};
 
 /**
- * Aggregates actual logged hours across work items ensuring every work log entry
- * is counted exactly once without double-counting between Tasks and Subtasks.
+ * Aggregates actual logged hours across tasks ensuring work log entries are counted accurately.
  */
 const sumLoggedHours = (items) => {
   const rows = Array.isArray(items) ? items : [];

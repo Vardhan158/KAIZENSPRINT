@@ -54,11 +54,7 @@ export default function EditTaskModal({
     getRecordId(task?.projectId) || "",
   );
   const [sprintId, setSprintId] = useState(getRecordId(task?.sprintId) || "");
-  const [parentTaskId, setParentTaskId] = useState(
-    getRecordId(task?.parentTaskId) || "",
-  );
   const [dependencies, setDependencies] = useState(task?.dependencies || "");
-  const [type, setType] = useState(task?.type || "task");
   const [title, setTitle] = useState(task?.title || "");
   const [description, setDescription] = useState(task?.description || "");
   const [assigneeIds, setAssigneeIds] = useState(
@@ -181,7 +177,6 @@ export default function EditTaskModal({
 
   const handleProjectChange = (nextProjectId) => {
     if (String(nextProjectId) !== String(projectId)) {
-      setParentTaskId("");
       setAssigneeIds([]);
     }
     setProjectId(nextProjectId);
@@ -194,7 +189,6 @@ export default function EditTaskModal({
     );
     if (nextSprint?.projectId && !projectId) {
       setProjectId(getRecordId(nextSprint.projectId));
-      setParentTaskId("");
     }
     setSprintId(nextSprintId);
   };
@@ -220,19 +214,16 @@ export default function EditTaskModal({
     return "";
   })();
 
-  const isFormValid =
-    type === "subtask"
-      ? Boolean(projectId && title.trim() && parentTaskId && (!isBlocked || blockReason.trim()))
-      : Boolean(
-          projectId &&
-          title.trim() &&
-          (!isBlocked || blockReason.trim()) &&
-          (!sprintId ||
-            (selectedSprint &&
-              dueDate &&
-              assigneeIds.length > 0 &&
-              !dateValidationError)),
-        );
+  const isFormValid = Boolean(
+    projectId &&
+      title.trim() &&
+      (!isBlocked || blockReason.trim()) &&
+      (!sprintId ||
+        (selectedSprint &&
+          dueDate &&
+          assigneeIds.length > 0 &&
+          !dateValidationError)),
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -260,11 +251,10 @@ export default function EditTaskModal({
           title: title.trim(),
           description: description.trim(),
           priority,
-          type,
+          type: "task",
           status,
           projectId,
           sprintId: sprintId || null,
-          parentTaskId: type === "subtask" ? parentTaskId || null : null,
           dependencies,
           assigneeIds,
           acceptanceCriteria: acceptanceCriteria.trim(),
@@ -335,61 +325,22 @@ export default function EditTaskModal({
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className={labelClass}>Task Type</label>
-                <select
-                  value={type}
-                  onChange={(e) => setType(e.target.value)}
-                  className={inputClass}
-                >
-                  <option value="task">Task</option>
-                  <option value="subtask">Subtask</option>
-                </select>
-              </div>
-
-              <div>
-                <label className={labelClass}>Project *</label>
-                <select
-                  required
-                  value={projectId}
-                  onChange={(e) => handleProjectChange(e.target.value)}
-                  className={inputClass}
-                >
-                  <option value="">Select project...</option>
-                  {availableProjects.map((project) => (
-                    <option key={project._id} value={project._id}>
-                      {project.name} ({project.key})
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div>
+              <label className={labelClass}>Project *</label>
+              <select
+                required
+                value={projectId}
+                onChange={(e) => handleProjectChange(e.target.value)}
+                className={inputClass}
+              >
+                <option value="">Select project...</option>
+                {availableProjects.map((project) => (
+                  <option key={project._id} value={project._id}>
+                    {project.name} ({project.key})
+                  </option>
+                ))}
+              </select>
             </div>
-
-            {type === "subtask" && (
-              <div>
-                <label className={labelClass}>Parent Task *</label>
-                <select
-                  value={parentTaskId}
-                  onChange={(e) => setParentTaskId(e.target.value)}
-                  className={inputClass}
-                  disabled={!projectId}
-                  required
-                >
-                  <option value="">Select Parent Task</option>
-                  {eligibleParents.map((item) => (
-                    <option key={item._id} value={item._id}>
-                      {item.taskId}: {item.title}
-                    </option>
-                  ))}
-                </select>
-                {!projectId && (
-                  <p className="mt-1 text-[10px] text-amber-700">
-                    Select a project first to load eligible parents.
-                  </p>
-                )}
-              </div>
-            )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>

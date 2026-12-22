@@ -145,16 +145,12 @@ const createTask = async (req, res) => {
       dependencies,
       labels,
       acceptanceCriteria,
-      parentTaskId,
       status,
       isBlocked,
       blockReason,
     } = req.body;
     const cleanTitle = String(title || "").trim();
-    const effectiveType = String(type || "task").toLowerCase();
-    if (!["task", "subtask"].includes(effectiveType)) {
-      return res.status(400).json({ error: "Work item type must be either Task or Subtask." });
-    }
+    const effectiveType = "task";
     const normalizedDueDate = dueDate ? normalizeTaskDate(dueDate) : "";
     const normalizedStartDate = startDate ? normalizeTaskDate(startDate) : null;
     const hours = Number(estimatedHours) || 0;
@@ -211,22 +207,6 @@ const createTask = async (req, res) => {
         .json({
           error: "Dependency must be another work item in this project.",
         });
-
-    if (effectiveType === "subtask") {
-      if (!parentTaskId || !mongoose.Types.ObjectId.isValid(parentTaskId)) {
-        return res.status(400).json({ error: "Subtasks must belong to an existing parent Task within the same project." });
-      }
-      const parentTask = await Task.findById(parentTaskId)
-        .select("type projectId")
-        .lean();
-      if (!parentTask)
-        return res.status(404).json({ error: "Parent task not found." });
-      if (String(parentTask.type || "").toLowerCase() === "subtask") {
-        return res.status(400).json({ error: "Nested Subtasks are not permitted. A Subtask cannot be parented to another Subtask." });
-      }
-      if (String(parentTask.projectId) !== String(project._id)) {
-        return res.status(400).json({ error: "Parent Task and Subtask must belong to the same project." });
-      }
     }
     if (isBlocked && !String(blockReason || "").trim())
       return res
@@ -373,9 +353,8 @@ const createTask = async (req, res) => {
           labels: Array.isArray(labels)
             ? labels.map((label) => String(label).trim()).filter(Boolean)
             : [],
-          type: effectiveType,
+          type: "task",
           acceptanceCriteria: acceptanceCriteria || "",
-          parentTaskId: effectiveType === "subtask" ? parentTaskId : null,
           status: "todo",
           isBlocked: Boolean(isBlocked),
           blockReason: Boolean(isBlocked)
@@ -556,26 +535,6 @@ const updateTask = async (req, res) => {
         return res.status(400).json({ error: "Unsupported task status." });
       }
 
-      if (effectiveType === "task" && s === "done") {
-        const incompleteSubtasksCount = await Task.countDocuments({
-          parentTaskId: task._id,
-          status: { $ne: "done" }
-        });
-        if (incompleteSubtasksCount > 0) {
-          return res.status(400).json({ error: "Cannot complete task while subtasks remain incomplete." });
-        }
-      }
-
-      if (effectiveType === "subtask" && s !== "done" && task.parentTaskId) {
-        const parent = await Task.findById(task.parentTaskId).select("_id status").lean();
-        if (parent && String(parent.status || "").toLowerCase() === "done") {
-          await Task.updateOne(
-            { _id: task.parentTaskId },
-            { $set: { status: "in_progress", completedAt: null } }
-          );
-        }
-      }
-
       updates.status = s;
     }
 
@@ -662,28 +621,6 @@ const updateTask = async (req, res) => {
     if (acceptanceCriteria !== undefined)
       updates.acceptanceCriteria = acceptanceCriteria;
 
-    if (parentTaskId !== undefined) {
-      if (effectiveType === "subtask") {
-        if (!parentTaskId || !mongoose.Types.ObjectId.isValid(parentTaskId)) {
-          return res.status(400).json({ error: "Subtasks must belong to an existing parent Task." });
-        }
-        if (String(parentTaskId) === String(task._id)) {
-          return res.status(400).json({ error: "A work item cannot be its own parent." });
-        }
-        const parentTask = await Task.findById(parentTaskId).select("type projectId").lean();
-        if (!parentTask) return res.status(404).json({ error: "Parent task not found." });
-        if (String(parentTask.type || "").toLowerCase() === "subtask") {
-          return res.status(400).json({ error: "Nested Subtasks are not permitted. A Subtask cannot be parented to another Subtask." });
-        }
-        if (String(parentTask.projectId) !== String(task.projectId)) {
-          return res.status(400).json({ error: "Parent Task and Subtask must belong to the same project." });
-        }
-        updates.parentTaskId = parentTaskId;
-      } else {
-        updates.parentTaskId = null;
-      }
-    }
-
     if (!isEmp && (assigneeIds !== undefined || assigneeId !== undefined)) {
       const newAssignees = Array.isArray(assigneeIds)
         ? assigneeIds
@@ -710,44 +647,17 @@ const updateTask = async (req, res) => {
         type !== undefined
           ? String(type).toLowerCase()
           : String(task.type || "").toLowerCase();
-      if (effectiveType === "epic") {
-        if (["todo", "in_progress", "done", "archived"].includes(nextStatus)) {
-          if (nextStatus === "done") {
-            const childTasks = await Task.find({ parentTaskId: task._id })
-              .select("status")
-              .lean();
-            const hasChildren = childTasks.length > 0;
-            const allChildrenDone =
-              hasChildren &&
-              childTasks.every(
-                (c) => String(c.status || "").toLowerCase() === "done",
-              );
-            if (!hasChildren || !allChildrenDone) {
-              return res
-                .status(400)
-                .json({
-                  error:
-                    "Epic cannot be marked as Done until at least one child issue exists and all linked child issues are completed.",
-                });
-            }
-          }
-          updates.status = nextStatus;
-        } else {
-          return res.status(400).json({ error: "Invalid status for Epic." });
-        }
-      } else {
-        if (
-          [
-            "backlog",
-            "todo",
-            "in_progress",
-            "review",
-            "testing",
-            "done",
-          ].includes(nextStatus)
-        ) {
-          updates.status = nextStatus;
-        }
+      if (
+        [
+          "backlog",
+          "todo",
+          "in_progress",
+          "review",
+          "testing",
+          "done",
+        ].includes(nextStatus)
+      ) {
+        updates.status = nextStatus;
       }
     }
 
@@ -1034,15 +944,6 @@ const deleteTask = async (req, res) => {
         });
     }
 
-    const childCount = await Task.countDocuments({ parentTaskId: task._id });
-    if (childCount > 0) {
-      return res
-        .status(409)
-        .json({
-          error:
-            "Cannot delete work item because it has active child items. Delete or reassign child items first.",
-        });
-    }
     await Task.deleteOne({ _id: task._id });
     if (task.sprintId)
       await recordSprintScopeChange(

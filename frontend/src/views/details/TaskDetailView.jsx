@@ -610,18 +610,6 @@ export default function TaskDetailView({
               </div>
               {!isEpic && (
                 <>
-                  {parentTaskItem && (
-                    <div className="flex justify-between pb-2 border-b border-slate-100">
-                      <span className="text-[#475569]">Parent Task:</span>
-                      <Link
-                        to={`/admin/tasks/${parentTaskItem._id || parentTaskItem.id}`}
-                        className="font-bold text-[#2563EB] hover:underline truncate max-w-[180px]"
-                        title={parentTaskItem.title}
-                      >
-                        {parentTaskItem.taskId}: {parentTaskItem.title}
-                      </Link>
-                    </div>
-                  )}
                   {parentStoryItem && (
                     <div className="flex justify-between pb-2 border-b border-slate-100">
                       <span className="text-[#475569]">Parent User Story:</span>

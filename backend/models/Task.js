@@ -103,47 +103,6 @@ const taskSchema = new mongoose.Schema({
   assigneeCompletions: { type: [assigneeCompletionSchema], default: [] },
   reporterId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   reviewerId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-  parentTaskId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "Task",
-    default: null,
-  },
-  epicName: { type: String, default: "General Epic" },
-  status: {
-    type: String,
-    enum: [
-      "backlog",
-      "todo",
-      "in_progress",
-      "review",
-      "testing",
-      "done",
-      "archived",
-    ],
-    default: "todo",
-  },
-  completedAt: { type: Date, default: null },
-  isBlocked: { type: Boolean, default: false },
-  blockReason: { type: String, default: "" },
-  priority: {
-    type: String,
-    enum: ["low", "medium", "high", "urgent", "critical"],
-    default: "medium",
-  },
-  storyPoints: {
-    type: Number,
-    default: undefined,
-  },
-  estimatedHours: { type: Number, default: undefined, min: 0 },
-  startDate: String,
-  dueDate: {
-    type: String,
-    required: function () {
-      return Boolean(this.sprintId);
-    },
-    default: "",
-  },
-  dependencies: { type: String, default: "" },
   labels: [String],
   attachments: [attachmentSchema],
   comments: [commentSchema],
@@ -151,7 +110,7 @@ const taskSchema = new mongoose.Schema({
   auditHistory: [auditSchema],
   type: {
     type: String,
-    enum: ["task", "subtask"],
+    enum: ["task"],
     default: "task",
   },
   orderIndex: { type: Number, default: 0 },
@@ -221,55 +180,6 @@ taskSchema.pre("save", async function enforceCoreWorkItemRules() {
     throw new Error("Every work item must be associated with a valid project.");
   if (this.isBlocked && !String(this.blockReason || "").trim())
     throw new Error("Blocked work items require a blocker reason.");
-
-  const itemType = String(this.type || "task").toLowerCase();
-
-  if (itemType === "subtask") {
-    if (!this.parentTaskId) {
-      throw new Error("Subtasks must belong to an existing parent Task.");
-    }
-    const parent = await this.constructor
-      .findById(this.parentTaskId)
-      .select("_id projectId type status")
-      .lean();
-    if (!parent) throw new Error("Parent work item was not found.");
-    if (String(parent.type || "").toLowerCase() === "subtask") {
-      throw new Error("Nested Subtasks are not permitted. A Subtask cannot be parented to another Subtask.");
-    }
-    if (String(parent.projectId) !== String(this.projectId)) {
-      throw new Error("Parent Task and Subtask must belong to the same project.");
-    }
-    if (String(parent._id) === String(this._id)) {
-      throw new Error("A work item cannot be its own parent.");
-    }
-  } else {
-    // Standard Task cannot have a parentTaskId
-    this.parentTaskId = null;
-  }
-
-  // Prevent completing parent task if any subtask is incomplete
-  if (itemType === "task" && String(this.status || "").toLowerCase() === "done") {
-    const incompleteSubtasksCount = await this.constructor.countDocuments({
-      parentTaskId: this._id,
-      status: { $ne: "done" }
-    });
-    if (incompleteSubtasksCount > 0) {
-      throw new Error("Cannot complete task while subtasks remain incomplete.");
-    }
-  }
-
-  // Reopening subtask reopens parent task if parent was done
-  if (itemType === "subtask" && this.isModified("status") && String(this.status || "").toLowerCase() !== "done") {
-    if (this.parentTaskId) {
-      const parent = await this.constructor.findById(this.parentTaskId).select("_id status").lean();
-      if (parent && String(parent.status || "").toLowerCase() === "done") {
-        await this.constructor.updateOne(
-          { _id: this.parentTaskId },
-          { $set: { status: "in_progress", completedAt: null } }
-        );
-      }
-    }
-  }
 
   if (
     this.isNew ||

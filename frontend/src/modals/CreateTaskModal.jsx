@@ -53,9 +53,7 @@ export default function CreateTaskModal({
   const token = localStorage.getItem("token") || "";
   const [projectId, setProjectId] = useState(fixedProjectId || "");
   const [sprintId, setSprintId] = useState(initialSprintId || "");
-  const [parentTaskId, setParentTaskId] = useState("");
   const [dependencies, setDependencies] = useState("");
-  const [type, setType] = useState("task");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assigneeIds, setAssigneeIds] = useState([]);
@@ -194,18 +192,15 @@ export default function CreateTaskModal({
     return "";
   })();
 
-  const formValid =
-    type === "subtask"
-      ? Boolean(projectId && title.trim() && parentTaskId)
-      : Boolean(
-          projectId &&
-          title.trim() &&
-          (!sprintId ||
-            (selectedSprint &&
-              dueDate &&
-              assigneeIds.length > 0 &&
-              !dateValidationError)),
-        );
+  const formValid = Boolean(
+    projectId &&
+      title.trim() &&
+      (!sprintId ||
+        (selectedSprint &&
+          dueDate &&
+          assigneeIds.length > 0 &&
+          !dateValidationError)),
+  );
 
   const handleSprintChange = (nextSprintId) => {
     setSprintId(nextSprintId);
@@ -214,14 +209,12 @@ export default function CreateTaskModal({
     );
     if (nextSprint?.projectId && !projectId) {
       setProjectId(getId(nextSprint.projectId));
-      setParentTaskId("");
     }
     setError("");
   };
 
   const handleProjectChange = (nextProjectId) => {
     setProjectId(nextProjectId);
-    setParentTaskId("");
     setAssigneeIds([]);
     setError("");
   };
@@ -258,10 +251,9 @@ export default function CreateTaskModal({
         },
         body: JSON.stringify({
           title: title.trim(),
-          type,
+          type: "task",
           projectId,
           ...(sprintId ? { sprintId } : {}),
-          parentTaskId: type === "subtask" ? parentTaskId || null : null,
           dependencies,
           assigneeIds,
           description: description.trim(),
@@ -321,67 +313,28 @@ export default function CreateTaskModal({
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className={labelClass}>Task Type</label>
-                <select
-                  value={type}
-                  onChange={(e) => setType(e.target.value)}
-                  className={inputClass}
-                >
-                  <option value="task">Task</option>
-                  <option value="subtask">Subtask</option>
-                </select>
-              </div>
-
-              <div>
-                <label className={labelClass}>Project *</label>
-                <select
-                  required
-                  value={projectId}
-                  disabled={Boolean(fixedProjectId)}
-                  onChange={(e) => handleProjectChange(e.target.value)}
-                  className={`${inputClass} ${fixedProjectId ? "opacity-60 cursor-not-allowed bg-slate-100" : ""}`}
-                  title={
-                    fixedProjectId
-                      ? "Project is preselected and locked for this view."
-                      : undefined
-                  }
-                >
-                  <option value="">Select project...</option>
-                  {availableProjects.map((project) => (
-                    <option key={project._id} value={project._id}>
-                      {project.name} ({project.key})
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div>
+              <label className={labelClass}>Project *</label>
+              <select
+                required
+                value={projectId}
+                disabled={Boolean(fixedProjectId)}
+                onChange={(e) => handleProjectChange(e.target.value)}
+                className={`${inputClass} ${fixedProjectId ? "opacity-60 cursor-not-allowed bg-slate-100" : ""}`}
+                title={
+                  fixedProjectId
+                    ? "Project is preselected and locked for this view."
+                    : undefined
+                }
+              >
+                <option value="">Select project...</option>
+                {availableProjects.map((project) => (
+                  <option key={project._id} value={project._id}>
+                    {project.name} ({project.key})
+                  </option>
+                ))}
+              </select>
             </div>
-
-            {type === "subtask" && (
-              <div>
-                <label className={labelClass}>Parent Task *</label>
-                <select
-                  value={parentTaskId}
-                  onChange={(e) => setParentTaskId(e.target.value)}
-                  className={inputClass}
-                  disabled={!projectId}
-                  required
-                >
-                  <option value="">Select Parent Task</option>
-                  {eligibleParents.map((item) => (
-                    <option key={item._id} value={item._id}>
-                      {item.taskId}: {item.title}
-                    </option>
-                  ))}
-                </select>
-                {!projectId && (
-                  <p className="mt-1 text-[10px] text-amber-700">
-                    Select a project first to load eligible parents.
-                  </p>
-                )}
-              </div>
-            )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
