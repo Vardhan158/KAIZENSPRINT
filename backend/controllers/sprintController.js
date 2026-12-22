@@ -186,25 +186,38 @@ const createSprint = async (req, res) => {
         .json({ error: "Sprint members must be active employees." });
     }
 
-    let project = null;
+    const targetProjectIds = [
+      ...new Set(
+        (Array.isArray(req.body.projectIds) && req.body.projectIds.length
+          ? req.body.projectIds
+          : req.body.projectId
+            ? [req.body.projectId]
+            : []
+        ).map(String).filter(Boolean)
+      ),
+    ];
+
+    let projectsList = [];
     let plannedTasks = [];
-    if (projectId) {
-      project = await Project.findById(projectId).select(
+    if (targetProjectIds.length) {
+      projectsList = await Project.find({ _id: { $in: targetProjectIds } }).select(
         "_id sprintIds members lead startDate endDate",
       );
-      if (!project)
+      if (projectsList.length === 0)
         return res
           .status(404)
-          .json({ error: "Selected project was not found." });
-      const projectMemberIds = new Set([
-        ...(project.members || []).map(String),
-        ...(project.lead ? [String(project.lead)] : []),
-      ]);
+          .json({ error: "Selected project(s) were not found." });
+      const projectMemberIds = new Set(
+        projectsList.flatMap((p) => [
+          ...(p.members || []).map(String),
+          ...(p.lead ? [String(p.lead)] : []),
+        ])
+      );
       if (requestedIds.some((id) => !projectMemberIds.has(id)))
         return res
           .status(400)
           .json({
-            error: "Sprint members must belong to the selected project team.",
+            error: "Sprint members must belong to the selected project team(s).",
           });
       const requestedTaskIds = [
         ...new Set((Array.isArray(taskIds) ? taskIds : []).map(String)),
@@ -212,7 +225,7 @@ const createSprint = async (req, res) => {
       if (requestedTaskIds.length) {
         plannedTasks = await Task.find({
           _id: { $in: requestedTaskIds },
-          projectId: project._id,
+          projectId: { $in: targetProjectIds },
           sprintId: null,
         });
         if (plannedTasks.length !== requestedTaskIds.length)
@@ -220,7 +233,7 @@ const createSprint = async (req, res) => {
             .status(400)
             .json({
               error:
-                "Planned work must be unscheduled backlog items from the selected project.",
+                "Planned work must be unscheduled backlog items from the selected project(s).",
             });
         if (
           plannedTasks.some((task) =>
@@ -263,6 +276,7 @@ const createSprint = async (req, res) => {
     }
 
     const sprintId = await generateSprintId();
+    const primaryProjectId = targetProjectIds[0] || null;
 
     const newSprint = {
       sprintId,
@@ -273,7 +287,9 @@ const createSprint = async (req, res) => {
       durationWeeks: durationWeeks || 2,
       members: requestedIds,
       managerId: sprintManagerId,
-      ...(project ? { projectId: project._id, projectIds: [project._id] } : {}),
+      ...(primaryProjectId
+        ? { projectId: primaryProjectId, projectIds: targetProjectIds }
+        : {}),
       capacityHours:
         capacityHours === undefined || capacityHours === null
           ? null
@@ -284,15 +300,11 @@ const createSprint = async (req, res) => {
     };
 
     const created = await Sprint.create(newSprint);
-    if (project) {
-      if (
-        !(project.sprintIds || []).some(
-          (id) => String(id) === String(created._id),
-        )
-      ) {
-        project.sprintIds = [...(project.sprintIds || []), created._id];
-        await project.save();
-      }
+    if (targetProjectIds.length) {
+      await Project.updateMany(
+        { _id: { $in: targetProjectIds } },
+        { $addToSet: { sprintIds: created._id } }
+      );
       if (plannedTasks.length) {
         await Task.updateMany(
           {

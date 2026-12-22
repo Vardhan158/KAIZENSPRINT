@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { Calendar, ChevronDown, Search, UsersRound, X } from "lucide-react";
+import { Calendar, ChevronDown, Search, UsersRound, X, Folder } from "lucide-react";
 import toast from "../utils/toast";
 import { API_BASE } from "../config/api";
 
@@ -98,25 +98,36 @@ export default function CreateSprintModal({
   const [fetchedUsers, setFetchedUsers] = useState(
     Array.isArray(users) ? users : [],
   );
+  const [fetchedProjects, setFetchedProjects] = useState(
+    Array.isArray(projects) ? projects : [],
+  );
+  const [fetchedSprints, setFetchedSprints] = useState(
+    Array.isArray(sprints) ? sprints : [],
+  );
   const [settings, setSettings] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
-    if (!token) return;
-    const headers = { Authorization: `Bearer ${token}` };
-    Promise.all([
-      fetch(`${API_BASE}/users`, { headers })
-        .then((r) => r.json())
-        .catch(() => []),
-      fetch(`${API_BASE}/settings`, { headers })
-        .then((r) => r.json())
-        .catch(() => null),
-    ]).then(([uData, sData]) => {
-      if (cancelled) return;
-      const userList = Array.isArray(uData) ? uData : uData?.users || [];
-      if (userList.length > 0) setFetchedUsers(userList);
-      if (sData) setSettings(sData);
-    });
+    async function loadResources() {
+      try {
+        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+        const [uRes, pRes, sRes, setRes] = await Promise.all([
+          !users.length ? fetch(`${API_BASE}/users`, { headers }).then(r => r.ok ? r.json() : []) : Promise.resolve(users),
+          !projects.length ? fetch(`${API_BASE}/projects`, { headers }).then(r => r.ok ? r.json() : []) : Promise.resolve(projects),
+          !sprints.length ? fetch(`${API_BASE}/sprints`, { headers }).then(r => r.ok ? r.json() : []) : Promise.resolve(sprints),
+          fetch(`${API_BASE}/settings`, { headers }).then(r => r.ok ? r.json() : null),
+        ]);
+        if (!cancelled) {
+          setFetchedUsers(Array.isArray(uRes) ? uRes : []);
+          setFetchedProjects(Array.isArray(pRes) ? pRes : []);
+          setFetchedSprints(Array.isArray(sRes) ? sRes : []);
+          setSettings(setRes);
+        }
+      } catch (err) {
+        console.warn("Could not fetch resources for sprint modal:", err);
+      }
+    }
+    loadResources();
     return () => {
       cancelled = true;
     };
@@ -130,26 +141,37 @@ export default function CreateSprintModal({
   const [endDate, setEndDate] = useState(defaultEnd);
   const [durationWeeks, setDurationWeeks] = useState(2);
   const [members, setMembers] = useState([]);
-  const [selectedProjectId, setSelectedProjectId] = useState(
-    fixedProjectId || "",
+  const [selectedProjectIds, setSelectedProjectIds] = useState(
+    fixedProjectId ? [fixedProjectId] : []
   );
   const [managerId, setManagerId] = useState("");
   const [selectedTaskIds, setSelectedTaskIds] = useState([]);
   const [goal, setGoal] = useState("");
   const [memberSearch, setMemberSearch] = useState("");
   const [memberSelectOpen, setMemberSelectOpen] = useState(false);
+  const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const submitLock = useRef(false);
+  const projectDropdownRef = useRef(null);
 
-  // Automatically calculate working days from selected dates and configured organization workdays (inclusive of start and end)
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (projectDropdownRef.current && !projectDropdownRef.current.contains(event.target)) {
+        setProjectDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Automatically calculate working days from selected dates and configured organization workdays
   const workDaysConfig = settings?.workingDays?.workDays || [];
   const workingDays = useMemo(
     () => calculateWorkingDays(startDate, endDate, workDaysConfig),
     [startDate, endDate, workDaysConfig],
   );
 
-  // Fetch hours per day from organization settings without hardcoded fallbacks
   const hoursPerDay = Number(settings?.workingDays?.standardHoursPerDay);
   const validHoursPerDay =
     Number.isFinite(hoursPerDay) && hoursPerDay > 0 ? hoursPerDay : 0;
@@ -160,13 +182,20 @@ export default function CreateSprintModal({
     if (Array.isArray(initialMembers) && initialMembers.length)
       setMembers(initialMembers.map(recordId));
   }, [initialMembers]);
+
   const availableBacklogTasks = (Array.isArray(tasks) ? tasks : []).filter(
-    (task) =>
-      String(task.projectId?._id || task.projectId || "") ===
-        String(selectedProjectId) &&
-      !task.sprintId &&
-      String(task.type || "").toLowerCase() !== "epic",
+    (task) => {
+      const matchProject =
+        selectedProjectIds.length === 0 ||
+        selectedProjectIds.includes(recordId(task.projectId));
+      return (
+        matchProject &&
+        !task.sprintId &&
+        String(task.status || "").toLowerCase() !== "archived"
+      );
+    }
   );
+
   const plannedTasks = availableBacklogTasks.filter((task) =>
     selectedTaskIds.includes(recordId(task)),
   );
@@ -174,10 +203,7 @@ export default function CreateSprintModal({
     (sum, task) => sum + (Number(task.estimatedHours) || 0),
     0,
   );
-  const plannedStoryPoints = plannedTasks.reduce(
-    (sum, task) => sum + (Number(task.storyPoints) || 0),
-    0,
-  );
+
   const selectedMemberRecords = availableUsers.filter((user) =>
     members.includes(recordId(user)),
   );
@@ -188,114 +214,43 @@ export default function CreateSprintModal({
         sum +
         (Number(user.workingHoursPerDay) > 0
           ? Number(user.workingHoursPerDay)
-          : validHoursPerDay) *
-          (Number(user.availabilityPercentage ?? 100) / 100),
+          : validHoursPerDay),
       0,
     );
-  const memberCapacityBreakdown = selectedMemberRecords.map((user) => {
-    const memberId = recordId(user);
-    const overlappingIds = new Set(
-      sprints
-        .filter(
-          (sprint) =>
-            String(sprint._id) !== "" &&
-            ["planned", "planning", "active"].includes(
-              String(sprint.status || "").toLowerCase(),
-            ) &&
-            String(sprint.endDate || "") >= startDate &&
-            String(sprint.startDate || "") <= endDate,
-        )
-        .map(recordId),
-    );
-    const existingHours = (Array.isArray(tasks) ? tasks : []).reduce(
-      (sum, task) => {
-        const sprintId = recordId(task.sprintId);
-        const assigneeIds = (task.assigneeIds || []).map(recordId);
-        return overlappingIds.has(sprintId) &&
-          assigneeIds.includes(memberId) &&
-          String(task.status || "").toLowerCase() !== "done"
-          ? sum +
-              (Number(task.estimatedHours) || 0) /
-                Math.max(assigneeIds.length, 1)
-          : sum;
-      },
-      0,
-    );
-    const allocated =
-      existingHours +
-      plannedTasks.reduce((sum, task) => {
-        const assigneeIds = (task.assigneeIds || []).map(recordId);
-        return assigneeIds.includes(memberId)
-          ? sum +
-              (Number(task.estimatedHours) || 0) /
-                Math.max(assigneeIds.length, 1)
-          : sum;
-      }, 0);
-    const memberCapacity =
-      workingDays *
-      (Number(user.workingHoursPerDay) > 0
-        ? Number(user.workingHoursPerDay)
-        : validHoursPerDay) *
-      (Number(user.availabilityPercentage ?? 100) / 100);
-    return {
-      name: user.name,
-      allocated,
-      existingHours,
-      capacity: memberCapacity,
-      exceeded: allocated > memberCapacity,
-    };
-  });
-  const overallocationWarnings = memberCapacityBreakdown.filter(
-    (item) => validHoursPerDay > 0 && item.exceeded,
-  );
-  const existingAllocatedHours = memberCapacityBreakdown.reduce(
-    (sum, member) => sum + member.existingHours,
-    0,
+
+  const normalizedInputName = normalizeSprintName(name);
+  const duplicateSprint = fetchedSprints.some(
+    (sprint) => normalizeSprintName(sprint.name) === normalizedInputName,
   );
 
-  const duplicateSprint = Boolean(
-    normalizeSprintName(name) &&
-    sprints.some(
-      (sprint) =>
-        normalizeSprintName(sprint.name) === normalizeSprintName(name),
-    ),
-  );
+  const dateError = (() => {
+    if (!startDate || !endDate) return "";
+    if (endDate <= startDate)
+      return "Sprint end date must be after the start date.";
+    return "";
+  })();
 
-  const selectedMembers = availableUsers.filter((user) =>
-    members.includes(recordId(user)),
-  );
-
-  const dateError =
-    !startDate || !endDate
-      ? "Select both sprint dates."
-      : endDate <= startDate
-        ? "End date must be after the start date."
-        : "";
-
-  const formIsValid = Boolean(
-    name.trim() &&
-    goal.trim() &&
-    !dateError &&
-    !duplicateSprint &&
-    members.every((memberId) => eligibleMemberIds.has(memberId)) &&
-    Boolean(managerId) &&
-    members.includes(managerId) &&
-    (!projects.length || Boolean(selectedProjectId)),
-  );
-
-  const handleMemberToggle = (userId) => {
-    const normalizedId = String(userId);
-    if (members.includes(normalizedId)) {
-      setMembers(members.filter((id) => id !== normalizedId));
+  const toggleProject = (projId) => {
+    if (selectedProjectIds.includes(projId)) {
+      setSelectedProjectIds(selectedProjectIds.filter((id) => id !== projId));
     } else {
-      setMembers([...members, normalizedId]);
+      setSelectedProjectIds([...selectedProjectIds, projId]);
     }
+    setSelectedTaskIds([]);
   };
+
+  const projectLabelText = useMemo(() => {
+    if (selectedProjectIds.length === 0) return "All Projects (Multi-Select)";
+    if (selectedProjectIds.length === 1) {
+      const match = fetchedProjects.find((p) => recordId(p) === selectedProjectIds[0]);
+      return match ? `${match.name} (${match.key})` : "1 Project Selected";
+    }
+    return `${selectedProjectIds.length} Projects Selected`;
+  }, [selectedProjectIds, fetchedProjects]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitLock.current || submitting) return;
-    setError("");
 
     if (duplicateSprint) {
       setError(duplicateSprintMessage);
@@ -344,11 +299,11 @@ export default function CreateSprintModal({
           endDate,
           durationWeeks: Number(durationWeeks),
           members: selectedEmployeeIds,
-          projectId: selectedProjectId || undefined,
+          projectId: selectedProjectIds[0] || undefined,
+          projectIds: selectedProjectIds.length ? selectedProjectIds : undefined,
           managerId: managerId || undefined,
           taskIds: selectedTaskIds,
           capacityHours: availableCapacity,
-          plannedStoryPoints: Number(plannedStoryPoints) || 0,
           description: goal.trim(),
           status: "planned",
         }),
@@ -383,9 +338,7 @@ export default function CreateSprintModal({
             <Calendar className="h-5 w-5" />
           </span>
           <div>
-            <h3 className="text-xl font-bold text-[#0F172A]">
-              Plan New Sprint
-            </h3>
+            <h3 className="text-xl font-bold text-[#0F172A]">Plan New Sprint</h3>
             <p className="text-xs text-[#475569]">
               Choose backlog work and check team capacity for this sprint.
             </p>
@@ -431,32 +384,72 @@ export default function CreateSprintModal({
               )}
             </div>
 
-            {!fixedProjectId && projects.length > 0 && (
-              <div>
-                <label className={labelClass}>Project *</label>
-                <select
-                  required
-                  value={selectedProjectId}
-                  onChange={(event) => {
-                    setSelectedProjectId(event.target.value);
-                    setSelectedTaskIds([]);
-                  }}
-                  className={inputClass}
+            {!fixedProjectId && fetchedProjects.length > 0 && (
+              <div className="relative" ref={projectDropdownRef}>
+                <label className={labelClass}>Associated Projects (Multi-Select) *</label>
+                <button
+                  type="button"
+                  onClick={() => setProjectDropdownOpen(!projectDropdownOpen)}
+                  className={`${inputClass} flex items-center justify-between text-left cursor-pointer`}
                 >
-                  <option value="">Select project</option>
-                  {projects.map((project) => (
-                    <option key={recordId(project)} value={recordId(project)}>
-                      {project.name}
-                    </option>
-                  ))}
-                </select>
+                  <span className="truncate">{projectLabelText}</span>
+                  <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform ${projectDropdownOpen ? "rotate-180" : ""}`} />
+                </button>
+
+                {projectDropdownOpen && (
+                  <div className="absolute left-0 right-0 top-full z-50 mt-1.5 rounded-xl border border-slate-200 bg-white p-2 shadow-xl animate-fadeIn space-y-1.5 max-h-52 overflow-y-auto">
+                    <div className="flex items-center justify-between px-2 py-1 text-[11px] font-semibold text-slate-500 border-b border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (selectedProjectIds.length === fetchedProjects.length) {
+                            setSelectedProjectIds([]);
+                          } else {
+                            setSelectedProjectIds(fetchedProjects.map(recordId));
+                          }
+                          setSelectedTaskIds([]);
+                        }}
+                        className="text-blue-600 hover:underline cursor-pointer"
+                      >
+                        {selectedProjectIds.length === fetchedProjects.length ? "Clear All" : "Select All Projects"}
+                      </button>
+                      <span>{selectedProjectIds.length === 0 ? "All Selected" : `${selectedProjectIds.length}/${fetchedProjects.length}`}</span>
+                    </div>
+
+                    {fetchedProjects.map((project) => {
+                      const pId = recordId(project);
+                      const isChecked = selectedProjectIds.length === 0 || selectedProjectIds.includes(pId);
+                      return (
+                        <label
+                          key={pId}
+                          className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition cursor-pointer ${
+                            isChecked ? "bg-blue-50/70 text-blue-950 font-bold" : "text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 truncate">
+                            <input
+                              type="checkbox"
+                              checked={selectedProjectIds.includes(pId)}
+                              onChange={() => toggleProject(pId)}
+                              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                            />
+                            <span className="truncate">{project.name}</span>
+                          </div>
+                          <span className="font-mono text-[10px] font-bold text-blue-600 bg-blue-100/80 px-1.5 py-0.5 rounded">
+                            {project.key}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
             {fixedProjectId && (
               <div className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800">
                 <strong>Project:</strong>{" "}
                 {fixedProjectName ||
-                  projects.find(
+                  fetchedProjects.find(
                     (item) => recordId(item) === String(fixedProjectId),
                   )?.name ||
                   "Selected project"}
@@ -513,7 +506,7 @@ export default function CreateSprintModal({
               <div>
                 <span className={labelClass}>Planned Est. Hours</span>
                 <div className="text-sm font-extrabold text-[#2563EB] pt-1">
-                  {plannedTasks.reduce((sum, t) => sum + (Number(t.estimatedHours) || 0), 0)} hrs
+                  {plannedHours} hrs
                 </div>
               </div>
             </div>
@@ -528,100 +521,65 @@ export default function CreateSprintModal({
                 className={`${inputClass} flex items-center justify-between text-left`}
                 aria-expanded={memberSelectOpen}
               >
-                <span
-                  className={
-                    selectedMembers.length ? "text-slate-800" : "text-slate-400"
-                  }
-                >
-                  {selectedMembers.length
-                    ? `${selectedMembers.length} team member${selectedMembers.length === 1 ? "" : "s"} selected`
-                    : "Select sprint team members (optional)..."}
+                <span>
+                  {members.length
+                    ? `${members.length} member(s) assigned`
+                    : "Select team members for capacity..."}
                 </span>
                 <ChevronDown
-                  className={`h-4 w-4 text-slate-500 transition-transform ${memberSelectOpen ? "rotate-180" : ""}`}
+                  className={`h-4 w-4 text-slate-400 transition-transform ${
+                    memberSelectOpen ? "rotate-180" : ""
+                  }`}
                 />
               </button>
+
               {memberSelectOpen && (
-                <div className="mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                  <div className="relative border-b border-slate-100 p-2">
-                    <Search className="absolute left-5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <div className="mt-2 space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="relative">
+                    <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                     <input
+                      type="text"
                       value={memberSearch}
                       onChange={(e) => setMemberSearch(e.target.value)}
-                      className={`${inputClass} pl-9`}
-                      placeholder="Search name or email..."
-                      aria-label="Search team members"
+                      placeholder="Filter active employees..."
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2 text-xs font-medium"
                     />
                   </div>
-                  <div className="max-h-44 overflow-y-auto p-1.5">
+
+                  <div className="max-h-40 overflow-y-auto space-y-1">
                     {availableUsers
-                      .filter((user) =>
-                        `${user.name || ""} ${user.email || ""} ${user.designation || ""}`
+                      .filter((u) =>
+                        String(u.name || "")
                           .toLowerCase()
-                          .includes(memberSearch.trim().toLowerCase()),
+                          .includes(memberSearch.toLowerCase()),
                       )
-                      .map((user) => {
-                        const userId = recordId(user);
+                      .map((u) => {
+                        const uId = recordId(u);
+                        const isChecked = members.includes(uId);
                         return (
                           <label
-                            key={userId}
-                            className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-blue-50/70"
+                            key={uId}
+                            className="flex items-center space-x-2 rounded-lg p-1.5 hover:bg-slate-50 text-xs font-medium cursor-pointer"
                           >
                             <input
                               type="checkbox"
-                              checked={members.includes(userId)}
-                              onChange={() => handleMemberToggle(userId)}
-                              className="rounded border-slate-300 text-[#2563EB] focus:ring-blue-100"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                if (e.target.checked)
+                                  setMembers([...members, uId]);
+                                else
+                                  setMembers(members.filter((id) => id !== uId));
+                              }}
+                              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                             />
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-semibold text-slate-800">
-                                {user.name || user.email}
-                              </span>
-                              <span className="block truncate text-xs text-slate-500">
-                                {[user.designation, user.email]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </span>
+                            <span>{u.name}</span>
+                            <span className="text-[10px] text-slate-400">
+                              ({u.designation || "Employee"})
                             </span>
                           </label>
                         );
                       })}
-                    {availableUsers.length === 0 && (
-                      <p className="px-3 py-4 text-center text-xs text-slate-500">
-                        No active employees found.
-                      </p>
-                    )}
-                    {availableUsers.length > 0 &&
-                      !availableUsers.some((user) =>
-                        `${user.name || ""} ${user.email || ""} ${user.designation || ""}`
-                          .toLowerCase()
-                          .includes(memberSearch.trim().toLowerCase()),
-                      ) && (
-                        <p className="px-3 py-4 text-center text-xs text-slate-500">
-                          No employees match your search.
-                        </p>
-                      )}
                   </div>
-                  {selectedMembers.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 border-t border-slate-100 p-2">
-                      {selectedMembers.map((user) => (
-                        <span
-                          key={recordId(user)}
-                          className="inline-flex items-center gap-1 rounded-full bg-blue-50 py-1 pl-2.5 pr-1.5 text-[11px] font-medium text-blue-700"
-                        >
-                          {user.name || user.email}
-                          <button
-                            type="button"
-                            onClick={() => handleMemberToggle(recordId(user))}
-                            aria-label={`Remove ${user.name || user.email}`}
-                            className="rounded-full p-0.5 hover:bg-blue-100"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
                 </div>
               )}
             </div>
@@ -631,67 +589,70 @@ export default function CreateSprintModal({
               <select
                 required
                 value={managerId}
-                onChange={(event) => {
-                  setManagerId(event.target.value);
-                  if (
-                    event.target.value &&
-                    !members.includes(event.target.value)
-                  )
-                    setMembers((current) => [...current, event.target.value]);
-                }}
+                onChange={(e) => setManagerId(e.target.value)}
                 className={inputClass}
               >
-                <option value="">Select a sprint manager</option>
-                {selectedMemberRecords.map((user) => (
-                  <option key={recordId(user)} value={recordId(user)}>
-                    {user.name}
+                <option value="">Select sprint manager</option>
+                {selectedMemberRecords.map((m) => (
+                  <option key={recordId(m)} value={recordId(m)}>
+                    {m.name} ({m.designation || "Member"})
                   </option>
                 ))}
               </select>
             </div>
 
-            <div className="rounded-xl border border-slate-200 p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <span className={labelClass}>Planned Backlog Work</span>
-                <span className="text-[11px] text-slate-500">
-                  {selectedTaskIds.length} selected
-                </span>
-              </div>
-              <div className="max-h-40 space-y-1 overflow-y-auto">
+            <div>
+              <label className={labelClass}>Sprint Goal *</label>
+              <textarea
+                rows="2"
+                required
+                value={goal}
+                onChange={(e) => setGoal(e.target.value)}
+                className={inputClass}
+                placeholder="What is the objective of this sprint?"
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>
+                Select Product Backlog Tasks ({selectedTaskIds.length} selected)
+              </label>
+              <div className="max-h-40 overflow-y-auto space-y-1 rounded-xl border border-slate-200 p-2">
                 {availableBacklogTasks.map((task) => (
                   <label
-                    key={recordId(task)}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-slate-50"
+                    key={task._id}
+                    className="flex items-center space-x-2 rounded-lg p-1.5 hover:bg-slate-50 text-xs cursor-pointer"
                   >
                     <input
                       type="checkbox"
                       checked={selectedTaskIds.includes(recordId(task))}
-                      onChange={(event) =>
-                        setSelectedTaskIds((current) =>
-                          event.target.checked
-                            ? [...current, recordId(task)]
-                            : current.filter((id) => id !== recordId(task)),
-                        )
-                      }
+                      onChange={(e) => {
+                        const tId = recordId(task);
+                        if (e.target.checked)
+                          setSelectedTaskIds([...selectedTaskIds, tId]);
+                        else
+                          setSelectedTaskIds(
+                            selectedTaskIds.filter((id) => id !== tId),
+                          );
+                      }}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                     />
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {task.taskId} · {task.title}
+                    <span className="font-mono font-bold text-blue-600">
+                      {task.taskId}
                     </span>
-                    <span className="shrink-0 text-slate-500">
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      {task.title}
+                    </span>
+                    <span className="text-[10px] text-slate-500">
                       {task.estimatedHours == null
                         ? "Est: Not set"
                         : `${task.estimatedHours} hrs`}
                     </span>
                   </label>
                 ))}
-                {selectedProjectId && !availableBacklogTasks.length && (
-                  <p className="px-2 py-3 text-slate-500">
-                    No unscheduled backlog items in this project.
-                  </p>
-                )}
-                {!selectedProjectId && (
-                  <p className="px-2 py-3 text-slate-500">
-                    Select a project to view its backlog.
+                {availableBacklogTasks.length === 0 && (
+                  <p className="px-2 py-3 text-slate-500 text-center">
+                    No unscheduled backlog items in selected project(s).
                   </p>
                 )}
               </div>
@@ -714,51 +675,6 @@ export default function CreateSprintModal({
                     : `${plannedHours}h`}
                 </p>
               </div>
-              <div>
-                <span className="text-slate-500">Remaining capacity</span>
-                <p className="mt-1 font-bold">
-                  {selectedMemberRecords.length && validHoursPerDay
-                    ? `${availableCapacity - plannedHours - existingAllocatedHours}h`
-                    : "Not configured"}
-                </p>
-              </div>
-              <div>
-                <span className="text-slate-500">Utilization</span>
-                <p className="mt-1 font-bold">
-                  {selectedMemberRecords.length &&
-                  validHoursPerDay &&
-                  availableCapacity > 0
-                    ? `${(((plannedHours + existingAllocatedHours) / availableCapacity) * 100).toFixed(1)}%`
-                    : "Not configured"}
-                </p>
-              </div>
-            </div>
-            {overallocationWarnings.length > 0 && (
-              <div
-                role="alert"
-                className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
-              >
-                Overallocation warning:{" "}
-                {overallocationWarnings
-                  .map(
-                    (item) =>
-                      `${item.name} (${item.allocated}h / ${item.capacity}h)`,
-                  )
-                  .join(", ")}{" "}
-                including overlapping sprint allocations.
-              </div>
-            )}
-
-            <div>
-              <label className={labelClass}>Sprint Goal *</label>
-              <textarea
-                rows={2}
-                required
-                value={goal}
-                onChange={(e) => setGoal(e.target.value)}
-                className={inputClass}
-                placeholder="What should this sprint deliver?"
-              />
             </div>
           </form>
         </div>
@@ -768,17 +684,17 @@ export default function CreateSprintModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold text-[#475569] hover:bg-slate-50 cursor-pointer"
+            className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold text-[#475569] hover:bg-slate-50 transition cursor-pointer"
           >
             Cancel
           </button>
           <button
             type="submit"
             form="create-sprint-form"
-            disabled={!formIsValid || submitting}
-            className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-6 py-2.5 text-xs font-semibold shadow-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={submitting}
+            className="rounded-xl bg-[#2563EB] hover:bg-indigo-700 text-white px-6 py-2.5 text-xs font-semibold shadow-sm transition cursor-pointer disabled:opacity-50"
           >
-            {submitting ? "Planning..." : "Plan Sprint"}
+            {submitting ? "Planning Sprint…" : "Plan Sprint"}
           </button>
         </div>
       </div>
