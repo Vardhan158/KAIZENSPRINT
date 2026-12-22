@@ -616,12 +616,6 @@ export default function SprintDetailView({
                 </span>
               </div>
               <div className="flex justify-between pb-2 border-b border-slate-100">
-                <span className="text-[#475569]">Sprint Manager:</span>
-                <span className="font-bold text-[#0F172A]">
-                  {sprint.managerId?.name || "Not assigned"}
-                </span>
-              </div>
-              <div className="flex justify-between pb-2 border-b border-slate-100">
                 <span className="text-[#475569]">Start Date:</span>
                 <span className="font-bold text-[#0F172A]">
                   {formatDate(sprint.startDate)}

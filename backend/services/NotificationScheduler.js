@@ -31,7 +31,7 @@ async function sweepNotifications(io) {
         )
         .lean(),
       Sprint.find({ status: /^active$/i })
-        .select("_id name sprintId endDate members managerId")
+        .select("_id name sprintId endDate members")
         .lean(),
       User.find({
         role: { $in: ["admin", "ADMIN"] },
@@ -128,7 +128,6 @@ async function sweepNotifications(io) {
         ...new Set([
           ...sprintDates.map(String),
           ...(sprint.members || []).map((value) => String(value._id || value)),
-          ...(sprint.managerId ? [String(sprint.managerId)] : []),
         ]),
       ];
       for (const userId of recipients)

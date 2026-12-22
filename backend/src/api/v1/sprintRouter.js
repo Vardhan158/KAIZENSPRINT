@@ -44,7 +44,6 @@ router.get("/", authenticateToken, async (req, res) => {
       .populate("projectId", "_id name key")
       .populate("projectIds", "_id name key")
       .populate("members", "name email avatar designation")
-      .populate("managerId", "name email avatar designation")
       .sort({ startDate: -1, createdAt: -1 })
       .lean();
     res.json(sprints);

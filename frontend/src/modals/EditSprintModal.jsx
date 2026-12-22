@@ -42,9 +42,6 @@ export default function EditSprintModal({
   const [members, setMembers] = useState(
     (sprint?.members || []).map((m) => m._id || m),
   );
-  const [managerId, setManagerId] = useState(
-    String(sprint?.managerId?._id || sprint?.managerId || ""),
-  );
   const [taskIds, setTaskIds] = useState(
     tasks
       .filter(
@@ -120,7 +117,6 @@ export default function EditSprintModal({
           startDate,
           endDate,
           members,
-          managerId: managerId || null,
           taskIds,
           description: description.trim(),
         }),
@@ -280,31 +276,6 @@ export default function EditSprintModal({
                   </p>
                 )}
               </div>
-            </div>
-
-            <div>
-              <label>
-                <span className={labelClass}>Sprint Manager *</span>
-                <select
-                  required
-                  value={managerId}
-                  onChange={(e) => setManagerId(e.target.value)}
-                  className={inputClass}
-                >
-                  <option value="">Select a sprint manager</option>
-                  {users
-                    .filter(
-                      (user) =>
-                        String(user.role).toLowerCase() === "employee" &&
-                        members.map(String).includes(String(user._id)),
-                    )
-                    .map((user) => (
-                      <option key={user._id} value={user._id}>
-                        {user.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
             </div>
 
             <div>

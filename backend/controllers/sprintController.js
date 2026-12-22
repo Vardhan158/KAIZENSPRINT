@@ -94,7 +94,6 @@ const getSprints = async (req, res) => {
     const isAdmin = String(req.user?.role || "").toLowerCase() === "admin";
     const sprints = await Sprint.find(isAdmin ? {} : { members: req.user.id })
       .populate("members", "name email avatar designation")
-      .populate("managerId", "name email avatar designation")
       .lean();
 
     res.json(sprints);
@@ -257,23 +256,6 @@ const createSprint = async (req, res) => {
         .status(400)
         .json({ error: "Select a project before adding planned work." });
     }
-    let sprintManagerId = null;
-    if (!managerId)
-      return res.status(400).json({ error: "Select a sprint manager." });
-    if (managerId) {
-      const manager = await User.findById(managerId).select(
-        "_id role accountStatus status deletedAt",
-      );
-      if (!isActiveEmployee(manager))
-        return res
-          .status(400)
-          .json({ error: "Sprint manager must be an active employee." });
-      if (!requestedIds.includes(String(manager._id)))
-        return res
-          .status(400)
-          .json({ error: "Sprint manager must be a sprint member." });
-      sprintManagerId = manager._id;
-    }
 
     const sprintId = await generateSprintId();
     const primaryProjectId = targetProjectIds[0] || null;
@@ -286,7 +268,6 @@ const createSprint = async (req, res) => {
       endDate,
       durationWeeks: durationWeeks || 2,
       members: requestedIds,
-      managerId: sprintManagerId,
       ...(primaryProjectId
         ? { projectId: primaryProjectId, projectIds: targetProjectIds }
         : {}),
@@ -422,14 +403,6 @@ const updateSprint = async (req, res) => {
       return res
         .status(400)
         .json({ error: "Sprint members must be active employees." });
-    const nextManagerId =
-      managerId === undefined ? sprint.managerId : managerId || null;
-    if (!nextManagerId)
-      return res.status(400).json({ error: "Select a sprint manager." });
-    if (nextManagerId && !memberIds.includes(String(nextManagerId)))
-      return res
-        .status(400)
-        .json({ error: "Sprint manager must be a sprint member." });
     const linkedProjectIds = new Set([
       ...(sprint.projectIds || []).map(String),
       ...(sprint.projectId ? [String(sprint.projectId)] : []),
@@ -489,13 +462,11 @@ const updateSprint = async (req, res) => {
         startDate,
         endDate,
         ...(Array.isArray(members) ? { members: memberIds } : {}),
-        managerId: nextManagerId,
         ...(description !== undefined ? { description } : {}),
       },
       { new: true, runValidators: true },
     )
-      .populate("members", "name email avatar designation")
-      .populate("managerId", "name email avatar designation");
+      .populate("members", "name email avatar designation");
     const nextTaskSet = new Set(requestedTaskIds);
     const removedIds = currentTasks
       .map((task) => String(task._id))

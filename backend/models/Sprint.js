@@ -169,11 +169,6 @@ const sprintSchema = new mongoose.Schema({
   endDate: { type: String, default: "" },
   durationWeeks: { type: Number, default: 2 },
   members: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
-  managerId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "User",
-    default: null,
-  },
   capacityHours: { type: Number, default: null },
   plannedStoryPoints: { type: Number, default: 0 },
   description: { type: String, default: "" },

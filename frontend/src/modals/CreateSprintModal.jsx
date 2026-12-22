@@ -144,7 +144,6 @@ export default function CreateSprintModal({
   const [selectedProjectIds, setSelectedProjectIds] = useState(
     fixedProjectId ? [fixedProjectId] : []
   );
-  const [managerId, setManagerId] = useState("");
   const [selectedTaskIds, setSelectedTaskIds] = useState([]);
   const [goal, setGoal] = useState("");
   const [memberSearch, setMemberSearch] = useState("");
@@ -301,7 +300,6 @@ export default function CreateSprintModal({
           members: selectedEmployeeIds,
           projectId: selectedProjectIds[0] || undefined,
           projectIds: selectedProjectIds.length ? selectedProjectIds : undefined,
-          managerId: managerId || undefined,
           taskIds: selectedTaskIds,
           capacityHours: availableCapacity,
           description: goal.trim(),
@@ -582,23 +580,6 @@ export default function CreateSprintModal({
                   </div>
                 </div>
               )}
-            </div>
-
-            <div>
-              <label className={labelClass}>Sprint Manager *</label>
-              <select
-                required
-                value={managerId}
-                onChange={(e) => setManagerId(e.target.value)}
-                className={inputClass}
-              >
-                <option value="">Select sprint manager</option>
-                {selectedMemberRecords.map((m) => (
-                  <option key={recordId(m)} value={recordId(m)}>
-                    {m.name} ({m.designation || "Member"})
-                  </option>
-                ))}
-              </select>
             </div>
 
             <div>
