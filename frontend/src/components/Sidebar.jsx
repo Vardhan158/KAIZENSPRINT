@@ -22,6 +22,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Kanban,
+  Layers,
 } from "lucide-react";
 import UserAvatar from "./UserAvatar";
 
