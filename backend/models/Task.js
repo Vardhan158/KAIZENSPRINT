@@ -195,9 +195,19 @@ taskSchema.pre("save", async function validateSprintProjectAssociation() {
       const sprintIdStr = String(this.sprintId);
       const validSprintIds = (project.sprintIds || []).map((id) => String(id));
       if (!validSprintIds.includes(sprintIdStr)) {
-        throw new Error(
-          "Task sprintId must be included in the associated project's sprintIds.",
-        );
+        const Sprint = mongoose.model("Sprint");
+        const sprint = await Sprint.findById(this.sprintId).select("projectId projectIds").lean();
+        const targetProjId = String(this.projectId);
+        const isAssociated =
+          sprint &&
+          (String(sprint.projectId) === targetProjId ||
+            (Array.isArray(sprint.projectIds) &&
+              sprint.projectIds.map(String).includes(targetProjId)));
+        if (!isAssociated) {
+          throw new Error(
+            "Task sprintId must be included in the associated project's sprintIds.",
+          );
+        }
       }
     }
   }

@@ -123,13 +123,14 @@ export default function EditTaskModal({
   const availableProjects = fetchedProjects;
   const eligibleSprints = fetchedSprints.filter((sprint) => {
     const sprintStatus = String(sprint.status || "").toLowerCase();
-    const matchesProject =
-      !projectId ||
-      String(sprint.projectId?._id || sprint.projectId || "") ===
-        String(projectId);
-    return (
-      ["planned", "active"].includes(sprintStatus) && matchesProject
+    const targetProjId = String(projectId);
+    const primaryProjId = String(sprint.projectId?._id || sprint.projectId || "");
+    const altProjIds = (Array.isArray(sprint.projectIds) ? sprint.projectIds : []).map(
+      (p) => String(p?._id || p || "")
     );
+    const matchesProject =
+      !projectId || primaryProjId === targetProjId || altProjIds.includes(targetProjId);
+    return ["planned", "active"].includes(sprintStatus) && matchesProject;
   });
   const selectedSprint = eligibleSprints.find(
     (sprint) => getRecordId(sprint) === String(sprintId),

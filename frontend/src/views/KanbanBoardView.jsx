@@ -247,15 +247,16 @@ export default function KanbanBoardView({
     selectedProjectId !== "all"
       ? String(selectedProjectId)
       : String(currentSprint?.projectId?._id || currentSprint?.projectId || "");
-  const plannedDestinationSprints = safeSprints.filter(
-    (sprint) =>
-      String(sprint._id) !== String(currentSprint?._id) &&
-      String(sprint.projectId?._id || sprint.projectId || "") ===
-        currentProjectId &&
-      ["planned", "planning"].includes(
-        String(sprint.status || "").toLowerCase(),
-      ),
-  );
+  const plannedDestinationSprints = safeSprints.filter((sprint) => {
+    if (String(sprint._id) === String(currentSprint?._id)) return false;
+    if (!["planned", "planning"].includes(String(sprint.status || "").toLowerCase())) return false;
+    const targetProjId = String(currentProjectId);
+    const primaryProjId = String(sprint.projectId?._id || sprint.projectId || "");
+    const altProjIds = (Array.isArray(sprint.projectIds) ? sprint.projectIds : []).map(
+      (p) => String(p?._id || p || "")
+    );
+    return primaryProjId === targetProjId || altProjIds.includes(targetProjId);
+  });
 
   return (
     <div className="space-y-6 font-sans">

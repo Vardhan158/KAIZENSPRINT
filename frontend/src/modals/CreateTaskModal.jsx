@@ -119,9 +119,13 @@ export default function CreateTaskModal({
   );
   const availableSprints = fetchedSprints.filter((sprint) => {
     const sprintStatus = String(sprint.status || "").toLowerCase();
+    const targetProjId = String(projectId);
+    const primaryProjId = String(sprint.projectId?._id || sprint.projectId || "");
+    const altProjIds = (Array.isArray(sprint.projectIds) ? sprint.projectIds : []).map(
+      (p) => String(p?._id || p || "")
+    );
     const matchesProject =
-      !projectId ||
-      String(sprint.projectId?._id || sprint.projectId || "") === String(projectId);
+      !projectId || primaryProjId === targetProjId || altProjIds.includes(targetProjId);
     return ["planned", "active"].includes(sprintStatus) && matchesProject;
   });
   const availableProjects = fetchedProjects;

@@ -149,9 +149,14 @@ export default function TaskBacklogView({
   const projectSprints =
     selectedProject === "all"
       ? safeSprints
-      : safeSprints.filter(
-          (sprint) => getId(sprint.projectId) === selectedProject,
-        );
+      : safeSprints.filter((sprint) => {
+          const targetProjId = String(selectedProject);
+          const primaryProjId = String(sprint.projectId?._id || sprint.projectId || "");
+          const altProjIds = (Array.isArray(sprint.projectIds) ? sprint.projectIds : []).map(
+            (p) => String(p?._id || p || "")
+          );
+          return primaryProjId === targetProjId || altProjIds.includes(targetProjId);
+        });
   const isTaskLocked = (task) => {
     const sprint =
       safeSprints.find((item) => getId(item) === getId(task?.sprintId)) ||

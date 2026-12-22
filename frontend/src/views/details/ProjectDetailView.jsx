@@ -309,9 +309,14 @@ export default function ProjectDetailView({
     (bug) =>
       String(bug.projectId?._id || bug.projectId) === String(project._id),
   );
-  const projectSprints = sprints.filter(
-    (s) => String(s.projectId?._id || s.projectId) === String(project._id),
-  );
+  const projectSprints = sprints.filter((s) => {
+    const targetProjId = String(project._id);
+    const primaryProjId = String(s.projectId?._id || s.projectId || "");
+    const altProjIds = (Array.isArray(s.projectIds) ? s.projectIds : []).map(
+      (p) => String(p?._id || p || "")
+    );
+    return primaryProjId === targetProjId || altProjIds.includes(targetProjId);
+  });
   const completedTasks = projectTasks.filter(
     (task) => String(task.status || "").toLowerCase() === "done",
   ).length;

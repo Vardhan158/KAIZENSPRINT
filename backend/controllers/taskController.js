@@ -237,8 +237,23 @@ const createTask = async (req, res) => {
 
     let sprint = null;
     if (sprintId && mongoose.Types.ObjectId.isValid(sprintId)) {
+      sprint = await Sprint.findById(sprintId).select(
+        "_id projectId projectIds status startDate endDate members",
+      );
+      if (!sprint)
+        return res
+          .status(404)
+          .json({ error: "Selected sprint was not found." });
+
       const validSprintIds = (project.sprintIds || []).map((id) => String(id));
-      if (!validSprintIds.includes(String(sprintId))) {
+      const targetProjId = String(project._id);
+      const isAssociated =
+        validSprintIds.includes(String(sprintId)) ||
+        String(sprint.projectId) === targetProjId ||
+        (Array.isArray(sprint.projectIds) &&
+          sprint.projectIds.map(String).includes(targetProjId));
+
+      if (!isAssociated) {
         return res
           .status(400)
           .json({
@@ -246,13 +261,6 @@ const createTask = async (req, res) => {
               "Tasks cannot exist without a valid sprint-project association. Selected sprint does not belong to the selected project.",
           });
       }
-      sprint = await Sprint.findById(sprintId).select(
-        "_id projectId status startDate endDate members",
-      );
-      if (!sprint)
-        return res
-          .status(404)
-          .json({ error: "Selected sprint was not found." });
       if (
         !["planned", "active"].includes(
           String(sprint.status || "").toLowerCase(),
@@ -574,9 +582,19 @@ const updateTask = async (req, res) => {
     if (sprintId !== undefined) {
       if (sprintId) {
         const sprint = await Sprint.findById(sprintId)
-          .select("projectId status startDate endDate members")
+          .select("projectId projectIds status startDate endDate members")
           .lean();
-        if (!sprint || String(sprint.projectId) !== String(task.projectId))
+        const project = await Project.findById(task.projectId).select("sprintIds").lean();
+        const validSprintIds = (project?.sprintIds || []).map((id) => String(id));
+        const targetProjId = String(task.projectId);
+        const isAssociated =
+          sprint &&
+          (validSprintIds.includes(String(sprintId)) ||
+            String(sprint.projectId) === targetProjId ||
+            (Array.isArray(sprint.projectIds) &&
+              sprint.projectIds.map(String).includes(targetProjId)));
+
+        if (!sprint || !isAssociated)
           return res
             .status(400)
             .json({
