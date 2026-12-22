@@ -408,6 +408,29 @@ export default function CreateSprintModal({
             id="create-sprint-form"
             className="space-y-4"
           >
+            <div>
+              <label className={labelClass}>Sprint Name *</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (error === duplicateSprintMessage) setError("");
+                }}
+                className={inputClass}
+                placeholder="e.g. Sprint 2025-01 - Core Backend"
+              />
+              {duplicateSprint && (
+                <p
+                  className="mt-1.5 text-xs font-medium text-rose-600"
+                  role="alert"
+                >
+                  {duplicateSprintMessage}
+                </p>
+              )}
+            </div>
+
             {!fixedProjectId && projects.length > 0 && (
               <div>
                 <label className={labelClass}>Project *</label>
@@ -439,28 +462,6 @@ export default function CreateSprintModal({
                   "Selected project"}
               </div>
             )}
-            <div>
-              <label className={labelClass}>Sprint Name *</label>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (error === duplicateSprintMessage) setError("");
-                }}
-                className={inputClass}
-                placeholder="e.g. Sprint 2025-01 - Core Backend"
-              />
-              {duplicateSprint && (
-                <p
-                  className="mt-1.5 text-xs font-medium text-rose-600"
-                  role="alert"
-                >
-                  {duplicateSprintMessage}
-                </p>
-              )}
-            </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
